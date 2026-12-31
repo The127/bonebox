@@ -147,12 +147,14 @@ pub struct SongView {
 }
 
 /// A place in the song to jump to.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct MarkerView {
     /// Its number, from 1 to 20.
     pub number: u8,
     /// Where it is, in beats.
     pub beat: f64,
+    /// What the section that starts there is called.
+    pub name: Option<String>,
 }
 
 /// What is on a track.

@@ -137,6 +137,12 @@ impl Studio {
             Command::SetPlayhead { bar } => self.go_to(bar),
             Command::ToggleMarker => self.toggle_marker(),
             Command::GoToMarker { number } => self.go_to_marker(number),
+            Command::NameMarker { number, name } => {
+                self.not_while_recording()?;
+                let song = self.session.song().with_marker_named(number, &name);
+                let song = song.ok_or_else(|| missing_marker(number))?;
+                self.session.change(song).map_err(Refused::because)
+            }
             Command::SetLoop { bars } => self.set_loop(bars),
             Command::SetTempo { value } => self.set_tempo(value),
             Command::SetClick { on } => {
@@ -805,9 +811,10 @@ impl Studio {
     }
 
     fn go_to_marker(&mut self, number: u8) -> Result<(), Refused> {
-        let marker = self.session.song().markers.iter().find(|m| m.number == number).copied();
-        let missing = || Refused(format!("There is no marker {number} yet. Press M to set one."));
-        self.go_to(bar_at(marker.ok_or_else(missing)?.start))
+        let mut markers = self.session.song().markers.iter();
+        let marker = markers.find(|marker| marker.number == number);
+        let start = marker.ok_or_else(|| missing_marker(number))?.start;
+        self.go_to(bar_at(start))
     }
 
     fn bar_you_hear(&self) -> Option<u32> {
@@ -978,6 +985,10 @@ impl Drop for Studio {
         let _ = self.stop();
         let _ = self.session.save();
     }
+}
+
+fn missing_marker(number: u8) -> Refused {
+    Refused(format!("There is no marker {number} yet. Press M to set one."))
 }
 
 fn bar_start(bar: u32) -> Beats {

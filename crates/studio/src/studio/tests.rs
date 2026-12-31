@@ -277,6 +277,22 @@ fn jumps_to_a_marker() {
 }
 
 #[test]
+fn the_name_of_a_marker_is_still_there_after_a_restart() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    room.run(&[Command::SetPlayhead { bar: 8 }, Command::ToggleMarker]);
+
+    // act
+    room.run(&[Command::NameMarker { number: 1, name: "Chorus".to_owned() }]);
+    let missing = room.studio.execute(Command::NameMarker { number: 2, name: "Verse".to_owned() });
+    let reopened = open(room.library.path().to_owned(), &room.plays);
+
+    // assert
+    assert_eq!(reopened.song().markers[0].name.as_deref(), Some("Chorus"));
+    assert_eq!(missing, Err(Refused("There is no marker 2 yet. Press M to set one.".to_owned())));
+}
+
+#[test]
 fn a_marker_set_while_the_song_plays_is_at_the_bar_you_hear() {
     // arrange
     let mut room = Room::new(Plays::Nothing);

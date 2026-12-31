@@ -28,8 +28,11 @@ final class AppModel {
     var exportScope = ExportScope.song
     var exportFormat = SoundFormat.mp3
     var typedName = ""
-    /// Whether the notes to play fill the window.
-    var showsNotes = false
+    var room = Room.song
+    /// The marker that gets a name right now.
+    var namedMarker: Song.Marker?
+    var typedSection = ""
+    private var chosenTab = PanelTab.sound
     /// The instruments that show sheet music instead of a tab or names. Singers see
     /// best there how a melody rises and how long a note is.
     private(set) var readsSheet: Set<Instrument>
@@ -87,6 +90,20 @@ final class AppModel {
         return beat + since * status.tempo / 60
     }
 
+    /// Whether there is anything to hear or to play.
+    var hasContent: Bool {
+        !clips.isEmpty || !grooves.isEmpty || !notes.tracks.isEmpty || !song.markers.isEmpty
+    }
+
+    /// Until the last sound or note.
+    var songBars: Int {
+        let ends =
+            clips.compactMap(\.playingTake).map { $0.startBeat + $0.beats }
+            + grooves.map { $0.start + Double($0.bars * 4) }
+            + notes.tracks.compactMap(\.notes.last).map { $0.beat + $0.beats }
+        return Int(((ends.max() ?? 0) / 4 - 0.01).rounded(.up))
+    }
+
     var clips: [Song.Clip] { song.tracks.flatMap(\.clips) }
     var clip: Song.Clip? { clips.first { $0.id == selectedClip } }
 
@@ -142,6 +159,7 @@ final class AppModel {
     // What the big keys do.
 
     func playOrStop() {
+        if isRecording { return recordOrStop() }
         follows = true
         send(activity == .stopped ? .play : .stop)
     }
@@ -151,16 +169,88 @@ final class AppModel {
         pass = 1
         if !isRecording { resetMeters() }
         send(isRecording ? .stop : .record)
-        if !isRecording { selectNewestClip() }
+        if !isRecording {
+            room = .song
+            selectNewestClip()
+        }
     }
 
     func keep() {
         send(.keep)
+        room = .song
         selectNewestClip()
     }
 
     func toggleLoop() {
-        send(.setLoop(bars: status?.loopBars == nil ? 4 : nil))
+        if status?.loopBars != nil {
+            send(.setLoop(bars: nil))
+        } else if let section, !song.markers.isEmpty {
+            loop(section)
+        } else {
+            send(.setLoop(bars: 4))
+        }
+    }
+
+    // Sections of the song.
+
+    var sections: [Section] { Section.all(markers: song.markers, songBars: songBars) }
+
+    /// The one that you hear, or where the playhead is.
+    var section: Section? {
+        let sections = sections
+        return sections.last { Double($0.bar * 4) <= beat } ?? sections.first
+    }
+
+    var markerHere: Song.Marker? {
+        let bar = Int(max(beat, 0) / 4)
+        return song.markers.first { Int($0.beat / 4) == bar }
+    }
+
+    func go(to section: Section) {
+        if status?.loopBars == nil { move(to: section) } else { loop(section) }
+    }
+
+    func loop(_ section: Section) {
+        let wasPlaying = activity == .playing
+        move(to: section)
+        // The studio doesn't loop more than that.
+        send(.setLoop(bars: min(section.bars, 64)))
+        if wasPlaying { send(.play) }
+    }
+
+    private func move(to section: Section) {
+        follows = true
+        if let marker = section.marker {
+            send(.goToMarker(marker.number))
+        } else {
+            send(.setPlayhead(bar: section.bar))
+        }
+    }
+
+    /// Starts a section where the song is, and asks for its name.
+    func addSection() {
+        let before = Set(song.markers.map(\.number))
+        send(.toggleMarker)
+        if let new = song.markers.first(where: { !before.contains($0.number) }) {
+            openNaming(of: new)
+        }
+    }
+
+    func openNaming(of marker: Song.Marker) {
+        typedSection = marker.name ?? ""
+        namedMarker = marker
+    }
+
+    func nameSection(_ name: String) {
+        if let namedMarker { send(.nameMarker(namedMarker.number, name)) }
+        namedMarker = nil
+    }
+
+    func remove(_ marker: Song.Marker) {
+        namedMarker = nil
+        // The studio only removes the marker at the playhead.
+        send(.goToMarker(marker.number))
+        send(.toggleMarker)
     }
 
     /// Handles the keys that a menu shortcut can't. Returns `false` for all others.
@@ -205,7 +295,8 @@ final class AppModel {
     /// Esc always goes one step back: first out of what lies on top, then out of a
     /// view, and in the end it stops the song. Nothing gets lost by it.
     private func stepBack() -> Bool {
-        if showsTempo || showsRename || asksForInstrument || showsExport {
+        if showsTempo || showsRename || asksForInstrument || showsExport || namedMarker != nil {
+            namedMarker = nil
             (showsTempo, showsRename) = (false, false)
             (asksForInstrument, showsExport) = (false, false)
         } else if let export = status?.export, export.state != .running {
@@ -214,8 +305,8 @@ final class AppModel {
             send(.setTuner(false))
         } else if isRecording {
             recordOrStop()
-        } else if showsNotes {
-            showsNotes = false
+        } else if room == .play {
+            room = .song
         } else if problem != nil || status?.problem != nil, status?.connected != nil {
             // Any command clears an old problem.
             send(.connect)
@@ -231,14 +322,8 @@ final class AppModel {
         return true
     }
 
-    func toggleNotes() {
-        if showsNotes {
-            showsNotes = false
-        } else if track?.hasNotes ?? false {
-            showsNotes = true
-        } else {
-            problem = "This track has no notes yet. Import them from a MIDI file below."
-        }
+    func toggleRoom() {
+        room = room == .song ? .play : .song
     }
 
     func chooseMidiSong() {
@@ -346,7 +431,60 @@ final class AppModel {
         send(.setPlayhead(bar: max(0, (status?.playheadBar ?? 0) + bars)))
     }
 
-    func choose(track: Int) {
+    // The panel of the active track.
+
+    var tabs: [PanelTab] {
+        switch track?.instrument {
+        case .drums: [.beat, .sound]
+        case .keys: [.sound, .notes]
+        default: [.sound, .takes, .notes]
+        }
+    }
+
+    var tab: PanelTab { tabs.contains(chosenTab) ? chosenTab : tabs[0] }
+
+    func open(_ tab: PanelTab) {
+        chosenTab = tab
+        selectNearest()
+    }
+
+    func select(track: Int) {
+        choose(track: track)
+        if self.track?.instrument == .drums { chosenTab = .beat }
+        selectNearest()
+    }
+
+    func select(clip: Int, on track: Status.Track) {
+        choose(track: track.id)
+        selectedClip = clip
+        chosenTab = track.instrument == .drums ? .beat : .takes
+    }
+
+    /// Chooses what is at the playhead, or else the first thing, so that a tab isn't
+    /// empty without a reason.
+    private func selectNearest() {
+        let onTrack = song.tracks.first { $0.id == status?.activeTrack }
+        let playhead = Double(status?.playheadBar ?? 0) * 4
+        switch tab {
+        case .beat:
+            let grooves = onTrack?.drums?.grooves ?? []
+            let here = grooves.first {
+                $0.start <= playhead && playhead < $0.start + Double($0.bars * 4)
+            }
+            selectedClip = (here ?? grooves.first)?.id
+        case .takes:
+            let clips = onTrack?.clips ?? []
+            let here = clips.first {
+                guard let take = $0.playingTake else { return false }
+                return take.startBeat <= playhead && playhead < take.startBeat + take.beats
+            }
+            selectedClip = (here ?? clips.first)?.id
+        case .sound, .notes:
+            selectedClip = nil
+        }
+    }
+
+    private func choose(track: Int) {
         guard track != status?.activeTrack else { return }
         let wasLive = status?.liveTrack
         send(.chooseTrack(track))
@@ -360,7 +498,7 @@ final class AppModel {
         selectedClip = nil
         resetMeters()
         send(.addTrack(instrument))
-        if instrument == .drums { selectNearestGroove() }
+        if let track { select(track: track.id) }
     }
 
     func addGroove(on track: Int) {
@@ -387,17 +525,6 @@ final class AppModel {
         }
     }
 
-    /// The beat at the playhead, or else the first one, so that you see the steps
-    /// as soon as you are on a drum track.
-    func selectNearestGroove() {
-        let grooves = song.tracks.first { $0.id == status?.activeTrack }?.drums?.grooves ?? []
-        let playhead = Double(status?.playheadBar ?? 0) * 4
-        let here = grooves.first {
-            $0.start <= playhead && playhead < $0.start + Double($0.bars * 4)
-        }
-        selectedClip = (here ?? grooves.first)?.id
-    }
-
     func resetMeters() {
         for index in inputMeters.indices { inputMeters[index].reset() }
     }
@@ -407,9 +534,7 @@ final class AppModel {
             let row = tracks.firstIndex(where: { $0.id == status?.activeTrack }),
             tracks.indices.contains(row + rows)
         else { return }
-        selectedClip = nil
-        choose(track: tracks[row + rows].id)
-        if track?.instrument == .drums { selectNearestGroove() }
+        select(track: tracks[row + rows].id)
     }
 
     func removeSelectedClip() {
@@ -438,6 +563,7 @@ final class AppModel {
             return
         }
         selectedClip = newest
+        chosenTab = track?.instrument == .drums ? .beat : .takes
     }
 
     private func refresh() {
@@ -484,4 +610,9 @@ final class AppModel {
             quietRefreshes += 1
         }
     }
+}
+
+/// The two views of a song: one to build it and one to play it.
+enum Room {
+    case song, play
 }

@@ -38,7 +38,11 @@ the app, because the build isn't signed with a developer account.
 
 ## Play and record
 
-You hear the guitar as soon as the app is open. These keys do the rest:
+The window has two rooms. In Song you build the song, and in Play you see big notes
+and can play along. While you record, you only see what you need for playing.
+
+You hear the guitar as soon as the app is open. These keys do the rest, and every
+button shows its key when you point at it:
 
 | Key | What it does |
 | --- | --- |
@@ -50,19 +54,26 @@ You hear the guitar as soon as the app is open. These keys do the rest:
 | H | Highlights the track. The others stay audible but step back. |
 | F | Follows the song again, after you scrolled away |
 | Esc | Goes one step back, out of whatever is open |
-| N | Shows the notes of the track, to play along |
-| L | Repeats four bars from the playhead on. Every pass becomes a take. |
+| N | Switches between Song and Play |
+| L | Repeats the section, or four bars if there are none. Every pass becomes a take. |
 | B | Tap it with the beat to set the speed |
 | C | Turns the click on or off |
 | Left, Right | Moves the playhead by one bar |
-| M | Sets a marker at the playhead, or removes the one that is there |
-| Option+1 to 0 | Goes to the markers 1 to 10, also while the song plays |
-| Shift+Option+1 to 0 | Goes to the markers 11 to 20 |
+| M | Starts a new section at the playhead, or removes the start that is there |
+| Option+1 to 0 | Goes to the sections 1 to 10, also while the song plays |
+| Shift+Option+1 to 0 | Goes to the sections 11 to 20 |
 | Up, Down | Goes to the track above or below |
 | 1 to 9 | Chooses a take of the selected recording |
 | Delete | Takes the selected recording out of the song |
 
 "Keep" goes back to your last pause of five seconds, and at most five minutes.
+
+The strip at the top shows the whole song with its sections, like verse and chorus.
+Click one to go there. To add one, move the playhead and click "+ Section". It goes
+until the next one starts. The numbers for the Option keys stay the same when you
+add others, and you see them when you point at a section.
+
+What you recorded is filled, and what the app plays only has a frame.
 
 Click a track to make it ready. Its input and its sound come with it, new
 recordings go there, and you hear the other tracks while you record.
@@ -85,7 +96,7 @@ stays red, and every take shows those places in red.
 
 A drum track starts with a rock beat under everything you recorded. Click a step
 for a normal hit, again for a loud one, and once more to take it out. You can
-change it while the song plays. "Repeat after" puts a copy behind the beat, which
+change it while the song plays. "Copy after" puts a copy behind the beat, which
 you can then change for the chorus. While you work on drums, you still hear your
 guitar, and Record still records it.
 

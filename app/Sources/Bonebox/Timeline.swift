@@ -6,20 +6,16 @@ import SwiftUI
 struct Timeline: View {
     let model: AppModel
 
-    static let rulerHeight = 58.0
+    static let rulerHeight = 34.0
     private static let headerWidth = 262.0
     private static let beatsPerBar = 4.0
 
     private var pointsPerBar: Double { model.pointsPerBeat * Self.beatsPerBar }
     private var tracks: [Status.Track] { model.status?.tracks ?? [] }
 
-    /// Always some empty bars after the last recording.
+    /// Always some empty bars after the end of the song.
     private var bars: Int {
-        let ends =
-            model.clips.flatMap(\.takes).map { $0.startBeat + $0.beats }
-            + model.grooves.map { $0.start + Double($0.bars) * Self.beatsPerBar }
-            + model.notes.tracks.compactMap(\.notes.last).map { $0.beat + $0.beats }
-        return max(32, Int((ends.max() ?? 0) / Self.beatsPerBar) + 16)
+        max(32, model.songBars + 16)
     }
 
     /// The rows share the space, but stay big enough to click.
@@ -39,15 +35,12 @@ struct Timeline: View {
                         headers(row: row)
                         ScrollView(.horizontal) { lanes(row: row, height: height) }
                             .overlay {
-                                if model.clips.isEmpty, model.grooves.isEmpty,
-                                    model.notes.tracks.isEmpty
-                                {
-                                    FirstSteps()
-                                }
+                                if !model.hasContent { FirstSteps() }
                             }
                     }
                     .frame(height: height, alignment: .top)
                 }
+                .onAppear { list.scrollTo(model.status?.activeTrack) }
                 .onChange(of: model.status?.activeTrack) { _, track in
                     withAnimation { list.scrollTo(track) }
                 }
@@ -81,7 +74,6 @@ struct Timeline: View {
         VStack(alignment: .leading, spacing: 0) {
             AddTrack(model: model)
                 .frame(maxWidth: .infinity, minHeight: Self.rulerHeight, alignment: .leading)
-                .padding(.leading, 12)
                 .background(Look.panel)
                 .modifier(StaysAtTheTop())
                 .zIndex(1)
@@ -106,9 +98,9 @@ struct Timeline: View {
                         width: Double(bars) * pointsPerBar, pointsPerBeat: model.pointsPerBeat
                     )
                     .equatable()
-                    .opacity((track.playsNotes ? 0.6 : 0.25) * model.presence(of: track))
-                    .frame(height: row - 14)
-                    .offset(y: Self.rulerHeight + row * Double(index) + 7)
+                    .opacity((track.playsNotes ? 0.8 : 0.3) * model.presence(of: track))
+                    .frame(height: row - 10)
+                    .offset(y: Self.rulerHeight + row * Double(index) + 5)
                     .allowsHitTesting(false)
                 }
             }
@@ -118,10 +110,7 @@ struct Timeline: View {
                     ClipBox(
                         clip: clip, color: Look.color(of: track.instrument),
                         isSelected: clip.id == model.selectedClip
-                    ) {
-                        model.choose(track: track.id)
-                        model.selectedClip = clip.id
-                    }
+                    ) { model.select(clip: clip.id, on: track) }
                     .opacity(model.presence(of: track))
                     .frame(
                         width: max((clip.playingTake?.beats ?? 0) * model.pointsPerBeat, 8),
@@ -136,8 +125,7 @@ struct Timeline: View {
                 let drums = model.song.tracks.first { $0.id == track.id }?.drums
                 ForEach(drums?.grooves ?? []) { groove in
                     GrooveBox(groove: groove, isSelected: groove.id == model.selectedClip) {
-                        model.choose(track: track.id)
-                        model.selectedClip = groove.id
+                        model.select(clip: groove.id, on: track)
                     }
                     .opacity(model.presence(of: track))
                     .frame(width: Double(groove.bars) * pointsPerBar - 2, height: row - 10)
@@ -180,7 +168,7 @@ struct Timeline: View {
             SpatialTapGesture().onEnded { tap in
                 let row = Int((tap.location.y - Self.rulerHeight) / row)
                 if tap.location.y > Self.rulerHeight, tracks.indices.contains(row) {
-                    model.choose(track: tracks[row].id)
+                    model.select(track: tracks[row].id)
                 }
                 movePlayhead(to: tap.location.x)
             }
@@ -188,7 +176,7 @@ struct Timeline: View {
         .accessibilityLabel("Bars")
     }
 
-    /// The bar numbers and the markers. They stay visible while you scroll down.
+    /// The bar numbers. They stay visible while you scroll down.
     private var ruler: some View {
         ZStack(alignment: .topLeading) {
             TiledCanvas(width: Double(bars) * pointsPerBar) { context, size, part in
@@ -208,10 +196,6 @@ struct Timeline: View {
             .contentShape(.rect)
             .gesture(SpatialTapGesture().onEnded { movePlayhead(to: $0.location.x) })
             loopRegion(height: Self.rulerHeight)
-            ForEach(model.song.markers) { marker in
-                MarkerFlag(number: marker.number) { model.send(.goToMarker(marker.number)) }
-                    .offset(x: marker.beat * model.pointsPerBeat, y: 28)
-            }
             Playhead(model: model)
         }
         .frame(height: Self.rulerHeight)
@@ -223,7 +207,6 @@ struct Timeline: View {
     }
 
     private func movePlayhead(to x: Double) {
-        model.selectedClip = nil
         model.send(.setPlayhead(bar: Int(x / pointsPerBar)))
     }
 
@@ -238,7 +221,8 @@ struct Timeline: View {
     }
 }
 
-/// The left end of a row. A click makes the track ready to record.
+/// The left end of a row. A click makes the track ready to record. Only the active
+/// one shows its volume, so that a big band stays calm.
 private struct TrackHeader: View {
     let model: AppModel
     let track: Status.Track
@@ -247,83 +231,99 @@ private struct TrackHeader: View {
     private var isLive: Bool { track.id == model.status?.liveTrack }
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 6) {
             Button {
-                model.selectedClip = nil
-                model.choose(track: track.id)
-                if track.instrument == .drums { model.selectNearestGroove() }
+                model.select(track: track.id)
             } label: {
-                HStack(spacing: 10) {
-                    InstrumentIcon(
-                        instrument: track.instrument, color: Look.color(of: track.instrument)
-                    )
-                    .frame(width: 28)
-                    .frame(maxHeight: 54)
-                    .padding(.vertical, 5)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(track.name)
-                            .font(.system(size: track.name.count > 8 ? 13 : 15, weight: .semibold))
-                            .lineLimit(isLive ? 1 : 2)
-                            .help(track.name)
-                        if isLive {
-                            Label("Ready", systemImage: "circle.fill")
-                                .font(.system(size: 12))
-                                .labelStyle(SmallLabel())
-                                .foregroundStyle(Look.record)
-                        }
-                    }
-                    Spacer(minLength: 0)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                InstrumentIcon(
+                    instrument: track.instrument, color: Look.color(of: track.instrument)
+                )
+                .frame(width: 22)
+                .frame(maxHeight: 44)
+                .padding(.vertical, 5)
+                .frame(maxHeight: .infinity)
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(track.name)
-            .accessibilityAddTraits(isActive ? .isSelected : [])
-
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 0) {
+                Button {
+                    model.select(track: track.id)
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(track.name).lineLimit(1)
+                            .foregroundStyle(isActive ? Look.ink : Look.soft)
+                        if isLive {
+                            Circle().fill(Look.record).frame(width: 7, height: 7)
+                                .help("Record goes here")
+                        }
+                    }
+                    .font(.system(size: 14, weight: .semibold))
+                    .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
+                    .frame(maxHeight: isActive ? 24 : .infinity)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .help(track.name)
+                .accessibilityLabel(track.name)
+                .accessibilityAddTraits(isActive ? .isSelected : [])
+                if isActive { volume }
+            }
+            .padding(.leading, 4)
+            if track.id == model.status?.highlightedTrack {
+                RowButton(symbol: "flashlight.on.fill", isOn: true, help: "Stop highlighting (H)") {
+                    model.toggleHighlight(track.id)
+                }
+            }
             RowButton(
-                symbol: track.muted ? "speaker.slash.fill" : "speaker.wave.2.fill",
-                isOn: track.muted, help: track.muted ? "Let it play" : "Silence this track"
+                letter: "M", isOn: track.muted,
+                help: track.muted ? "Let it play" : "Silence this track"
             ) { model.send(.setMuted(track: track.id, !track.muted)) }
             RowButton(
-                symbol: "flashlight.on.fill", isOn: track.id == model.status?.highlightedTrack,
-                help: "Make this track stand out (H)"
-            ) { model.toggleHighlight(track.id) }
-            RowButton(
-                symbol: "headphones", isOn: track.solo,
+                letter: "S", isOn: track.solo,
                 help: track.solo ? "Hear all tracks" : "Hear only this track"
             ) { model.send(.setSolo(track: track.id, !track.solo)) }
         }
-        .padding(.leading, 14)
-        .padding(.trailing, 8)
+        .padding(.leading, 20)
+        .padding(.trailing, 10)
         .background(isActive ? Look.raised : .clear)
         .overlay(alignment: .top) { Look.raised.frame(height: 1) }
-    }
-}
-
-private struct SmallLabel: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 5) {
-            configuration.icon.font(.system(size: 7))
-            configuration.title
+        .contextMenu {
+            Button("Highlight") { model.toggleHighlight(track.id) }
         }
+    }
+
+    private var volume: some View {
+        Slider(
+            value: Binding(
+                get: { track.volume }, set: { model.send(.setVolume(track: track.id, $0)) }),
+            in: 0...10
+        ) { Text("Volume") }
+        .labelsHidden()
+        .controlSize(.mini)
+        .tint(Look.soft)
+        .frame(height: 18)
+        .help("Volume")
     }
 }
 
 private struct RowButton: View {
-    let symbol: String
+    var letter = ""
+    var symbol: String?
     let isOn: Bool
     let help: String
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 14))
-                .foregroundStyle(isOn ? .black : Look.soft)
-                .frame(width: 32, height: 36)
-                .background(isOn ? Look.bone : .clear, in: .rect(cornerRadius: 9))
-                .contentShape(.rect)
+            Group {
+                if let symbol { Image(systemName: symbol) } else { Text(letter) }
+            }
+            .font(.system(size: 13, weight: .bold))
+            .foregroundStyle(isOn ? .black : Look.soft)
+            .frame(width: 32, height: 32)
+            .background(isOn ? Look.bone : .clear, in: .rect(cornerRadius: 9))
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .help(help)
@@ -338,40 +338,18 @@ private struct AddTrack: View {
         Button {
             model.asksForInstrument = true
         } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "plus")
-                Text("Add track")
-                KeyHint(key: "A")
-            }
+            Text("+ Add track")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Look.soft)
+                .padding(.leading, 20)
+                .frame(minWidth: 120, minHeight: Timeline.rulerHeight, alignment: .leading)
+                .contentShape(.rect)
         }
-        .buttonStyle(BigButton())
-        .fixedSize()
+        .buttonStyle(.plain)
+        .help("Add a track (A)")
         .popover(isPresented: $model.asksForInstrument, arrowEdge: .bottom) {
             AddTrackPopover(model: model)
         }
-    }
-}
-
-private struct MarkerFlag: View {
-    let number: Int
-    let goThere: () -> Void
-
-    var body: some View {
-        Button(action: goThere) {
-            HStack(spacing: 5) {
-                Text("\(number)").fontWeight(.bold)
-                Text(MarkerKeys.label(for: number)).opacity(0.65).accessibilityHidden(true)
-            }
-            .font(.system(size: 12))
-            .foregroundStyle(.black)
-            .padding(.horizontal, 8)
-            .frame(height: 24)
-            .background(Look.bone, in: .rect(bottomTrailingRadius: 6, topTrailingRadius: 6))
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .help("Go to marker \(number). With the playhead here, M removes it.")
-        .accessibilityLabel("Go to marker \(number)")
     }
 }
 
@@ -384,7 +362,8 @@ private struct StaysAtTheTop: ViewModifier {
     }
 }
 
-/// The notes of a track, high ones at the top. Recordings lie over them.
+/// The notes of a track, high ones at the top, with a frame around each part. What
+/// you recorded lies over them and is filled, so you see who plays what.
 private struct NotesStrip: View, Equatable {
     let notes: [Notes.Note]
     let color: Color
@@ -396,16 +375,39 @@ private struct NotesStrip: View, Equatable {
         let highest = notes.map(\.pitch).max() ?? 0
         let steps = Double(max(highest - lowest, 8) + 1)
         TiledCanvas(width: width) { context, size, part in
-            let height = max(size.height / steps, 2)
+            for phrase in phrases {
+                let frame = CGRect(
+                    x: phrase.lowerBound * pointsPerBeat + 0.5, y: 0.5,
+                    width: (phrase.upperBound - phrase.lowerBound) * pointsPerBeat - 3,
+                    height: size.height - 1)
+                guard frame.minX < part.upperBound, frame.maxX > part.lowerBound else { continue }
+                context.stroke(
+                    Path(roundedRect: frame, cornerRadius: 9), with: .color(color.opacity(0.45)))
+            }
+            let space = size.height - 12
+            let height = max(space / steps, 2)
             var path = Path()
             for note in notes {
                 let x = note.beat * pointsPerBeat
                 let length = max(note.beats * pointsPerBeat - 1, 2)
                 guard x < part.upperBound, x + length > part.lowerBound else { continue }
-                let y = Double(highest - note.pitch) / steps * (size.height - height)
+                let y = Double(highest - note.pitch) / steps * (space - height) + 6
                 path.addRect(CGRect(x: x, y: y, width: length, height: height))
             }
             context.fill(path, with: .color(color))
+        }
+    }
+
+    /// The parts between long rests, in whole bars.
+    private var phrases: [Range<Double>] {
+        notes.reduce(into: []) { phrases, note in
+            let start = (note.beat / 4).rounded(.down) * 4
+            let end = max(((note.beat + note.beats) / 4 - 0.01).rounded(.up) * 4, start + 4)
+            if let last = phrases.last, start <= last.upperBound {
+                phrases[phrases.count - 1] = last.lowerBound..<max(last.upperBound, end)
+            } else {
+                phrases.append(start..<end)
+            }
         }
     }
 }
@@ -426,11 +428,12 @@ private struct GrooveBox: View {
                 }
             }
             .padding(5)
-            .background(color.opacity(isSelected ? 0.28 : 0.15))
+            .background(color.opacity(isSelected ? 0.2 : 0))
             .clipShape(.rect(cornerRadius: 9))
             .overlay {
                 RoundedRectangle(cornerRadius: 9)
-                    .strokeBorder(isSelected ? Look.ink : color, lineWidth: isSelected ? 2 : 1)
+                    .strokeBorder(
+                        isSelected ? Look.ink : color.opacity(0.45), lineWidth: isSelected ? 2 : 1)
             }
             .contentShape(.rect)
         }
@@ -465,6 +468,8 @@ private struct ClipBox: View {
             Waveform(peaks: clip.playingTake?.peaks ?? [], color: color)
                 .padding(.vertical, 6)
                 .background(color.opacity(isSelected ? 0.28 : 0.15))
+                // Hides the notes that the app would play here.
+                .background(Look.ground)
                 .clipShape(.rect(cornerRadius: 9))
                 .overlay {
                     RoundedRectangle(cornerRadius: 9)

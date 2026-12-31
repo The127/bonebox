@@ -95,7 +95,8 @@ final class PlayheadView: NSView {
         CATransaction.setDisableActions(true)
         line.frame = CGRect(x: place - 1, y: 0, width: 2, height: bounds.height)
         CATransaction.commit()
-        let isGliding = movesTimeline && model.follows && glide(to: place, after: seconds)
+        let isGliding =
+            movesTimeline && (model.follows || !isPlaced) && glide(to: place, after: seconds)
         return model.activity != .stopped || isGliding
     }
 
@@ -108,14 +109,20 @@ final class PlayheadView: NSView {
         let width = clip.bounds.width
         // While nothing plays, the timeline only moves if the playhead is out of view.
         let isSeen = place >= now && place <= now + width
-        if model.activity == .stopped, isSeen, last != nil, !isCatchingUp { return false }
+        if model.activity == .stopped, isSeen, last != nil, !isCatchingUp {
+            isPlaced = true
+            return false
+        }
 
         let end = max(song.frame.width - width, 0)
         let target = min(max(place - width * Self.place, 0), end)
         let distance = target - now
         isCatchingUp = abs(distance) > 0.5
         // At least half a point, because the screen rounds smaller steps away.
-        let step = max(abs(distance) * min(seconds * Self.catchUp, 1), min(abs(distance), 0.5))
+        // A timeline that just opened is in the right place at once.
+        let share = isPlaced ? min(seconds * Self.catchUp, 1) : 1
+        isPlaced = isPlaced || (width > 0 && end > 0)
+        let step = max(abs(distance) * share, min(abs(distance), 0.5))
         let next = now + (distance < 0 ? -step : step)
         clip.setBoundsOrigin(NSPoint(x: next, y: clip.bounds.origin.y))
         timeline.reflectScrolledClipView(clip)
@@ -123,4 +130,6 @@ final class PlayheadView: NSView {
     }
 
     private var isCatchingUp = false
+    /// Whether the timeline was moved to the playhead since it opened.
+    private var isPlaced = false
 }

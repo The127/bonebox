@@ -5,6 +5,7 @@ import Foundation
 enum Command: Encodable {
     case connect, record, play, stop, keep, undo, redo, newSong, toggleMarker
     case goToMarker(Int)
+    case nameMarker(Int, String)
     case setPlayhead(bar: Int)
     case setLoop(bars: Int?)
     case setTempo(Double)
@@ -62,6 +63,10 @@ enum Command: Encodable {
         case .redo: try name("redo")
         case .newSong: try name("new_song")
         case .toggleMarker: try name("toggle_marker")
+        case .nameMarker(let number, let text):
+            try name("name_marker")
+            try json.encode(number, forKey: .number)
+            try json.encode(text, forKey: .name)
         case .goToMarker(let number):
             try name("go_to_marker")
             try json.encode(number, forKey: .number)
@@ -463,6 +468,7 @@ struct Song: Decodable, Equatable {
     struct Marker: Decodable, Equatable, Identifiable {
         var number: Int
         var beat: Double
+        var name: String?
 
         var id: Int { number }
     }

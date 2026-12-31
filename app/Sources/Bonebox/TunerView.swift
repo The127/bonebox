@@ -69,12 +69,7 @@ struct TunerView: View {
                         model.send(.setTuning(track: track.id, tuning))
                     }
                 }
-                .buttonStyle(
-                    BigButton(
-                        fill: isUsed ? Look.bone : Look.raised, text: isUsed ? .black : Look.ink,
-                        height: 40)
-                )
-                .accessibilityAddTraits(isUsed ? .isSelected : [])
+                .buttonStyle(ChoiceButton(isUsed: isUsed, height: 40))
             }
         }
     }

@@ -11,7 +11,7 @@ struct BoneboxApp: App {
                 .task { await model.runUntilCancelled() }
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 1200, height: 720)
+        .defaultSize(width: 1360, height: 850)
         .commands { SongCommands(model: model) }
     }
 }
@@ -56,7 +56,7 @@ struct SongCommands: Commands {
             Button("Tuner") { model.send(.setTuner(!model.tunerIsOn)) }
                 .keyboardShortcut("t", modifiers: [])
                 .disabled(model.isRecording || !(model.track?.canTune ?? false))
-            Button(model.showsNotes ? "Hide Notes" : "Show Notes") { model.toggleNotes() }
+            Button(model.room == .song ? "Go to Play" : "Go to Song") { model.toggleRoom() }
                 .keyboardShortcut("n", modifiers: [])
                 .disabled(model.isRecording)
             Button("Highlight Track") { model.toggleHighlight(model.track?.id) }
@@ -84,12 +84,16 @@ struct SongCommands: Commands {
                 .keyboardShortcut(.rightArrow, modifiers: [])
                 .disabled(model.isRecording)
             Divider()
+            Button("New Section…") { model.addSection() }
+                .disabled(model.isRecording || model.markerHere != nil)
             Button("Set or Remove Marker") { model.send(.toggleMarker) }
                 .keyboardShortcut("m", modifiers: [])
                 .disabled(model.isRecording)
             Menu("Go to Marker") {
                 ForEach(model.song.markers) { marker in
-                    Button("Marker \(marker.number)  (\(MarkerKeys.label(for: marker.number)))") {
+                    Button(
+                        "\(marker.name ?? "Marker \(marker.number)")  (\(MarkerKeys.label(for: marker.number)))"
+                    ) {
                         model.send(.goToMarker(marker.number))
                     }
                 }

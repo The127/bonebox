@@ -3,129 +3,71 @@ import UniformTypeIdentifiers
 
 /// The beat of a drum track. Click a step for a normal hit, again for a loud one,
 /// and once more to take it out.
-struct DrumsPanel: View {
+struct BeatTab: View {
     let model: AppModel
     let track: Status.Track
     let drums: Song.Drums
 
     private var groove: Song.Groove? { drums.grooves.first { $0.id == model.selectedClip } }
-    private var color: Color { Look.color(of: .drums) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            header
+        if let groove {
             HStack(alignment: .top, spacing: 28) {
-                if let groove {
-                    StepGrid(model: model, track: track, drums: drums, groove: groove)
-                } else {
-                    noBeat
-                }
-                settings.frame(width: 250)
+                StepGrid(model: model, track: track, drums: drums, groove: groove)
+                settings(of: groove).frame(width: 312)
             }
+        } else {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Click a beat in the song to change it.").foregroundStyle(Look.soft)
+                Button("Add a beat at bar \((model.status?.playheadBar ?? 0) + 1)") {
+                    model.addGroove(on: track.id)
+                }
+                .buttonStyle(BigButton(fill: Look.bone, text: .black))
+            }
+            .font(.system(size: 14))
         }
     }
 
-    private var header: some View {
-        HStack(spacing: 8) {
-            Text(track.name).font(.system(size: 16, weight: .semibold)).foregroundStyle(color)
-                .padding(.trailing, 10)
-            if let groove {
+    private func settings(of groove: Song.Groove) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Flow(spacing: 6) {
                 ForEach(Style.allCases, id: \.self) { style in
                     Button(style.name) { model.send(.setStyle(groove: groove.id, style)) }
-                        .buttonStyle(BigButton(height: 36))
+                        .buttonStyle(BigButton(height: 34))
+                        .help("Starts over with this beat")
                 }
-                Spacer()
-                Button("Repeat after") { model.repeatGroove(groove, on: track.id) }
-                    .buttonStyle(BigButton(height: 36))
+            }
+            row("Length") {
+                Segments(
+                    options: [(1, "1 bar"), (2, "2 bars")], used: groove.pattern.bars, height: 28
+                ) { model.send(.setPatternBars(groove: groove.id, $0)) }
+            }
+            row("Plays") {
+                Button("−") {
+                    model.send(.setGrooveBars(groove: groove.id, max(groove.bars - 1, 1)))
+                }
+                .accessibilityLabel("One bar less")
+                Text(groove.bars == 1 ? "1 bar" : "\(groove.bars) bars")
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .frame(width: 66)
+                Button("+") { model.send(.setGrooveBars(groove: groove.id, groove.bars + 1)) }
+                    .accessibilityLabel("One bar more")
+                Spacer(minLength: 0)
+                Button("Copy after") { model.repeatGroove(groove, on: track.id) }
                     .help("Puts a copy behind it, which you can change on its own.")
-                Button {
-                    model.removeSelectedClip()
-                } label: {
-                    Image(systemName: "trash")
-                }
-                .buttonStyle(BigButton(height: 36))
-                .help("Takes this beat out of the song")
-                .accessibilityLabel("Remove beat")
             }
-        }
-        .frame(height: 36)
-    }
-
-    private var noBeat: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Click a beat to change it.").foregroundStyle(Look.soft)
-            Button("Add a beat at bar \((model.status?.playheadBar ?? 0) + 1)") {
-                model.addGroove(on: track.id)
-            }
-            .buttonStyle(BigButton(fill: Look.bone, text: .black))
-            if (model.status?.tracks.count ?? 0) > 1 {
-                Button("Remove track") { model.send(.removeTrack(track.id)) }
-                    .buttonStyle(BigButton())
-            }
-        }
-        .font(.system(size: 14))
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var settings: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            row("Kit") {
-                ForEach(KitName.allCases, id: \.self) { kit in
-                    choice(kit.name, isUsed: kit == drums.kit) {
-                        model.send(.setKit(track: track.id, kit))
-                    }
-                }
-            }
-            if let groove {
-                row("Beat") {
-                    ForEach([1, 2], id: \.self) { bars in
-                        choice(bars == 1 ? "1 bar" : "2 bars", isUsed: bars == groove.pattern.bars)
-                        { model.send(.setPatternBars(groove: groove.id, bars)) }
-                    }
-                }
-                row("Plays") {
-                    Button("−") {
-                        model.send(.setGrooveBars(groove: groove.id, max(groove.bars - 1, 1)))
-                    }
-                    .buttonStyle(BigButton(height: 36))
-                    .accessibilityLabel("One bar less")
-                    Text(groove.bars == 1 ? "1 bar" : "\(groove.bars) bars")
-                        .monospacedDigit()
-                        .frame(maxWidth: .infinity)
-                    Button("+") { model.send(.setGrooveBars(groove: groove.id, groove.bars + 1)) }
-                        .buttonStyle(BigButton(height: 36))
-                        .accessibilityLabel("One bar more")
-                }
-            }
-            row("Volume") {
-                Slider(
-                    value: Binding(
-                        get: { track.volume },
-                        set: { model.send(.setVolume(track: track.id, $0)) }), in: 0...10
-                ) { Text("Volume") }
-                .labelsHidden()
-                .tint(color)
-            }
+            .buttonStyle(BigButton(height: 34))
         }
         .font(.system(size: 14))
     }
 
     private func row(_ name: String, @ViewBuilder content: () -> some View) -> some View {
-        HStack(spacing: 8) {
-            Text(name).foregroundStyle(Look.soft).frame(width: 56, alignment: .leading)
+        HStack(spacing: 6) {
+            Text(name).foregroundStyle(Look.soft).frame(width: 50, alignment: .leading)
             content()
         }
         .frame(height: 36)
-    }
-
-    private func choice(_ name: String, isUsed: Bool, choose: @escaping () -> Void) -> some View {
-        Button(action: choose) { Text(name).frame(maxWidth: .infinity) }
-            .buttonStyle(
-                BigButton(
-                    fill: isUsed ? Look.bone : Look.raised, text: isUsed ? .black : Look.ink,
-                    height: 36)
-            )
-            .accessibilityAddTraits(isUsed ? .isSelected : [])
     }
 }
 

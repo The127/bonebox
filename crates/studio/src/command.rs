@@ -37,6 +37,13 @@ pub enum Command {
         /// Its number, from 1 to 20.
         number: u8,
     },
+    /// Names the section that starts at a marker.
+    NameMarker {
+        /// The number of the marker, from 1 to 20.
+        number: u8,
+        /// The new name. An empty one takes the old one away.
+        name: String,
+    },
     /// Repeats some bars from the playhead on while playing or recording.
     SetLoop {
         /// How many bars, or nothing to turn the loop off.

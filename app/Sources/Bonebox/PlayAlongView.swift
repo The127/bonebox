@@ -41,7 +41,8 @@ struct PlayAlongView: View {
                 }
                 drawRest(in: context, size: size, beat: beat)
                 let line = CGRect(x: size.width * Self.now, y: 0, width: 3, height: size.height)
-                context.fill(Path(line), with: .color(Look.ink))
+                context.fill(
+                    Path(line), with: .color(model.isRecording ? Look.record : Look.ink))
             }
         }
         .overlay(alignment: .bottomTrailing) {

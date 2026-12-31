@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::recording::{self, RecordingFile};
 use crate::{Clip, Marker, Settings, Socket, Song, Tempo};
 
-const FORMAT: u32 = 4;
+const FORMAT: u32 = 5;
 const SONG_FILE: &str = "project.json";
 const RECORDINGS: &str = "takes";
 const SAMPLES: &str = "samples";
@@ -194,8 +194,9 @@ impl Folder {
         let FormatOnly { format } = serde_json::from_slice(&json)?;
         match format {
             1 => Ok(Some(serde_json::from_slice::<SongFile1>(&json)?.into())),
-            // The second format had no drums and the third one no keys.
-            2 | 3 | FORMAT => {
+            // The second format had no drums, the third one no keys, and the fourth one
+            // no names for markers.
+            2..=FORMAT => {
                 let file: SongFile = serde_json::from_slice(&json)?;
                 Ok(Some((file.song, file.settings)))
             }
@@ -481,7 +482,7 @@ mod tests {
         // arrange
         let library = tempfile::tempdir().unwrap();
         let folder = Folder::create(library.path()).unwrap();
-        fs::write(folder.path.join(SONG_FILE), r#"{"format": 5, "new": true}"#).unwrap();
+        fs::write(folder.path.join(SONG_FILE), r#"{"format": 6, "new": true}"#).unwrap();
 
         // act
         let result = folder.load();

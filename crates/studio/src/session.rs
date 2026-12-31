@@ -345,11 +345,12 @@ impl Session {
             clips: track.clips.iter().map(|clip| self.view_clip(clip)).collect(),
             drums: track.drums.clone(),
         });
-        let markers = song.markers.iter();
-        SongView {
-            tracks: tracks.collect(),
-            markers: markers.map(|m| MarkerView { number: m.number, beat: m.start.0 }).collect(),
-        }
+        let markers = song.markers.iter().map(|marker| MarkerView {
+            number: marker.number,
+            beat: marker.start.0,
+            name: marker.name.clone(),
+        });
+        SongView { tracks: tracks.collect(), markers: markers.collect() }
     }
 
     pub(crate) fn view_notes(&self) -> NotesView {

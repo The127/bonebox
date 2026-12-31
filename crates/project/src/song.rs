@@ -19,13 +19,16 @@ pub struct Song {
     last_id: u32,
 }
 
-/// A place in the song that you can jump to.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+/// A place in the song that you can jump to. A section of the song starts there.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Marker {
     /// From 1 to 20. It never changes, so that your fingers can learn it.
     pub number: u8,
     /// Where it is.
     pub start: Beats,
+    /// What the section is called, like "Chorus".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
 }
 
 /// A place in the song with everything that was tried there. One of the takes
@@ -311,6 +314,17 @@ impl Song {
         found.then_some(song)
     }
 
+    /// Gives a marker a name, or takes it away if the new one is empty. Returns
+    /// nothing if there is no such marker.
+    #[must_use]
+    pub fn with_marker_named(&self, number: u8, name: &str) -> Option<Self> {
+        let mut song = self.clone();
+        let marker = song.markers.iter_mut().find(|marker| marker.number == number)?;
+        let name = name.trim();
+        marker.name = (!name.is_empty()).then(|| name.to_owned());
+        Some(song)
+    }
+
     /// Sets a marker with the lowest free number, or removes the one that is
     /// already there. Returns `None` if all numbers are used.
     #[must_use]
@@ -319,7 +333,8 @@ impl Song {
         song.markers.retain(|marker| marker.start != start);
         if song.markers.len() == self.markers.len() {
             let is_free = |number: &u8| self.markers.iter().all(|m| m.number != *number);
-            song.markers.push(Marker { number: (1..=Marker::MOST).find(is_free)?, start });
+            let number = (1..=Marker::MOST).find(is_free)?;
+            song.markers.push(Marker { number, start, name: None });
             song.markers.sort_by_key(|marker| marker.number);
         }
         Some(song)
@@ -439,8 +454,23 @@ mod tests {
         let song = toggle(toggle(song, 16.0), 0.0);
 
         // assert
-        let marker = |number, beat| Marker { number, start: Beats(beat) };
+        let marker = |number, beat| Marker { number, start: Beats(beat), name: None };
         assert_eq!(song.markers, [marker(1, 0.0), marker(2, 32.0)]);
+    }
+
+    #[test]
+    fn a_marker_can_have_a_name() {
+        // arrange
+        let song = Song::default().with_marker_toggled(Beats(32.0)).unwrap();
+
+        // act
+        let named = song.with_marker_named(1, "  Chorus ").unwrap();
+        let nameless = named.with_marker_named(1, " ").unwrap();
+
+        // assert
+        assert_eq!(named.markers[0].name.as_deref(), Some("Chorus"));
+        assert_eq!(nameless, song);
+        assert_eq!(song.with_marker_named(2, "Verse"), None);
     }
 
     #[test]

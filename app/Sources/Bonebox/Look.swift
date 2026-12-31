@@ -1,7 +1,12 @@
 import SwiftUI
 
-/// The colours of the app. Warm bone on near black, and one colour for each
-/// instrument.
+/// The colours of the app. Each one has a single meaning, so that you can read the
+/// window from a distance:
+///
+/// - `record` is for recording and for problems with it.
+/// - `bone` fills what is switched on, and the one thing that the app suggests.
+/// - `line` fills the part of a choice that is used.
+/// - The colours of the instruments are only for music.
 enum Look {
     static let ground = Color(red: 0.090, green: 0.086, blue: 0.106)
     static let panel = Color(red: 0.122, green: 0.118, blue: 0.145)
@@ -46,6 +51,72 @@ struct BigButton: ButtonStyle {
             )
             .opacity(isEnabled ? 1 : 0.35)
             .contentShape(.rect)
+    }
+}
+
+/// One of several things to choose from. The used one has a ring.
+struct ChoiceButton: ButtonStyle {
+    let isUsed: Bool
+    var height = 36.0
+
+    func makeBody(configuration: Configuration) -> some View {
+        BigButton(height: height).makeBody(configuration: configuration)
+            .overlay {
+                RoundedRectangle(cornerRadius: 12)
+                    .strokeBorder(isUsed ? Look.ink : .clear, lineWidth: 2)
+            }
+            .accessibilityAddTraits(isUsed ? .isSelected : [])
+    }
+}
+
+/// A few choices next to each other in one box, for things that exclude each other.
+struct Segments<Value: Hashable>: View {
+    let options: [(value: Value, name: String)]
+    let used: Value
+    var height = 32.0
+    let choose: (Value) -> Void
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(options, id: \.value) { option in
+                let isUsed = option.value == used
+                Button {
+                    if !isUsed { choose(option.value) }
+                } label: {
+                    Text(option.name)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(isUsed ? Look.ink : Look.soft)
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: height)
+                        .background(isUsed ? Look.line : .clear, in: .rect(cornerRadius: 8))
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isUsed ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(Look.ground, in: .rect(cornerRadius: 11))
+        .fixedSize()
+    }
+}
+
+/// The round buttons that move the song.
+struct RoundButton: ButtonStyle {
+    var fill = Look.raised
+    var symbol = Look.ink
+    var size = 52.0
+
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: size * 0.36, weight: .bold))
+            .foregroundStyle(symbol)
+            .frame(width: size, height: size)
+            .background(fill.opacity(configuration.isPressed ? 0.7 : 1), in: .circle)
+            .opacity(isEnabled ? 1 : 0.35)
+            .contentShape(.circle)
     }
 }
 

@@ -55,12 +55,7 @@ struct ExportPopover: View {
 
     private func choice(_ name: String, isUsed: Bool, choose: @escaping () -> Void) -> some View {
         Button(action: choose) { Text(name).lineLimit(1) }
-            .buttonStyle(
-                BigButton(
-                    fill: isUsed ? Look.ink : Look.raised, text: isUsed ? .black : Look.ink,
-                    height: 40)
-            )
-            .accessibilityAddTraits(isUsed ? .isSelected : [])
+            .buttonStyle(ChoiceButton(isUsed: isUsed, height: 40))
     }
 }
 
