@@ -177,6 +177,8 @@ impl AmpControls {
             Voicing::Bass => 1,
             Voicing::Clean => 2,
             Voicing::Drums => 3,
+            Voicing::EvenGuitar => 4,
+            Voicing::EvenBass => 5,
         };
         self.voicing.store(voicing, Relaxed);
         self.gain.set(settings.gain.clamp(0.0, 1.0));
@@ -188,6 +190,8 @@ impl AmpControls {
             0 => Voicing::Guitar,
             1 => Voicing::Bass,
             2 => Voicing::Clean,
+            4 => Voicing::EvenGuitar,
+            5 => Voicing::EvenBass,
             _ => Voicing::Drums,
         };
         AmpSettings { voicing, gain: self.gain.get(), volume: self.volume.get() }

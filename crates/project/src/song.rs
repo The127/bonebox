@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::{Beats, Drums, Groove, Instrument, Note, Pattern, Tempo, Track};
+use crate::{AmpModel, Beats, Drums, Groove, Instrument, Note, Pattern, Tempo, Track};
 
 /// One state of the song. An edit makes a new one and leaves the old one as it
 /// is, so undo only has to go back to it.
@@ -122,6 +122,7 @@ impl Song {
             id,
             name,
             instrument,
+            amp: AmpModel::newest(instrument),
             clips: Vec::new(),
             notes: Arc::default(),
             program: None,
@@ -163,6 +164,9 @@ impl Song {
         let loses_clips = !track.clips.is_empty() && !instrument.is_recorded();
         if is_drums(track.instrument) || is_drums(instrument) || loses_clips {
             return None;
+        }
+        if track.instrument != instrument {
+            track.amp = AmpModel::newest(instrument);
         }
         track.instrument = instrument;
         song.tracks.iter().any(|track| track.instrument.is_recorded()).then_some(song)

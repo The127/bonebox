@@ -22,4 +22,4 @@ pub use recording::RecordingFile;
 pub use snapshots::Snapshot;
 pub use song::{Clip, Marker, NewTake, Song, Take};
 pub use time::{Beats, Tempo};
-pub use track::{Instrument, Settings, Socket, Track, Tuning};
+pub use track::{AmpModel, Instrument, Settings, Socket, Track, Tuning};

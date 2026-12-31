@@ -13,6 +13,8 @@ pub struct Track {
     pub name: String,
     /// What is played on it.
     pub instrument: Instrument,
+    /// The amp that it goes through.
+    pub amp: AmpModel,
     /// The places where something was recorded.
     pub clips: Vec<Clip>,
     /// What somebody should play, sorted by time. The app plays it where there is
@@ -40,6 +42,70 @@ pub enum Instrument {
     Drums,
     /// A piano, an organ, a choir or anything else that the app plays from notes.
     Keys,
+}
+
+/// An amp whose sound never changes, because people keep their songs for years. A better
+/// one gets a new name, and only new tracks use it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub enum AmpModel {
+    /// The first guitar amp. More distortion also makes it louder.
+    #[serde(rename = "guitar-1")]
+    Guitar1,
+    /// A guitar amp that is equally loud with any distortion.
+    #[serde(rename = "guitar-2")]
+    Guitar2,
+    /// The first bass amp. More distortion also makes it louder.
+    #[serde(rename = "bass-1")]
+    Bass1,
+    /// A bass amp that is equally loud with any distortion.
+    #[serde(rename = "bass-2")]
+    Bass2,
+    /// For voices, violins and keys.
+    #[serde(rename = "clean-1")]
+    Clean1,
+    /// For drums.
+    #[serde(rename = "drums-1")]
+    Drums1,
+}
+
+impl AmpModel {
+    /// The amp that a new track gets.
+    #[must_use]
+    pub fn newest(instrument: Instrument) -> Self {
+        match instrument {
+            Instrument::Guitar => Self::Guitar2,
+            Instrument::Bass => Self::Bass2,
+            _ => Self::first(instrument),
+        }
+    }
+
+    /// The amp of all songs from before there was a choice.
+    pub(crate) fn first(instrument: Instrument) -> Self {
+        match instrument {
+            Instrument::Guitar => Self::Guitar1,
+            Instrument::Bass => Self::Bass1,
+            Instrument::Violin | Instrument::Voice | Instrument::Keys => Self::Clean1,
+            Instrument::Drums => Self::Drums1,
+        }
+    }
+
+    /// The amp with this name, if this instrument can use it.
+    pub(crate) fn named(name: &str, instrument: Instrument) -> Option<Self> {
+        let models = [Self::first(instrument), Self::newest(instrument)];
+        models.into_iter().find(|model| model.name() == name)
+    }
+
+    /// Its name in the song file.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Guitar1 => "guitar-1",
+            Self::Guitar2 => "guitar-2",
+            Self::Bass1 => "bass-1",
+            Self::Bass2 => "bass-2",
+            Self::Clean1 => "clean-1",
+            Self::Drums1 => "drums-1",
+        }
+    }
 }
 
 impl Instrument {

@@ -23,3 +23,7 @@ knob is for the recording, and Volume is for your ears.
 The Sound tab has two sliders. For guitar and bass they are Distortion and Volume. For
 voice and violin they are Gain and Volume. Both also apply to what you already recorded.
 bonebox stores your guitar without the amp, so you can still change your mind.
+
+Use Distortion for how dirty it sounds, and Volume for how loud it is. In guitar and bass
+tracks from bonebox 0.1, more distortion also makes the track a lot louder, because old songs
+keep their sound.

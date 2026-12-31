@@ -11,6 +11,20 @@ const RECORDED_PEAK: f64 = 0.25;
 /// The peak of the drum kits.
 const DRUMS_PEAK: f64 = 0.8;
 
+/// How loud the even amps are at full volume, in LUFS. It's as loud as `Guitar` and `Bass`
+/// ever get, but not louder.
+const EVEN_LOUDNESS: f64 = -13.0;
+/// How loud a well recorded guitar leaves the distortion, in LUFS. The distortion grows by
+/// `DRIVE_STEP_DB` from one value to the next, and all of them together fill the knob.
+///
+/// It depends on how somebody plays. These are in the middle between a recording with a few
+/// hard strokes and evenly plucked notes, which are up to 6 dB away on either side.
+const GUITAR_LOUDNESS: [f64; 11] =
+    [-27.9, -22.4, -17.3, -12.9, -9.1, -6.3, -4.2, -3.0, -2.2, -1.8, -1.7];
+/// The same for a bass.
+const BASS_LOUDNESS: [f64; 9] = [-25.6, -20.2, -15.2, -10.9, -7.5, -5.1, -3.8, -3.6, -3.0];
+const DRIVE_STEP_DB: f64 = 4.0;
+
 /// The kind of amp that a sound goes through.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Voicing {
@@ -19,6 +33,10 @@ pub enum Voicing {
     Guitar,
     /// Less distortion, and a speaker that keeps the lowest notes.
     Bass,
+    /// Like `Guitar`, but the distortion doesn't change how loud it is.
+    EvenGuitar,
+    /// Like `Bass`, but the distortion doesn't change how loud it is.
+    EvenBass,
     /// No speaker, and only a soft limit. For voices and violins.
     Clean,
     /// Like clean, but it keeps the lowest thump. For drums.
@@ -51,6 +69,8 @@ pub(crate) struct Amp {
 struct Circuit {
     usual_peak: f64,
     max_drive_db: f64,
+    /// Only the even amps have this.
+    loudness: Option<&'static [f64]>,
     tighten: Biquad,
     first_stage: Saturator,
     between_stages: Biquad,
@@ -63,15 +83,23 @@ impl Circuit {
         let high_pass = |hertz| Biquad::high_pass(hertz, sample_rate);
         let low_pass = |hertz| Biquad::low_pass(hertz, sample_rate);
         let (max_drive_db, tighten, between, distorts_twice, cabinet) = match voicing {
-            Voicing::Guitar => (54.0, 110.0, 70.0, true, (80.0, 4_800.0, 5_500.0)),
-            Voicing::Bass => (36.0, 30.0, 25.0, true, (35.0, 3_500.0, 5_000.0)),
+            Voicing::Guitar | Voicing::EvenGuitar => {
+                (54.0, 110.0, 70.0, true, (80.0, 4_800.0, 5_500.0))
+            }
+            Voicing::Bass | Voicing::EvenBass => (36.0, 30.0, 25.0, true, (35.0, 3_500.0, 5_000.0)),
             Voicing::Drums => (24.0, 25.0, 20.0, false, (20.0, 18_000.0, 18_000.0)),
             Voicing::Clean => (30.0, 70.0, 20.0, false, (20.0, 18_000.0, 18_000.0)),
+        };
+        let loudness: Option<&[f64]> = match voicing {
+            Voicing::EvenGuitar => Some(&GUITAR_LOUDNESS),
+            Voicing::EvenBass => Some(&BASS_LOUDNESS),
+            Voicing::Guitar | Voicing::Bass | Voicing::Clean | Voicing::Drums => None,
         };
         let usual_peak = if voicing == Voicing::Drums { DRUMS_PEAK } else { RECORDED_PEAK };
         Self {
             usual_peak,
             max_drive_db,
+            loudness,
             tighten: high_pass(tighten),
             first_stage: Saturator::default(),
             between_stages: high_pass(between),
@@ -82,6 +110,18 @@ impl Circuit {
 }
 
 impl Circuit {
+    /// The drive and the volume that belong to a place of the gain knob, from 0 to 1.
+    fn drive_and_makeup(&self, gain: f64) -> (f64, f64) {
+        let Some(loudness) = self.loudness else {
+            let drive = from_decibels(gain * self.max_drive_db);
+            return (drive, self.makeup(drive));
+        };
+        #[expect(clippy::cast_precision_loss, reason = "a short table")]
+        let step = gain * (loudness.len() - 1) as f64;
+        let drive = from_decibels((step + 1.0) * DRIVE_STEP_DB);
+        (drive, from_decibels(EVEN_LOUDNESS - between(loudness, step)))
+    }
+
     /// How much louder the sound has to get after the distortion. A clean sound
     /// comes out far quieter than a dirty one, and nobody should have to make up
     /// for that by overloading the audio interface.
@@ -119,10 +159,9 @@ impl Amp {
             self.circuit = Circuit::new(settings.voicing, self.sample_rate);
         }
         self.settings = settings;
-        let drive_db = f64::from(settings.gain) * self.circuit.max_drive_db;
-        self.target_drive = 10_f64.powf(drive_db / 20.0);
-        self.target_volume =
-            f64::from(settings.volume).powf(1.5) * self.circuit.makeup(self.target_drive);
+        let (drive, makeup) = self.circuit.drive_and_makeup(f64::from(settings.gain));
+        self.target_drive = drive;
+        self.target_volume = f64::from(settings.volume).powf(1.5) * makeup;
     }
 
     /// Skips the gentle start that hides a knob being turned.
@@ -150,6 +189,19 @@ impl Amp {
         let output = (cabinet * self.volume) as f32;
         output
     }
+}
+
+fn from_decibels(decibels: f64) -> f64 {
+    10_f64.powf(decibels / 20.0)
+}
+
+/// The value at a place in a table, on a straight line between its neighbours.
+fn between(table: &[f64], place: f64) -> f64 {
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a small index")]
+    let before = (place as usize).min(table.len() - 2);
+    #[expect(clippy::cast_precision_loss, reason = "a small index")]
+    let rest = place - before as f64;
+    table[before] + (table[before + 1] - table[before]) * rest
 }
 
 /// A tanh curve that averages over the step between two samples. A plain tanh
@@ -366,5 +418,87 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Notes that are plucked and fade out, with a pause at the end.
+    fn plucked(lowest: f64) -> Vec<f32> {
+        let mut notes: Vec<f64> = (0_u32..240_000)
+            .map(|n| {
+                let seconds = f64::from(n % 24_000) / SAMPLE_RATE;
+                let pitch = lowest * [1.0, 1.5, 2.0, 1.2, 1.8][(n / 24_000 % 5) as usize];
+                let overtone = |k: f64| {
+                    (2.0 * PI * pitch * k * seconds).sin() / k * (-seconds * (3.0 + 2.0 * k)).exp()
+                };
+                let sound: f64 = (1..=8).map(|k| overtone(f64::from(k))).sum();
+                if n < 192_000 { sound * (seconds * 500.0).min(1.0) } else { 0.0 }
+            })
+            .collect();
+        let peak = notes.iter().fold(0.0, |peak: f64, s| s.abs().max(peak));
+        for sample in &mut notes {
+            *sample *= RECORDED_PEAK / peak;
+        }
+        #[expect(clippy::cast_possible_truncation, reason = "test signal")]
+        notes.into_iter().map(|sample| sample as f32).collect()
+    }
+
+    /// The loudness in LUFS after ITU-R BS.1770, which leaves out pauses.
+    fn heard_loudness(samples: &[f64]) -> f64 {
+        let mut head = Biquad {
+            b: [1.535_124_859_586_97, -2.691_696_189_406_38, 1.198_392_810_852_85],
+            a: [-1.690_659_293_182_41, 0.732_480_774_215_85],
+            state: [0.0; 2],
+        };
+        let mut low_cut = Biquad {
+            b: [1.0, -2.0, 1.0],
+            a: [-1.990_047_454_833_98, 0.990_072_250_366_21],
+            state: [0.0; 2],
+        };
+        let weighted: Vec<f64> =
+            samples.iter().map(|s| low_cut.process(head.process(*s)).powi(2)).collect();
+        let powers = weighted.windows(19_200).step_by(4_800).map(|w| w.iter().sum::<f64>());
+        let powers: Vec<f64> = powers.map(|sum| sum / 19_200.0).collect();
+        let mean = |loud_enough: f64| {
+            let (sum, count) = powers
+                .iter()
+                .filter(|power| **power > loud_enough)
+                .fold((0.0, 0.0), |(sum, count), power| (sum + power, count + 1.0));
+            sum / count
+        };
+        10.0 * mean(mean(1e-7) / 10.0).log10() - 0.691
+    }
+
+    #[test]
+    fn distortion_does_not_change_how_loud_an_even_amp_is() {
+        for (voicing, lowest) in [(Voicing::EvenGuitar, 110.0), (Voicing::EvenBass, 55.0)] {
+            // arrange
+            let notes = plucked(lowest);
+            let play = |step: u8| {
+                let gain = f32::from(step) / 10.0;
+                heard_loudness(&play_through(voicing, notes.iter().copied(), gain, 1.0))
+            };
+
+            // act
+            let heard: Vec<f64> = (0..=10).map(play).collect();
+
+            // assert
+            let quietest = heard.iter().copied().fold(f64::MAX, f64::min);
+            let loudest = heard.iter().copied().fold(f64::MIN, f64::max);
+            assert!(loudest - quietest < 6.5, "{voicing:?}: {heard:.1?}");
+            assert!(loudest < -7.0, "{voicing:?} is too loud: {heard:.1?}");
+        }
+    }
+
+    #[test]
+    fn an_even_amp_still_goes_from_clean_to_dirty() {
+        // arrange
+        let overtones = |s: &[f64]| strength(s, 660.0) / strength(s, 220.0);
+
+        // act
+        let clean = play_through(Voicing::EvenGuitar, sine(220.0, 0.05), 0.0, 1.0);
+        let dirty = play_through(Voicing::EvenGuitar, sine(220.0, 0.05), 1.0, 1.0);
+
+        // assert
+        assert!(overtones(&clean) < 0.02, "clean: {}", overtones(&clean));
+        assert!(overtones(&dirty) > 0.2, "dirty: {}", overtones(&dirty));
     }
 }

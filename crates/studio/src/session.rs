@@ -5,8 +5,8 @@ use std::time::SystemTime;
 
 use bonebox_engine::Part;
 use bonebox_project::{
-    Beats, Clip, Drum, Folder, FolderError, History, Instrument, NewTake, Note, RecordingFile,
-    Settings, Socket, Song, Take,
+    AmpModel, Beats, Clip, Drum, Folder, FolderError, History, Instrument, NewTake, Note,
+    RecordingFile, Settings, Socket, Song, Take,
 };
 
 use crate::drummer::Drummer;
@@ -339,7 +339,7 @@ impl Session {
             // The guide comes first, so that a recording plays over it.
             let guide =
                 with_guide.contains(&track.id).then(|| self.guides.sound(track.id)).flatten();
-            let level = midi_level(track.instrument);
+            let level = midi_level(track.amp);
             let guide =
                 guide.map(|source| Part { start: 0, frames: 0..source.len(), source, level });
             guide.into_iter().chain(takes).collect()
@@ -506,11 +506,11 @@ fn read_recordings(folder: &Folder, song: &Song, recordings: &mut HashMap<String
     }
 }
 
-/// How loud the app plays a MIDI track, after the amp. The distortion of a guitar amp
-/// keeps every note at its full level, so it's about 6 dB louder than an instrument that
+/// How loud the app plays a MIDI track, after the amp. The distortion of the first guitar
+/// amp keeps every note at its full level, so it's about 6 dB louder than an instrument that
 /// fades out.
-fn midi_level(instrument: Instrument) -> f32 {
-    if instrument == Instrument::Guitar { 0.5 } else { 1.0 }
+fn midi_level(amp: AmpModel) -> f32 {
+    if amp == AmpModel::Guitar1 { 0.5 } else { 1.0 }
 }
 
 fn name_of(pitch: u8) -> &'static str {

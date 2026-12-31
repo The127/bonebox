@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use bonebox_notes::Sheet;
-use bonebox_project::{Drums, Instrument, Settings, Tuning};
+use bonebox_project::{AmpModel, Drums, Instrument, Settings, Tuning};
 use serde::Serialize;
 
 use crate::TunerStatus;
@@ -102,6 +102,8 @@ pub struct TrackStatus {
     pub name: String,
     /// What is played on it.
     pub instrument: Instrument,
+    /// The amp that it goes through.
+    pub amp: AmpModel,
     /// Whether it has notes to play.
     pub has_notes: bool,
     /// The sound of its notes, as a General MIDI number.

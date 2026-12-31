@@ -460,7 +460,7 @@ fn you_hear_the_other_tracks_while_you_record() {
     room.run(&[Command::SetVolume { track: guitar, value: 10.0 }, Command::Record]);
 
     // assert
-    room.wait_until(|status| status.beat > 1.0 && output_level(status) > 0.1);
+    room.wait_until(|status| status.beat > 1.0 && output_level(status) > 0.05);
 }
 
 #[test]
@@ -917,7 +917,8 @@ fn midi_loudness(instrument: Instrument) -> f64 {
     room.studio.change_song(song).unwrap();
     let parts = room.studio.session.parts(RATE, None).pop().unwrap();
     let settings = room.studio.session.settings(track);
-    let amp = player::amp(instrument, &settings, true);
+    let model = room.studio.session.song().track(track).unwrap().amp;
+    let amp = player::amp(model, &settings, true);
     let sound = bonebox_engine::play_through_amp(parts, amp, RATE, 4 * 48_000);
     let power = sound.iter().map(|sample| f64::from(*sample).powi(2)).sum::<f64>();
     10.0 * (power / sound.len() as f64).log10()

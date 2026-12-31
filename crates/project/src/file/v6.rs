@@ -17,8 +17,8 @@ use serde_json::Value;
 pub(super) use super::leftovers::Extra;
 use super::{FORMAT, Leftovers, Read, app_version};
 use crate::{
-    Beats, Clip, Drum, Drums, Groove, Instrument, KitName, Marker, Settings, Socket, Song, Tempo,
-    Tuning,
+    AmpModel, Beats, Clip, Drum, Drums, Groove, Instrument, KitName, Marker, Settings, Socket,
+    Song, Tempo, Tuning,
 };
 
 const RECORDINGS: &str = "takes/";
@@ -251,16 +251,6 @@ fn name_in(folder: &str, path: &str) -> Option<String> {
     (is_plain && parts.next().is_none()).then(|| name.to_owned())
 }
 
-/// The amp that an instrument gets.
-fn model(instrument: Instrument) -> &'static str {
-    match instrument {
-        Instrument::Guitar => "guitar-1",
-        Instrument::Bass => "bass-1",
-        Instrument::Violin | Instrument::Voice | Instrument::Keys => "clean-1",
-        Instrument::Drums => "drums-1",
-    }
-}
-
 impl Speed {
     pub(super) fn constant(bpm: f64) -> Self {
         Self { at: 0.0, bpm, extra: Extra::new() }
@@ -283,7 +273,7 @@ impl Device {
     }
 
     pub(super) fn amp(instrument: Instrument, gain: Option<f32>) -> Self {
-        let model = model(instrument).to_owned();
+        let model = AmpModel::first(instrument).name().to_owned();
         Self::Amp { id: "amp".to_owned(), model, gain, extra: Extra::new() }
     }
 }
@@ -429,6 +419,7 @@ impl Opening {
 
         let mut drums = (track.instrument == Instrument::Drums).then(Drums::default);
         let (mut program, mut gain) = (None, None);
+        let mut amp = AmpModel::first(track.instrument);
         for (index, device) in track.chain.into_iter().enumerate() {
             match device {
                 Or::Known(Device::GeneralMidi { program: number, extra, .. }) => {
@@ -448,7 +439,10 @@ impl Opening {
                 }
                 Or::Known(Device::Amp { model: name, gain: value, extra, .. }) => {
                     gain = value;
-                    self.is_locked |= name != model(track.instrument);
+                    match AmpModel::named(&name, track.instrument) {
+                        Some(model) => amp = model,
+                        None => self.is_locked = true,
+                    }
                     self.leftovers.keep_fields(place("amp"), extra);
                 }
                 Or::Unknown(device) => {
@@ -515,6 +509,7 @@ impl Opening {
             id,
             name: track.name,
             instrument: track.instrument,
+            amp,
             clips,
             notes: notes.into(),
             program,
@@ -554,7 +549,7 @@ impl Track {
         }
         chain.push(Device::Amp {
             id: "amp".into(),
-            model: model(track.instrument).to_owned(),
+            model: track.amp.name().to_owned(),
             gain: settings.map(|settings| settings.gain),
             extra: fields("amp"),
         });

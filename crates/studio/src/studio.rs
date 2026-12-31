@@ -858,16 +858,16 @@ impl<C: Clock> Studio<C> {
         let deck = player.deck();
         let tracks = self.track_statuses();
         let any_solo = tracks.iter().any(|track| track.settings.solo);
-        for (index, TrackStatus { id, instrument, settings, .. }) in tracks.iter().enumerate() {
+        for (index, TrackStatus { id, amp: model, settings, .. }) in tracks.iter().enumerate() {
             let is_heard = !settings.muted && (settings.solo || !any_solo);
-            let mut amp = player::amp(*instrument, settings, is_heard);
+            let mut amp = player::amp(*model, settings, is_heard);
             if self.focused.is_some_and(|focused| focused != *id) {
                 amp.volume *= STEP_BACK;
             }
             deck.set_track(index, amp);
             if *id == self.live_track {
                 let hears_yourself = settings.monitoring && self.tuner.is_none();
-                deck.set_live(player::amp(*instrument, settings, hears_yourself));
+                deck.set_live(player::amp(*model, settings, hears_yourself));
                 deck.set_input(player::input(settings.input));
             }
         }
@@ -890,12 +890,12 @@ impl<C: Clock> Studio<C> {
         let parts = self.session.parts(rate, None);
         let tracks = self.track_statuses();
         let any_solo = tracks.iter().any(|track| track.settings.solo);
-        let source = |(TrackStatus { id, name, instrument, settings, .. }, parts)| Source {
+        let source = |(TrackStatus { id, name, amp, settings, .. }, parts)| Source {
             id,
             name,
             parts,
             // Muted tracks aren't in the song, but on their own they have to sound.
-            amp: player::amp(instrument, &settings, true),
+            amp: player::amp(amp, &settings, true),
             is_in_song: !settings.muted && (settings.solo || !any_solo),
         };
         let sources: Vec<Source> = tracks.into_iter().zip(parts).map(source).collect();
@@ -908,6 +908,7 @@ impl<C: Clock> Studio<C> {
             id: track.id,
             name: track.name.clone(),
             instrument: track.instrument,
+            amp: track.amp,
             has_notes: !track.notes.is_empty(),
             program: track.program.unwrap_or(track.instrument.program()),
             can_tune: !track.instrument.tunings().is_empty(),

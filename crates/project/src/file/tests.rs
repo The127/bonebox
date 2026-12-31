@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 
 use super::*;
-use crate::{Beats, Drum, Instrument, KitName, Socket, Tuning};
+use crate::{AmpModel, Beats, Drum, Instrument, KitName, Socket, Tuning};
 
 /// Files like the ones that people have. Never change them.
 const OLD: [&str; 5] = [
@@ -151,7 +151,7 @@ fn a_song_that_would_play_wrong_is_locked() {
         ("/needs", json!(["time-travel"])),
         ("/tempo", speeds),
         ("/meter", json!([{"at": 0.0, "beats": 3, "unit": 4}])),
-        ("/tracks/0/chain/0/model", json!("guitar-2")),
+        ("/tracks/0/chain/0/model", json!("guitar-from-the-future")),
         ("/media/takes~10001.wav/rate", json!(96_000.0)),
         ("/tracks/0/items/0/takes/0/media", json!("takes/../../secret.wav")),
         ("/tracks/2/chain/0/own/snare", json!("/etc/passwd")),
@@ -167,6 +167,23 @@ fn a_song_that_would_play_wrong_is_locked() {
         // assert
         assert!(opened.is_locked, "{place}");
     }
+}
+
+#[test]
+fn a_new_guitar_has_the_newest_amp_and_an_old_one_keeps_its_own() {
+    // arrange
+    let mut opened = open(NOW);
+    let (song, _) = opened.song.with_track(Instrument::Guitar);
+    opened.song = song;
+
+    // act
+    let again = open(&save(&opened).to_string());
+
+    // assert
+    assert!(!again.is_locked);
+    let guitars = again.song.tracks.iter().filter(|track| track.instrument == Instrument::Guitar);
+    let amps: Vec<AmpModel> = guitars.map(|track| track.amp).collect();
+    assert_eq!((amps.first(), amps.last()), (Some(&AmpModel::Guitar1), Some(&AmpModel::Guitar2)));
 }
 
 #[test]

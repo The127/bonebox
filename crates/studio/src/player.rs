@@ -1,6 +1,8 @@
 use bonebox_engine::{AmpSettings, Connection, Deck, Engine, Input, Voicing};
 
-use crate::{Connected, Delay, Instrument, Settings, Socket};
+use bonebox_project::AmpModel;
+
+use crate::{Connected, Delay, Settings, Socket};
 
 /// What the studio needs from the audio engine. Tests use one without devices.
 pub(crate) trait Player: Send {
@@ -57,12 +59,14 @@ pub(crate) fn input(socket: Socket) -> Input {
     }
 }
 
-pub(crate) fn amp(instrument: Instrument, settings: &Settings, is_heard: bool) -> AmpSettings {
-    let voicing = match instrument {
-        Instrument::Guitar => Voicing::Guitar,
-        Instrument::Bass => Voicing::Bass,
-        Instrument::Violin | Instrument::Voice | Instrument::Keys => Voicing::Clean,
-        Instrument::Drums => Voicing::Drums,
+pub(crate) fn amp(model: AmpModel, settings: &Settings, is_heard: bool) -> AmpSettings {
+    let voicing = match model {
+        AmpModel::Guitar1 => Voicing::Guitar,
+        AmpModel::Guitar2 => Voicing::EvenGuitar,
+        AmpModel::Bass1 => Voicing::Bass,
+        AmpModel::Bass2 => Voicing::EvenBass,
+        AmpModel::Clean1 => Voicing::Clean,
+        AmpModel::Drums1 => Voicing::Drums,
     };
     let volume = if is_heard { settings.volume / 10.0 } else { 0.0 };
     AmpSettings { voicing, gain: settings.gain / 10.0, volume }
