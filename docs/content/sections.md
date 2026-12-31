@@ -3,7 +3,7 @@
 Sections are the parts of a song, like verse and chorus. The strip at the top shows all of
 them, so you always see the whole song.
 
-To add one, move the playhead to the bar where it starts, and click "+ Section". Choose a
+To add one, move the playhead to the bar where it starts, and click "+ Add section". Choose a
 name, or type your own. The section goes until the next one starts.
 
 With a guitar in your hands, press ++m++ while the song plays. That starts a section at the
@@ -28,5 +28,6 @@ In Perform, the bottom of the window says how long it is until the next one, lik
 
 ## Rename or remove one
 
-Right-click the section. If you remove it, the one before it gets longer. Your recordings
+Click a section when the playhead is at its start, or right-click it at any time. If you
+remove it, the one before it gets longer. Your recordings
 stay where they are.

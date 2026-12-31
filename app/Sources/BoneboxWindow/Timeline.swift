@@ -8,7 +8,7 @@ struct Timeline: View {
     let model: AppModel
 
     static let rulerHeight = 34.0
-    private static let headerWidth = 262.0
+    static let headerWidth = 262.0
     private static let beatsPerBar = 4.0
 
     private var pointsPerBar: Double { model.pointsPerBeat * Self.beatsPerBar }

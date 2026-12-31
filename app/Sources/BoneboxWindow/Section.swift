@@ -38,7 +38,8 @@ struct SectionStrip: View {
     var body: some View {
         let sections = model.sections
         let bars = Double(sections.last.map { $0.bar + $0.bars } ?? 1)
-        HStack(spacing: 12) {
+        HStack(spacing: 0) {
+            if !model.isRecording { add }
             GeometryReader { space in
                 let perBar = space.size.width / bars
                 ZStack(alignment: .topLeading) {
@@ -53,9 +54,9 @@ struct SectionStrip: View {
                 }
             }
             .frame(height: 32)
-            if !model.isRecording { edit }
         }
-        .padding(.horizontal, 20)
+        .padding(.leading, model.isRecording ? 20 : 0)
+        .padding(.trailing, 20)
         .padding(.top, 7)
         .padding(.bottom, 9)
         .background(Look.panel)
@@ -64,10 +65,16 @@ struct SectionStrip: View {
     private func block(_ section: Section) -> some View {
         let isHere = section == model.section
         let isLooped = isHere && model.status?.loopBars != nil
+        let isAtStart = model.activity == .stopped && model.status?.playheadBar == section.bar
         return Button {
-            model.go(to: section)
+            // A click on the one where you are already is about the section itself.
+            if let marker = section.marker, marker == model.markerHere, isAtStart {
+                model.openNaming(of: marker)
+            } else {
+                model.go(to: section)
+            }
         } label: {
-            Text(model.song.markers.isEmpty ? "Press M at the start of each section" : section.name)
+            Text(model.song.markers.isEmpty ? "No sections yet" : section.name)
                 .font(.look(.small, isStrong: true))
                 .lineLimit(1)
                 .foregroundStyle(isLooped ? Look.onBright : isHere ? Look.ink : Look.soft)
@@ -91,20 +98,26 @@ struct SectionStrip: View {
         }
     }
 
-    /// Either starts a section where the song is, or names the one that starts there.
-    private var edit: some View {
-        let marker = model.markerHere
-        return Button(marker == nil ? "+ Section" : "Rename") {
-            if let marker { model.openNaming(of: marker) } else { model.addSection() }
-        }
-        .buttonStyle(BigButton(height: .small))
-        .frame(width: 92, alignment: .trailing)
-        .help(marker == nil ? "Add a section at the playhead (M)" : "Rename this section")
-        .popover(
-            isPresented: Binding(
-                get: { model.namedMarker != nil }, set: { if !$0 { model.namedMarker = nil } }),
-            arrowEdge: .bottom
-        ) { SectionPopover(model: model) }
+    /// Above "+ Add track", and as wide as the names of the tracks, so that the sections start
+    /// where the song does.
+    private var add: some View {
+        let isTaken = model.markerHere != nil
+        return Button("+ Add section") { model.addSection() }
+            .buttonStyle(BigButton(height: .small))
+            .disabled(isTaken)
+            .fixedSize()
+            .help(
+                isTaken
+                    ? "A section starts here already. Click it to rename it."
+                    : "Add a section at the playhead (M)"
+            )
+            .padding(.leading, 20)
+            .frame(width: Timeline.headerWidth, alignment: .leading)
+            .popover(
+                isPresented: Binding(
+                    get: { model.namedMarker != nil }, set: { if !$0 { model.namedMarker = nil } }),
+                arrowEdge: .bottom
+            ) { SectionPopover(model: model) }
     }
 }
 
