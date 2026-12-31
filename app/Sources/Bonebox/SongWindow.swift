@@ -106,6 +106,8 @@ private struct NotesHeader: View {
     let model: AppModel
     let track: Status.Track
 
+    private var isHighlighted: Bool { model.status?.highlightedTrack == track.id }
+
     var body: some View {
         HStack(spacing: 14) {
             InstrumentIcon(instrument: track.instrument, color: Look.color(of: track.instrument))
@@ -121,6 +123,7 @@ private struct NotesHeader: View {
                 .help("Changes the tab and opens the tuner")
             }
             Spacer()
+            highlight
             SheetSwitch(model: model, instrument: track.instrument)
             PlaysNotesToggle(model: model, track: track)
             Button {
@@ -135,6 +138,25 @@ private struct NotesHeader: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 10)
+    }
+
+    private var highlight: some View {
+        Button {
+            model.toggleHighlight(track.id)
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "flashlight.on.fill")
+                Text("Highlight")
+                KeyHint(key: "H")
+            }
+        }
+        .buttonStyle(
+            BigButton(
+                fill: isHighlighted ? Look.bone : Look.raised,
+                text: isHighlighted ? .black : Look.ink, height: 36)
+        )
+        .help("Makes this track stand out. The others stay audible but step back.")
+        .accessibilityAddTraits(isHighlighted ? .isSelected : [])
     }
 }
 

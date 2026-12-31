@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::ops::Range;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use bonebox_project::{Note, Tempo};
 use bonebox_synth::{SynthNote, render};
@@ -18,46 +19,59 @@ pub(crate) struct Guide {
 /// Plays the notes that nobody recorded yet, and remembers what it already made.
 #[derive(Default)]
 pub(crate) struct Guides {
-    sample_rate: f64,
     /// By the id of the track.
-    played: HashMap<u32, Played>,
+    played: Arc<Mutex<HashMap<u32, Played>>>,
+    /// Counts up whenever the song changes, so that work for an old one stops.
+    wish: Arc<AtomicU64>,
 }
 
 struct Played {
     guide: Guide,
+    sample_rate: f64,
     /// Missing if macOS can't play it.
     sound: Option<Arc<[f32]>>,
 }
 
 impl Guides {
-    /// Makes the sound for every track that changed, all at the same time.
+    /// Makes the sound for every track that changed, and waits for it.
     pub(crate) fn prepare(&mut self, wanted: Vec<(u32, Guide)>, sample_rate: f64) {
-        if (self.sample_rate - sample_rate).abs() > 1.0 {
-            *self = Self { sample_rate, ..Self::default() };
+        self.wish.fetch_add(1, Relaxed);
+        for (track, guide) in wanted {
+            make(&self.played, track, guide, sample_rate);
         }
-        let changed = wanted.into_iter().filter(|(track, guide)| {
-            self.played.get(track).is_none_or(|played| played.guide != *guide)
+    }
+
+    /// Does the same in the background, so that nobody has to wait later.
+    pub(crate) fn warm_up(&mut self, wanted: Vec<(u32, Guide)>, sample_rate: f64) {
+        let wish = self.wish.fetch_add(1, Relaxed) + 1;
+        let (played, newest) = (Arc::clone(&self.played), Arc::clone(&self.wish));
+        std::thread::spawn(move || {
+            for (track, guide) in wanted {
+                if newest.load(Relaxed) != wish {
+                    return;
+                }
+                make(&played, track, guide, sample_rate);
+            }
         });
-        let made: Vec<_> = std::thread::scope(|scope| {
-            let threads: Vec<_> = changed
-                .map(|(track, guide)| {
-                    scope.spawn(move || {
-                        let sound = render(guide.program, &guide.frames(sample_rate), sample_rate);
-                        (track, Played { guide, sound: sound.map(Arc::from) })
-                    })
-                })
-                .collect();
-            let join = |thread: std::thread::ScopedJoinHandle<'_, _>| {
-                thread.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))
-            };
-            threads.into_iter().map(join).collect()
-        });
-        self.played.extend(made);
     }
 
     pub(crate) fn sound(&self, track: u32) -> Option<Arc<[f32]>> {
-        self.played.get(&track)?.sound.clone()
+        lock(&self.played).get(&track)?.sound.clone()
     }
+}
+
+fn make(played: &Mutex<HashMap<u32, Played>>, track: u32, guide: Guide, sample_rate: f64) {
+    let is_made = lock(played).get(&track).is_some_and(|played| {
+        played.guide == guide && (played.sample_rate - sample_rate).abs() < 1.0
+    });
+    if !is_made {
+        let sound = render(guide.program, &guide.frames(sample_rate), sample_rate).map(Arc::from);
+        lock(played).insert(track, Played { guide, sample_rate, sound });
+    }
+}
+
+fn lock(played: &Mutex<HashMap<u32, Played>>) -> MutexGuard<'_, HashMap<u32, Played>> {
+    played.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl Guide {

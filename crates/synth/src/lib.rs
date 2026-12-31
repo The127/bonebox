@@ -3,14 +3,14 @@
 
 use std::ffi::c_void;
 use std::ptr::{self, NonNull};
+use std::sync::{Mutex, PoisonError};
 
 use objc2_audio_toolbox::{
-    AudioComponentDescription, AudioComponentFindNext, AudioComponentInstanceDispose,
-    AudioComponentInstanceNew, AudioUnit, AudioUnitInitialize, AudioUnitPropertyID,
-    AudioUnitRender, AudioUnitScope, AudioUnitSetProperty, MusicDeviceMIDIEvent,
-    kAudioUnitManufacturer_Apple, kAudioUnitProperty_OfflineRender,
-    kAudioUnitProperty_StreamFormat, kAudioUnitScope_Global, kAudioUnitScope_Output,
-    kAudioUnitSubType_DLSSynth, kAudioUnitType_MusicDevice,
+    AudioComponentDescription, AudioComponentFindNext, AudioComponentInstanceNew, AudioUnit,
+    AudioUnitInitialize, AudioUnitPropertyID, AudioUnitRender, AudioUnitReset, AudioUnitScope,
+    AudioUnitSetProperty, MusicDeviceMIDIEvent, kAudioUnitManufacturer_Apple,
+    kAudioUnitProperty_OfflineRender, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Global,
+    kAudioUnitScope_Output, kAudioUnitSubType_DLSSynth, kAudioUnitType_MusicDevice,
     kMusicDeviceProperty_UsesInternalReverb,
 };
 use objc2_core_audio_types::{
@@ -57,17 +57,16 @@ pub fn render(program: u8, notes: &[SynthNote], sample_rate: f64) -> Option<Vec<
     // A note that ends has to end before the same one starts again.
     events.sort_by_key(|(frame, event)| (*frame, event[0]));
 
-    let mut synth = Synth::new(sample_rate)?;
-    synth.send([0xC0, u32::from(program.min(127)), 0], 0);
-    let mut out = Vec::with_capacity(length + BLOCK);
-    let mut next = events.iter().peekable();
-    while out.len() < length {
-        let block_end = out.len() + BLOCK;
-        while let Some((frame, event)) = next.next_if(|(frame, _)| *frame < block_end) {
-            synth.send(*event, frame - out.len());
-        }
-        synth.play_block(&mut out)?;
-    }
+    let mut synths = SYNTHS.lock().unwrap_or_else(PoisonError::into_inner);
+    let fits = |synth: &Synth| (synth.sample_rate - sample_rate).abs() < 1.0;
+    let index = if let Some(index) = synths.iter().position(fits) {
+        index
+    } else {
+        synths.push(Synth::new(sample_rate)?);
+        synths.len() - 1
+    };
+    let mut out = synths[index].play(program, &events, length)?;
+    drop(synths);
     out.truncate(length);
 
     let peak = out.iter().fold(0.0_f32, |peak, sample| peak.max(sample.abs()));
@@ -79,8 +78,19 @@ pub fn render(program: u8, notes: &[SynthNote], sample_rate: f64) -> Option<Vec<
     Some(out)
 }
 
+/// The open synthesizers, one for each sample rate.
+///
+/// Whoever uses one holds the lock all the time. The synthesizer of macOS shares its
+/// sounds between all instances and crashes if two threads use it at once, even with
+/// an instance for each. They are never closed, because opening one takes a while.
+static SYNTHS: Mutex<Vec<Synth>> = Mutex::new(Vec::new());
+
+/// Quieter than anything you can hear.
+const SILENCE: f32 = 1e-5;
+
 struct Synth {
     unit: AudioUnit,
+    sample_rate: f64,
     frame: f64,
     left: [f32; BLOCK],
     right: [f32; BLOCK],
@@ -92,6 +102,10 @@ struct StereoBuffers {
     count: u32,
     buffers: [AudioBuffer; 2],
 }
+
+// SAFETY: The lock around it lets only one thread at a time use it, and it isn't bound
+// to the thread that opened it.
+unsafe impl Send for Synth {}
 
 impl Synth {
     fn new(sample_rate: f64) -> Option<Self> {
@@ -114,8 +128,7 @@ impl Synth {
         if status != 0 || unit.is_null() {
             return None;
         }
-        // From here on, `drop` gives the unit back.
-        let synth = Self { unit, frame: 0.0, left: [0.0; BLOCK], right: [0.0; BLOCK] };
+        let synth = Self { unit, sample_rate, frame: 0.0, left: [0.0; BLOCK], right: [0.0; BLOCK] };
 
         let format = AudioStreamBasicDescription {
             mSampleRate: sample_rate,
@@ -133,8 +146,45 @@ impl Synth {
         let is_set = synth.set(kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, &format)
             && synth.set(kAudioUnitProperty_OfflineRender, kAudioUnitScope_Global, &1_u32)
             && synth.set(kMusicDeviceProperty_UsesInternalReverb, kAudioUnitScope_Global, &0_u32);
-        // SAFETY: The unit is alive until `drop`.
+        // SAFETY: The unit is alive as long as this program.
         (is_set && unsafe { AudioUnitInitialize(synth.unit) } == 0).then_some(synth)
+    }
+
+    fn play(
+        &mut self,
+        program: u8,
+        events: &[(usize, [u32; 3])],
+        length: usize,
+    ) -> Option<Vec<f32>> {
+        // The last track may still ring.
+        // SAFETY: The unit is alive as long as this program.
+        if unsafe { AudioUnitReset(self.unit, kAudioUnitScope_Global, 0) } != 0 {
+            return None;
+        }
+        self.send([0xC0, u32::from(program.min(127)), 0], 0);
+
+        let mut out = Vec::with_capacity(length + BLOCK);
+        let mut next = events.iter().peekable();
+        let mut held = 0_usize;
+        while out.len() < length {
+            let block_end = out.len() + BLOCK;
+            while let Some((frame, event)) = next.next_if(|(frame, _)| *frame < block_end) {
+                held = if event[0] == 0x90 { held + 1 } else { held.saturating_sub(1) };
+                self.send(*event, frame - out.len());
+            }
+            let block_start = out.len();
+            self.play_block(&mut out)?;
+
+            let is_silent = out[block_start..].iter().all(|sample| sample.abs() < SILENCE);
+            if held == 0 && is_silent {
+                // Nothing rings any more, so there is nothing to calculate until the
+                // next note.
+                let until = next.peek().map_or(length, |(frame, _)| *frame);
+                let rest = until.saturating_sub(out.len()) / BLOCK * BLOCK;
+                out.resize(out.len() + rest, 0.0);
+            }
+        }
+        Some(out)
     }
 
     fn set<T>(&self, property: AudioUnitPropertyID, scope: AudioUnitScope, value: &T) -> bool {
@@ -147,7 +197,7 @@ impl Synth {
 
     fn send(&mut self, [status, first, second]: [u32; 3], offset: usize) {
         let offset = u32::try_from(offset).unwrap_or(0);
-        // SAFETY: The unit is alive until `drop`. A lost event is only a lost note.
+        // SAFETY: The unit is alive as long as this program. A lost event is only a lost note.
         unsafe { MusicDeviceMIDIEvent(self.unit, status, first, second, offset) };
     }
 
@@ -192,14 +242,6 @@ impl Synth {
     }
 }
 
-impl Drop for Synth {
-    fn drop(&mut self) {
-        // SAFETY: The unit came from `AudioComponentInstanceNew`, and nobody uses it
-        // after this.
-        unsafe { AudioComponentInstanceDispose(self.unit) };
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -239,6 +281,35 @@ mod tests {
         };
         assert!(alike(200) > alike(100) * 1.05, "{} {}", alike(200), alike(100));
         assert!(alike(200) > alike(180) * 1.05, "{} {}", alike(200), alike(180));
+    }
+
+    #[test]
+    fn a_used_synthesizer_sounds_like_a_new_one() {
+        // act
+        let first = render(0, &[note(60, 0, 22_050)], RATE).unwrap();
+        let _ = render(19, &[note(48, 0, 441_000)], RATE).unwrap();
+        let again = render(0, &[note(60, 0, 22_050)], RATE).unwrap();
+
+        // assert
+        let difference = first.iter().zip(&again).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
+        assert!(difference < 0.02, "{difference}");
+    }
+
+    /// The synthesizer of macOS used to crash here.
+    #[test]
+    fn many_tracks_can_be_played_at_the_same_time() {
+        // act
+        let all_sound = std::thread::scope(|scope| {
+            let play = |program: u8| {
+                (0..5).all(|_| render(program, &[note(60, 0, 4_410)], RATE).is_some())
+            };
+            let threads: Vec<_> =
+                (0..16).map(|program| scope.spawn(move || play(program))).collect();
+            threads.into_iter().all(|thread| thread.join().unwrap())
+        });
+
+        // assert
+        assert!(all_sound);
     }
 
     #[test]

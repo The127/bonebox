@@ -142,8 +142,9 @@ private struct StepGrid: View {
 
     /// The step that you hear right now.
     private var playingStep: Int? {
-        guard model.activity == .playing, let beat = model.status?.beat,
-            beat >= groove.start, beat < groove.start + Double(groove.bars * 4)
+        let beat = model.beat
+        guard model.activity == .playing, beat >= groove.start,
+            beat < groove.start + Double(groove.bars * 4)
         else { return nil }
         return Int((beat - groove.start) * Double(Self.stepsPerBeat)) % steps
     }

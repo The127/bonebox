@@ -1,14 +1,17 @@
 import AVFoundation
 import AppKit
 import Observation
-import SwiftUI
 
 /// What the window shows, and what you clicked. Everything about the song itself
 /// lives in the studio.
 @MainActor
 @Observable
 final class AppModel {
+    /// Everything that changes all the time is 0 here and has a place of its own
+    /// below, so that only the views that show it are drawn again.
     private(set) var status: Status?
+    /// Where the song is. Negative during the count-in at the start.
+    private(set) var beat = 0.0
     private(set) var song = Song()
     private(set) var notes = Notes()
     private(set) var problem: String?
@@ -27,8 +30,6 @@ final class AppModel {
     /// The instruments that show sheet music instead of a tab or names. Singers see
     /// best there how a melody rises and how long a note is.
     private(set) var readsSheet: Set<Instrument>
-    /// Where the timeline is scrolled to.
-    var scroll = ScrollPosition(edge: .leading)
     /// Whether the timeline follows the song. It stops when you scroll yourself.
     private(set) var follows = true
     var typedTempo = ""
@@ -38,8 +39,7 @@ final class AppModel {
     @ObservationIgnored private var studio: Studio?
     @ObservationIgnored private var quietRefreshes = 0
     @ObservationIgnored private var refreshed = Date.now
-    /// The part of the timeline that you see, in points.
-    @ObservationIgnored private var visible: ClosedRange<Double> = 0...1
+    @ObservationIgnored private var levels: [Float] = [0, 0]
     private static let readsSheetKey = "readsSheet"
     @ObservationIgnored private var tapping: Task<Void, Never>?
     @ObservationIgnored private var pointsPerBeatBeforeZoom: Double?
@@ -79,10 +79,9 @@ final class AppModel {
     /// The studio tells the beat about 30 times a second. This goes on smoothly in
     /// between.
     func beat(at date: Date) -> Double {
-        guard let status else { return 0 }
-        guard status.activity != .stopped else { return status.beat }
+        guard let status, status.activity != .stopped else { return beat }
         let since = min(max(date.timeIntervalSince(refreshed), 0), 0.1)
-        return status.beat + since * status.tempo / 60
+        return beat + since * status.tempo / 60
     }
 
     var clips: [Song.Clip] { song.tracks.flatMap(\.clips) }
@@ -194,27 +193,10 @@ final class AppModel {
 
     func followAgain() {
         follows = true
-        followPlayhead()
     }
 
     func scrolledByHand() {
         follows = false
-    }
-
-    func sees(_ part: ClosedRange<Double>) {
-        visible = part
-    }
-
-    /// Turns the page shortly before the playhead gets to the edge.
-    private func followPlayhead() {
-        guard follows, let beat = status?.beat else { return }
-        let place = max(beat, 0) * pointsPerBeat
-        let width = visible.upperBound - visible.lowerBound
-        let isSeen = place >= visible.lowerBound && place <= visible.lowerBound + width * 0.85
-        guard width > 1, !isSeen else { return }
-        withAnimation(.easeInOut(duration: 0.35)) {
-            scroll.scrollTo(x: max(place - width * 0.12, 0))
-        }
     }
 
     /// Esc always goes one step back: first out of what lies on top, then out of a
@@ -428,14 +410,21 @@ final class AppModel {
             }
             refreshed = .now
             if current.activity == .recording {
-                if let before = status, before.activity == .recording, current.beat < before.beat {
+                if status?.activity == .recording, current.beat < beat {
                     livePeaks = []
                     pass += 1
                 }
                 livePeaks.append(current.connected?.inputLevels[inputIndex(in: current)] ?? 0)
             }
-            if current != status { status = current }
-            followPlayhead()
+            if current.beat != beat { beat = current.beat }
+            levels = current.connected?.inputLevels ?? [0, 0]
+            var steady = current
+            steady.beat = 0
+            steady.connected?.inputLevels = [0, 0]
+            steady.connected?.outputLevel = 0
+            // The button only shows whole seconds.
+            steady.keepableSeconds = current.keepableSeconds?.rounded(.down)
+            if steady != status { status = steady }
         } catch {
             problem = error.localizedDescription
         }
@@ -446,7 +435,6 @@ final class AppModel {
     }
 
     private func updateMeters() {
-        let levels = status?.connected?.inputLevels ?? [0, 0]
         for (index, peak) in levels.enumerated() { inputMeters[index].update(peak: peak) }
         guard let input = liveTrack?.input else { return }
         if levels[input.index] > 0.01 {

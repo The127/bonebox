@@ -5,7 +5,7 @@ import SwiftUI
 struct StageView: View {
     let model: AppModel
 
-    private var beat: Double { model.status?.beat ?? 0 }
+    private var beat: Double { model.beat }
     private var isCountingIn: Bool { model.activity == .countingIn }
 
     /// 1 to 4, also before the start of the song.

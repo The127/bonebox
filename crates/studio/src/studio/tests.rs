@@ -125,6 +125,18 @@ impl Room {
         }
     }
 
+    /// Waits until the room has played for some seconds. It has its own pace, so a
+    /// clock on the wall says nothing.
+    fn listen_for(&self, seconds: f64) {
+        let tape = self.studio.player.as_ref().unwrap().deck().tape();
+        let end = tape.end() + Duration::from_secs_f64(seconds).as_millis() as u64 * 48;
+        let since = Instant::now();
+        while tape.end() < end {
+            assert!(since.elapsed() < Duration::from_secs(20), "the room is silent");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
     fn samples(&self, clip: usize, take: usize) -> Vec<f32> {
         let song = self.studio.session.song();
         let take = &song.tracks[0].clips[clip].takes[take];
@@ -682,15 +694,19 @@ fn the_app_plays_the_notes_until_there_is_a_recording() {
 fn a_highlighted_track_stands_out_but_the_others_stay() {
     // arrange
     let mut room = with_band();
-    let [guitar, choir] = [0, 1].map(|index| room.studio.status().tracks[index].id);
-    room.run(&[Command::SetMuted { track: choir, on: true }]);
-    room.run(&[Command::SetVolume { track: guitar, value: 10.0 }]);
+    let [guitar, choir, drums] = [0, 1, 2].map(|index| room.studio.status().tracks[index].id);
+    for track in [choir, drums] {
+        room.run(&[Command::SetMuted { track, on: true }]);
+    }
+    // Not louder, because the limit at the end would even out the difference.
+    room.run(&[Command::SetVolume { track: guitar, value: 4.0 }]);
     room.run(&[Command::SetLoop { bars: Some(1) }, Command::Play]);
     room.wait_until(|status| status.beat > 1.0);
+    // A whole bar takes a second, and a change needs a moment to settle.
     let loudest = |room: &mut Room| {
-        std::thread::sleep(Duration::from_millis(60));
+        room.listen_for(0.2);
         let _ = room.studio.status();
-        std::thread::sleep(Duration::from_millis(150));
+        room.listen_for(1.1);
         output_level(&room.studio.status())
     };
     let equal = loudest(&mut room);

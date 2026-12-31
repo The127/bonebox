@@ -50,6 +50,9 @@ belongs to playing has a single key, and its button is at least 44 points high.
 Show only what belongs to what the user is doing or clicked, at most one click
 deep. A problem is always visible.
 
+Whatever changes all the time, like the beat and the levels, is not in `status` in
+`AppModel.swift` but next to it. Otherwise the whole window is drawn 30 times a second.
+
 Esc always goes one step back. `stepBack` in `AppModel.swift` knows the order, so add
 new views and popovers there.
 

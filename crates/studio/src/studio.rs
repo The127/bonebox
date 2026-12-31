@@ -322,6 +322,7 @@ impl Studio {
         self.live_track = first_recorded(self.session.song());
         self.active_track = self.live_track;
         self.apply_settings();
+        self.warm_up();
         Ok(())
     }
 
@@ -357,6 +358,7 @@ impl Studio {
         player.deck().set_click(self.click);
         self.player = Some(player);
         self.apply_settings();
+        self.warm_up();
         Ok(())
     }
 
@@ -734,6 +736,15 @@ impl Studio {
             self.tuner = None;
         }
         self.apply_settings();
+        self.warm_up();
+    }
+
+    fn warm_up(&mut self) {
+        // Without the audio interface, nobody knows the sample rate yet.
+        if self.player.is_some() && self.running.is_none() {
+            let rate = self.sample_rate();
+            self.session.warm_up(rate);
+        }
     }
 
     /// If the song plays, it goes on from there.

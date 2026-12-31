@@ -4,7 +4,7 @@ import SwiftUI
 /// numbers to move the playhead, click a recording to see its takes, and pinch to
 /// zoom.
 struct Timeline: View {
-    @Bindable var model: AppModel
+    let model: AppModel
 
     static let rulerHeight = 58.0
     private static let headerWidth = 262.0
@@ -38,16 +38,6 @@ struct Timeline: View {
                     HStack(alignment: .top, spacing: 0) {
                         headers(row: row)
                         ScrollView(.horizontal) { lanes(row: row, height: height) }
-                            .scrollPosition($model.scroll)
-                            .onScrollPhaseChange { _, phase in
-                                if phase == .interacting { model.scrolledByHand() }
-                            }
-                            .onScrollGeometryChange(for: ClosedRange<Double>.self) { scrolled in
-                                let start = scrolled.contentOffset.x
-                                return start...max(start + scrolled.containerSize.width, start)
-                            } action: { _, part in
-                                model.sees(part)
-                            }
                             .overlay {
                                 if model.clips.isEmpty, model.grooves.isEmpty,
                                     model.notes.tracks.isEmpty
@@ -162,7 +152,7 @@ struct Timeline: View {
                     .offset(x: marker.beat * model.pointsPerBeat)
                     .allowsHitTesting(false)
             }
-            playhead(height: height)
+            Playhead(model: model, movesTimeline: true)
             ruler.modifier(StaysAtTheTop())
         }
         .frame(width: Double(bars) * pointsPerBar, height: height, alignment: .topLeading)
@@ -222,7 +212,7 @@ struct Timeline: View {
                 MarkerFlag(number: marker.number) { model.send(.goToMarker(marker.number)) }
                     .offset(x: marker.beat * model.pointsPerBeat, y: 28)
             }
-            playhead(height: Self.rulerHeight)
+            Playhead(model: model)
         }
         .frame(height: Self.rulerHeight)
     }
@@ -245,14 +235,6 @@ struct Timeline: View {
                 .offset(x: Double(status.playheadBar) * pointsPerBar)
                 .allowsHitTesting(false)
         }
-    }
-
-    private func playhead(height: Double) -> some View {
-        Look.ink
-            .frame(width: 2, height: height)
-            .offset(x: (model.status?.beat ?? 0) * model.pointsPerBeat - 1)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
     }
 }
 

@@ -245,26 +245,7 @@ impl Session {
     /// track that is being recorded.
     pub(crate) fn parts(&mut self, sample_rate: f64, without: Option<u32>) -> Vec<Vec<Part>> {
         let song = Arc::clone(self.song());
-        let wanted = song.tracks.iter().filter(|track| {
-            !track.notes.is_empty()
-                && without != Some(track.id)
-                && self.settings(track.id).plays_notes
-        });
-        let guides: Vec<_> = wanted
-            .map(|track| {
-                let recorded = track.clips.iter().filter_map(Clip::playing_take).map(|take| {
-                    let start = song.tempo.to_frames(take.start, sample_rate);
-                    start..start + take.frames.cast_signed()
-                });
-                let guide = Guide {
-                    notes: Arc::clone(&track.notes),
-                    program: track.program.unwrap_or(track.instrument.program()),
-                    tempo: song.tempo,
-                    recorded: recorded.collect(),
-                };
-                (track.id, guide)
-            })
-            .collect();
+        let guides = self.wanted_guides(sample_rate, without);
         let with_guide: Vec<u32> = guides.iter().map(|(track, _)| *track).collect();
         self.guides.prepare(guides, sample_rate);
 
@@ -291,6 +272,36 @@ impl Session {
             guide.into_iter().chain(takes).collect()
         });
         tracks.collect()
+    }
+
+    /// Makes the sounds that the app has to play, in the background.
+    pub(crate) fn warm_up(&mut self, sample_rate: f64) {
+        let guides = self.wanted_guides(sample_rate, None);
+        self.guides.warm_up(guides, sample_rate);
+    }
+
+    fn wanted_guides(&self, sample_rate: f64, without: Option<u32>) -> Vec<(u32, Guide)> {
+        let song = self.song();
+        let wanted = song.tracks.iter().filter(|track| {
+            !track.notes.is_empty()
+                && without != Some(track.id)
+                && self.settings(track.id).plays_notes
+        });
+        wanted
+            .map(|track| {
+                let recorded = track.clips.iter().filter_map(Clip::playing_take).map(|take| {
+                    let start = song.tempo.to_frames(take.start, sample_rate);
+                    start..start + take.frames.cast_signed()
+                });
+                let guide = Guide {
+                    notes: Arc::clone(&track.notes),
+                    program: track.program.unwrap_or(track.instrument.program()),
+                    tempo: song.tempo,
+                    recorded: recorded.collect(),
+                };
+                (track.id, guide)
+            })
+            .collect()
     }
 
     /// The sound of a single hit and how loud to play it.
