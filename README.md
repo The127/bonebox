@@ -69,6 +69,9 @@ turns green once it stays in tune. If a string is so far off that the tuner take
 it for another one, click its peg. Guitar and bass can also be tuned down or to
 Drop D.
 
+The gain knob of the audio interface sets how the sound goes in, and Volume in the
+app sets how loud you hear it. If it's too quiet, turn up Volume.
+
 Set the level with the gain knob of the audio interface. Play as hard as you will
 in the song and aim for the green range around -12 dB. Above 0 dB the interface
 cuts the sound off, which can't be repaired. The lamp at the end of the meter then

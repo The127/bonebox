@@ -4,6 +4,12 @@ const SMOOTHING_SECONDS: f64 = 0.02;
 /// Pushes the second stage off centre, which adds the even harmonics that make
 /// a tube amp sound warm.
 const SECOND_STAGE_BIAS: f64 = 0.15;
+/// The peak of a clean sound at full volume.
+const EVEN_LEVEL: f64 = 0.8;
+/// The peak of a well recorded instrument, which is about -12 dB.
+const RECORDED_PEAK: f64 = 0.25;
+/// The peak of the drum kits.
+const DRUMS_PEAK: f64 = 0.8;
 
 /// The kind of amp that a sound goes through.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -43,6 +49,7 @@ pub(crate) struct Amp {
 }
 
 struct Circuit {
+    usual_peak: f64,
     max_drive_db: f64,
     tighten: Biquad,
     first_stage: Saturator,
@@ -61,7 +68,9 @@ impl Circuit {
             Voicing::Drums => (24.0, 25.0, 20.0, false, (20.0, 18_000.0, 18_000.0)),
             Voicing::Clean => (30.0, 70.0, 20.0, false, (20.0, 18_000.0, 18_000.0)),
         };
+        let usual_peak = if voicing == Voicing::Drums { DRUMS_PEAK } else { RECORDED_PEAK };
         Self {
+            usual_peak,
             max_drive_db,
             tighten: high_pass(tighten),
             first_stage: Saturator::default(),
@@ -69,6 +78,21 @@ impl Circuit {
             second_stage: distorts_twice.then(Saturator::default),
             cabinet: [high_pass(cabinet.0), low_pass(cabinet.1), low_pass(cabinet.2)],
         }
+    }
+}
+
+impl Circuit {
+    /// How much louder the sound has to get after the distortion. A clean sound
+    /// comes out far quieter than a dirty one, and nobody should have to make up
+    /// for that by overloading the audio interface.
+    fn makeup(&self, drive: f64) -> f64 {
+        let first = (self.usual_peak * drive).tanh();
+        let level = match self.second_stage {
+            Some(_) => (first * drive.sqrt()).tanh(),
+            None => first,
+        };
+        // A dirty sound is squashed, so its average is closer to its peak.
+        EVEN_LEVEL / level * (1.0 - 0.35 * level)
     }
 }
 
@@ -97,7 +121,8 @@ impl Amp {
         self.settings = settings;
         let drive_db = f64::from(settings.gain) * self.circuit.max_drive_db;
         self.target_drive = 10_f64.powf(drive_db / 20.0);
-        self.target_volume = f64::from(settings.volume).powi(2);
+        self.target_volume =
+            f64::from(settings.volume).powf(1.5) * self.circuit.makeup(self.target_drive);
     }
 
     pub(crate) fn process(&mut self, input: f32) -> f32 {
@@ -304,5 +329,36 @@ mod tests {
 
         // assert
         assert!(strength(&low_e, 41.2) > strength(&middle, 400.0) * 0.4);
+    }
+
+    /// The average loudness, which is what ears go by. Peaks say little about it.
+    fn average_decibels(samples: &[f64]) -> f64 {
+        let settled = &samples[samples.len() / 2..];
+        let mut frames = 0.0;
+        let power: f64 = settled
+            .iter()
+            .map(|sample| {
+                frames += 1.0;
+                sample * sample
+            })
+            .sum();
+        10.0 * (power / frames).log10()
+    }
+
+    #[test]
+    fn a_well_recorded_instrument_is_equally_loud_whether_clean_or_dirty() {
+        for voicing in [Voicing::Guitar, Voicing::Bass, Voicing::Clean] {
+            for gain in [0.0, 0.2, 0.5, 1.0] {
+                // act
+                let output = play_through(voicing, sine(220.0, RECORDED_PEAK), gain, 0.5);
+
+                // assert
+                let loud = average_decibels(&output);
+                assert!(
+                    (-18.0..-13.0).contains(&loud),
+                    "{voicing:?} with gain {gain} comes out at {loud:.1} dB"
+                );
+            }
+        }
     }
 }

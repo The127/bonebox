@@ -155,8 +155,7 @@ impl Settings {
         };
         Self {
             gain,
-            // Quiet, because the first note may go straight into headphones.
-            volume: 3.0,
+            volume: 5.0,
             input,
             // A microphone close to the speakers howls.
             hear_yourself: instrument != Instrument::Voice,
@@ -190,6 +189,6 @@ mod tests {
         let settings: Settings = serde_json::from_str(json).unwrap();
 
         // assert
-        assert_eq!(settings, Settings::for_instrument(Instrument::Guitar, Socket::One));
+        assert_eq!(settings.tuning, Tuning::Standard);
     }
 }

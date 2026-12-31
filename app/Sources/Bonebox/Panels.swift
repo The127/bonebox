@@ -27,7 +27,7 @@ struct SoundPanel: View {
                 AmpSlider(name: "Volume", value: track.volume, color: color) {
                     model.send(.setVolume(track: track.id, $0))
                 }
-                Text("You can still change this after recording.")
+                Text("Too quiet? Turn the volume up here, not at the interface.")
                     .font(.system(size: 13))
                     .foregroundStyle(Look.soft)
             }
