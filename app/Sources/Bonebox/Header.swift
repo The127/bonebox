@@ -55,19 +55,23 @@ struct Header: View {
                     .buttonStyle(BigButton(fill: Look.bone, text: .black))
                     .help("Turns what you just played into a take")
                 }
-                LevelMeter(level: model.inputMeters[model.track?.input.index ?? 0])
-                    .frame(width: 80)
-                    .accessibilityLabel("Input level")
-                Button {
-                    model.send(.setTuner(!model.tunerIsOn))
-                } label: {
-                    HStack(spacing: 8) {
-                        Text(model.tunerIsOn ? "Done" : "Tune")
-                        KeyHint(key: "T")
-                    }
+                VStack(alignment: .trailing, spacing: 5) {
+                    LevelMeter(level: model.inputMeter).accessibilityLabel("Input level")
+                    PeakReadout(level: model.inputMeter) { model.resetMeters() }
                 }
-                .buttonStyle(BigButton())
-                .disabled(model.isRecording)
+                .frame(width: 130)
+                if model.track?.canTune ?? false {
+                    Button {
+                        model.send(.setTuner(!model.tunerIsOn))
+                    } label: {
+                        HStack(spacing: 8) {
+                            Text(model.tunerIsOn ? "Done" : "Tune")
+                            KeyHint(key: "T")
+                        }
+                    }
+                    .buttonStyle(BigButton())
+                    .disabled(model.isRecording)
+                }
             }
             .fixedSize()
             .frame(maxWidth: .infinity, alignment: .trailing)

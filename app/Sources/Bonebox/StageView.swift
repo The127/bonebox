@@ -19,9 +19,9 @@ struct StageView: View {
                 .font(.system(size: 28, weight: .semibold))
                 .foregroundStyle(isCountingIn ? Look.soft : Look.record)
             Text(isCountingIn ? "\(beatInBar)" : "\(bar + 1)")
-                .font(.system(size: 220, weight: .heavy, design: .rounded))
+                .font(.system(size: 190, weight: .heavy, design: .rounded))
                 .monospacedDigit()
-                .frame(height: 220)
+                .frame(height: 180)
             HStack(spacing: 16) {
                 ForEach(1..<5) { number in
                     Circle()
@@ -30,8 +30,14 @@ struct StageView: View {
                 }
             }
             .accessibilityHidden(true)
-            Waveform(peaks: model.livePeaks, color: Look.record)
-                .frame(height: 70)
+            HStack(alignment: .top, spacing: 16) {
+                LevelMeter(level: model.inputMeter, hasScale: true)
+                PeakReadout(level: model.inputMeter) { model.resetMeters() }
+                    .frame(width: 90, alignment: .leading)
+            }
+            .frame(width: 560)
+            Waveform(peaks: model.livePeaks, color: Look.color(of: model.track?.instrument))
+                .frame(height: 60)
                 .padding(.horizontal, 60)
             Spacer()
             HStack(spacing: 8) {

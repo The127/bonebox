@@ -164,7 +164,10 @@ private struct TrackHeader: View {
                 model.choose(track: track.id)
             } label: {
                 HStack(spacing: 12) {
-                    Capsule().fill(Look.color(of: track.instrument)).frame(width: 7, height: 40)
+                    InstrumentIcon(
+                        instrument: track.instrument, color: Look.color(of: track.instrument)
+                    )
+                    .frame(width: 28, height: 54)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(track.name).font(.system(size: 15, weight: .semibold)).lineLimit(1)
                         if isActive {
@@ -230,21 +233,23 @@ private struct RowButton: View {
 }
 
 private struct AddTrack: View {
-    let model: AppModel
+    @Bindable var model: AppModel
 
     var body: some View {
-        Menu {
-            Button("Guitar") { model.send(.addTrack(.guitar)) }
-            Button("Bass") { model.send(.addTrack(.bass)) }
-            Button("Violin") { model.send(.addTrack(.violin)) }
-            Button("Voice") { model.send(.addTrack(.voice)) }
+        Button {
+            model.asksForInstrument = true
         } label: {
-            Label("Add track", systemImage: "plus")
+            HStack(spacing: 8) {
+                Image(systemName: "plus")
+                Text("Add track")
+                KeyHint(key: "A")
+            }
         }
-        .menuStyle(.button)
-        .menuIndicator(.hidden)
         .buttonStyle(BigButton())
         .fixedSize()
+        .popover(isPresented: $model.asksForInstrument, arrowEdge: .bottom) {
+            AddTrackPopover(model: model)
+        }
     }
 }
 

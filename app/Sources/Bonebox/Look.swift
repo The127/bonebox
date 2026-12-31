@@ -17,7 +17,8 @@ enum Look {
     static func color(of instrument: Instrument?) -> Color {
         switch instrument {
         case .bass: Color(red: 0.937, green: 0.804, blue: 0.384)
-        case .violin: Color(red: 0.475, green: 0.812, blue: 0.627)
+        // Not green, because green means that something is good.
+        case .violin: Color(red: 0.776, green: 0.627, blue: 1.0)
         case .voice: Color(red: 0.455, green: 0.725, blue: 1.0)
         case .guitar, nil: Color(red: 1.0, green: 0.624, blue: 0.388)
         }

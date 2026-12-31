@@ -8,9 +8,10 @@ use bonebox_project::{Beats, History, Song, Tempo};
 use crate::passes::{Pass, RollMap};
 use crate::player::{self, Player};
 use crate::session::Session;
+use crate::tuner::Tuner;
 use crate::writer::Writer;
 use crate::{
-    Activity, Command, Instrument, Note, Refused, Settings, SongView, Status, TrackStatus,
+    Activity, Command, Instrument, Refused, Settings, SongView, Status, TrackStatus, Tuning,
 };
 
 const SAVE_SETTINGS_AFTER: Duration = Duration::from_secs(1);
@@ -33,7 +34,7 @@ pub struct Studio {
     click: bool,
     playhead: u32,
     loop_bars: Option<u32>,
-    tuner: bool,
+    tuner: Option<Tuner>,
     settings_changed: Option<Instant>,
     problem: Option<String>,
 }
@@ -86,7 +87,7 @@ impl Studio {
             click: true,
             playhead: 0,
             loop_bars: None,
-            tuner: false,
+            tuner: None,
             settings_changed: None,
             problem: None,
         })
@@ -129,6 +130,11 @@ impl Studio {
                 Ok(())
             }
             Command::SetTuner { on } => self.set_tuner(on),
+            Command::HoldString { string } => {
+                let not_open = || Refused("The tuner isn't open.".into());
+                self.tuner.as_mut().ok_or_else(not_open)?.hold(string)
+            }
+            Command::SetTuning { track, tuning } => self.set_tuning(track, tuning),
             Command::ChooseTake { clip, take } => {
                 self.not_while_recording()?;
                 let song = self.session.song().with_playing(clip, take);
@@ -181,6 +187,7 @@ impl Studio {
     pub fn status(&mut self) -> Status {
         self.stop_if_disconnected();
         self.save_settings_when_settled();
+        self.listen_to_strings();
 
         let song = self.session.song();
         let position = self.player.as_ref().and_then(|player| player.deck().position());
@@ -203,8 +210,7 @@ impl Studio {
             tracks: self.track_statuses(),
             active_track: self.active_track,
             newest_clip: self.newest_clip,
-            tuner: self.tuner,
-            note: self.note(),
+            tuner: self.tuner.as_ref().map(Tuner::status),
             connected: self.player.as_ref().map(|player| player.describe()),
             problem: self.problem.clone(),
         }
@@ -461,6 +467,10 @@ impl Studio {
                 deck.end_phrase();
             }
             self.active_track = track;
+            if self.tuner.is_some() {
+                // A voice has none, and then the tuner closes.
+                self.tuner = self.new_tuner().ok();
+            }
         }
         self.apply_settings();
         Ok(())
@@ -495,7 +505,7 @@ impl Studio {
             let is_heard = !settings.muted && (settings.solo || !any_solo);
             deck.set_track(index, player::amp(*instrument, settings, is_heard));
             if *id == self.active_track {
-                let hears_yourself = settings.hear_yourself && !self.tuner;
+                let hears_yourself = settings.hear_yourself && self.tuner.is_none();
                 deck.set_live(player::amp(*instrument, settings, hears_yourself));
                 deck.set_input(player::input(settings.input));
             }
@@ -507,6 +517,7 @@ impl Studio {
             id: track.id,
             name: track.name.clone(),
             instrument: track.instrument,
+            can_tune: !track.instrument.tunings().is_empty(),
             settings: self.session.settings(track.id),
         });
         tracks.collect()
@@ -517,6 +528,7 @@ impl Studio {
         let song = self.session.song();
         if song.track(self.active_track).is_none() {
             self.active_track = song.tracks[song.tracks.len() - 1].id;
+            self.tuner = None;
         }
         self.apply_settings();
     }
@@ -552,18 +564,42 @@ impl Studio {
     }
 
     fn set_tuner(&mut self, on: bool) -> Result<(), Refused> {
-        if on {
+        self.tuner = if on {
+            self.not_while_recording()?;
+            let tuner = self.new_tuner()?;
             self.stop()?;
             self.connect()?;
-        }
-        self.tuner = on;
+            Some(tuner)
+        } else {
+            None
+        };
         self.apply_settings();
         Ok(())
     }
 
-    fn note(&self) -> Option<Note> {
-        let deck = self.player.as_ref().filter(|_| self.tuner)?.deck();
-        bonebox_engine::pitch(&deck.tape(), deck.sample_rate()).map(Note::closest_to)
+    fn new_tuner(&self) -> Result<Tuner, Refused> {
+        let track = self.session.song().track(self.active_track);
+        let instrument = track.map_or(Instrument::Voice, |track| track.instrument);
+        Tuner::new(instrument, self.session.settings(self.active_track).tuning)
+            .ok_or_else(|| Refused("This track has no strings to tune.".into()))
+    }
+
+    fn set_tuning(&mut self, track: u32, tuning: Tuning) -> Result<(), Refused> {
+        let instrument = self.session.song().track(track).map(|track| track.instrument);
+        if instrument.is_some_and(|instrument| !instrument.tunings().contains(&tuning)) {
+            return Err(Refused("This instrument isn't tuned like that.".into()));
+        }
+        self.change_settings(track, |settings| settings.tuning = tuning)?;
+        if self.tuner.is_some() {
+            self.tuner = Some(self.new_tuner()?);
+        }
+        Ok(())
+    }
+
+    fn listen_to_strings(&mut self) {
+        let (Some(tuner), Some(player)) = (&mut self.tuner, &self.player) else { return };
+        let deck = player.deck();
+        tuner.hear(bonebox_engine::pitch(&deck.tape(), deck.sample_rate()), Instant::now());
     }
 
     fn set_loop(&mut self, bars: Option<u32>) -> Result<(), Refused> {

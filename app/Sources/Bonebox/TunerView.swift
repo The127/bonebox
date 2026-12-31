@@ -1,59 +1,100 @@
 import SwiftUI
 
-/// Shows the note you play and which way to turn the peg.
+/// Shows the string you play and which way to turn its peg.
 struct TunerView: View {
-    let note: Status.Note?
+    let model: AppModel
+    let tuner: Status.Tuner
 
-    /// Nobody hears a smaller difference, and a string never stands still.
-    private static let goodEnough = 4.0
+    private var string: Status.Tuner.OpenString? {
+        (tuner.heard?.string ?? tuner.held).map { tuner.strings[$0] }
+    }
 
-    private var isInTune: Bool { note.map { abs($0.cents) <= Self.goodEnough } ?? false }
+    private var isDone: Bool { tuner.strings.allSatisfy(\.inTune) }
 
     var body: some View {
-        VStack(spacing: 28) {
-            Spacer()
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(note?.name ?? "–")
-                    .font(.system(size: 200, weight: .heavy, design: .rounded))
-                if let note {
-                    Text("\(note.octave)").font(.system(size: 48, weight: .semibold))
-                        .foregroundStyle(Look.soft)
+        HStack(spacing: 90) {
+            TunerHead(tuner: tuner) { model.send(.holdString($0)) }
+            VStack(spacing: 24) {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(string?.name ?? "–")
+                        .font(.system(size: 150, weight: .heavy, design: .rounded))
+                    if let string {
+                        Text("\(string.octave)").font(.system(size: 40, weight: .semibold))
+                            .foregroundStyle(Look.soft)
+                    }
                 }
-            }
-            .frame(height: 210)
-            .foregroundStyle(isInTune ? Look.good : Look.ink)
-            scale
-            Text(advice)
-                .font(.system(size: 34, weight: .semibold))
-                .foregroundStyle(isInTune ? Look.good : note == nil ? Look.soft : Look.warning)
-            Spacer()
-            Text("Works for guitar, bass and violin. It's silent while you tune.")
+                .frame(height: 150)
+                .foregroundStyle(tuner.isGood ? Look.good : Look.ink)
+                scale
+                Text(advice)
+                    .font(.system(size: 32, weight: .semibold))
+                    .foregroundStyle(
+                        tuner.isGood || (tuner.heard == nil && isDone)
+                            ? Look.good : tuner.heard == nil ? Look.soft : Look.warning)
+                if tuner.tunings.count > 1 { tunings.padding(.top, 12) }
+                Text(
+                    tuner.held == nil
+                        ? "Click a peg to stay on that string." : "Click the peg again to let go."
+                )
                 .font(.system(size: 14))
                 .foregroundStyle(Look.soft)
-                .padding(.bottom, 24)
+            }
+            .frame(width: 520)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var scale: some View {
         ZStack {
-            Capsule().fill(Look.raised).frame(width: 600, height: 10)
-            Capsule().fill(Look.good.opacity(0.5)).frame(width: 48, height: 10)
-            if let note {
+            Capsule().fill(Look.raised).frame(width: 500, height: 10)
+            Capsule().fill(Look.good.opacity(0.5)).frame(width: 50, height: 10)
+            if let heard = tuner.heard {
                 Circle()
-                    .fill(isInTune ? Look.good : Look.warning)
+                    .fill(tuner.isGood ? Look.good : Look.warning)
                     .frame(width: 34, height: 34)
-                    .offset(x: note.cents * 6)
-                    .animation(.easeOut(duration: 0.12), value: note.cents)
+                    .offset(x: min(max(heard.cents, -50), 50) * 5)
+                    .animation(.easeOut(duration: 0.12), value: heard.cents)
             }
         }
         .frame(height: 40)
         .accessibilityHidden(true)
     }
 
+    private var tunings: some View {
+        HStack(spacing: 8) {
+            ForEach(tuner.tunings, id: \.self) { tuning in
+                let isUsed = tuning == tuner.tuning
+                Button(tuning.name) {
+                    if let track = model.track {
+                        model.send(.setTuning(track: track.id, tuning))
+                    }
+                }
+                .buttonStyle(
+                    BigButton(
+                        fill: isUsed ? Look.bone : Look.raised, text: isUsed ? .black : Look.ink)
+                )
+                .accessibilityAddTraits(isUsed ? .isSelected : [])
+            }
+        }
+    }
+
     private var advice: String {
-        guard let note else { return "Play one string" }
-        if isInTune { return "In tune" }
-        return note.cents < 0 ? "Too low, tighten" : "Too high, loosen"
+        guard let heard = tuner.heard else {
+            return isDone ? "All in tune. Play!" : "Play one string"
+        }
+        if tuner.isGood { return "In tune" }
+        let much = abs(heard.cents) > 100 ? "Much too" : "Too"
+        return heard.cents < 0 ? "\(much) low, tighten" : "\(much) high, loosen"
+    }
+}
+
+extension Tuning {
+    var name: String {
+        switch self {
+        case .standard: "Standard"
+        case .halfStepDown: "Half step down"
+        case .wholeStepDown: "Whole step down"
+        case .dropD: "Drop D"
+        }
     }
 }

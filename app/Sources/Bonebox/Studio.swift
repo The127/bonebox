@@ -12,6 +12,8 @@ enum Command: Encodable {
     case setTuner(Bool)
     case chooseTake(clip: Int, take: Int)
     case removeClip(Int)
+    case holdString(Int?)
+    case setTuning(track: Int, Tuning)
     case addTrack(Instrument)
     case removeTrack(Int)
     case chooseTrack(Int)
@@ -23,7 +25,8 @@ enum Command: Encodable {
     case setSolo(track: Int, Bool)
 
     private enum Key: String, CodingKey {
-        case command, value, input, number, bar, bars, on, clip, take, track, instrument
+        case command, value, input, number, bar, bars, on, clip, take, track, instrument, string,
+            tuning
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -64,6 +67,13 @@ enum Command: Encodable {
         case .removeClip(let clip):
             try name("remove_clip")
             try json.encode(clip, forKey: .clip)
+        case .holdString(let string):
+            try name("hold_string")
+            try json.encode(string, forKey: .string)
+        case .setTuning(let track, let tuning):
+            try name("set_tuning")
+            try json.encode(track, forKey: .track)
+            try json.encode(tuning, forKey: .tuning)
         case .addTrack(let instrument):
             try name("add_track")
             try json.encode(instrument, forKey: .instrument)
@@ -105,6 +115,13 @@ enum Instrument: String, Codable, CaseIterable {
     case guitar, bass, violin, voice
 }
 
+enum Tuning: String, Codable {
+    case standard
+    case halfStepDown = "half_step_down"
+    case wholeStepDown = "whole_step_down"
+    case dropD = "drop_d"
+}
+
 enum Socket: String, Codable {
     case one, two
 
@@ -127,8 +144,7 @@ struct Status: Decodable, Equatable {
     var tracks: [Track]
     var activeTrack: Int
     var newestClip: Int?
-    var tuner: Bool
-    var note: Note?
+    var tuner: Tuner?
     var connected: Connected?
     var problem: String?
 
@@ -136,6 +152,7 @@ struct Status: Decodable, Equatable {
         var id: Int
         var name: String
         var instrument: Instrument
+        var canTune: Bool
         var gain: Float
         var volume: Float
         var input: Socket
@@ -149,10 +166,27 @@ struct Status: Decodable, Equatable {
         case countingIn = "counting_in"
     }
 
-    struct Note: Decodable, Equatable {
-        var name: String
-        var octave: Int
-        var cents: Double
+    struct Tuner: Decodable, Equatable {
+        var instrument: Instrument
+        var tuning: Tuning
+        var tunings: [Tuning]
+        var strings: [OpenString]
+        var heard: Heard?
+        var held: Int?
+
+        /// Nobody hears a smaller difference, and a string never stands still.
+        var isGood: Bool { heard.map { abs($0.cents) <= 5 } ?? false }
+
+        struct OpenString: Decodable, Equatable {
+            var name: String
+            var octave: Int
+            var inTune: Bool
+        }
+
+        struct Heard: Decodable, Equatable {
+            var string: Int
+            var cents: Double
+        }
     }
 
     struct Connected: Decodable, Equatable {

@@ -43,7 +43,8 @@ You hear the guitar as soon as the app is open. These keys do the rest:
 | R | Counts in one bar and records. Press it again to stop. |
 | Space | Plays or stops |
 | K | Keeps what you just played, even if you didn't record |
-| T | Opens the tuner |
+| A | Adds a track and asks what it's for |
+| T | Opens the tuner, if the track has strings |
 | L | Repeats four bars from the playhead on. Every pass becomes a take. |
 | C | Turns the click on or off |
 | Left, Right | Moves the playhead by one bar |
@@ -61,6 +62,16 @@ recordings go there, and you hear the other tracks while you record.
 
 A voice track starts with "Hear yourself" off, because a microphone close to the
 speakers howls. If you use headphones, turn it on.
+
+The tuner shows the head of the instrument. The string you play swings, and it
+turns green once it stays in tune. If a string is so far off that the tuner takes
+it for another one, click its peg. Guitar and bass can also be tuned down or to
+Drop D.
+
+Set the level with the gain knob of the audio interface. Play as hard as you will
+in the song and aim for the green range around -12 dB. Above 0 dB the interface
+cuts the sound off, which can't be repaired. The lamp at the end of the meter then
+stays red, and every take shows those places in red.
 
 Click a recording to see its takes, and pinch to zoom. Songs are saved on their
 own in `Music/Bonebox`. Undo ends when you close the app, but no recording is ever

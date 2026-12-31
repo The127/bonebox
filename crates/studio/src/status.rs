@@ -1,10 +1,9 @@
 use bonebox_project::{Instrument, Settings};
 use serde::Serialize;
 
-use crate::Note;
+use crate::TunerStatus;
 
 /// What the app is doing right now. It's small, so ask as often as you like.
-#[expect(clippy::struct_excessive_bools, reason = "they don't depend on each other")]
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Status {
     /// The name of the song.
@@ -35,10 +34,8 @@ pub struct Status {
     pub active_track: u32,
     /// The clip that got a take last.
     pub newest_clip: Option<u32>,
-    /// Whether the tuner is on.
-    pub tuner: bool,
-    /// The note that is played, while the tuner is on.
-    pub note: Option<Note>,
+    /// Set while the tuner is on.
+    pub tuner: Option<TunerStatus>,
     /// Set while you can hear the guitar.
     pub connected: Option<Connected>,
     /// What went wrong last.
@@ -54,6 +51,8 @@ pub struct TrackStatus {
     pub name: String,
     /// What is played on it.
     pub instrument: Instrument,
+    /// Whether it has strings to tune.
+    pub can_tune: bool,
     /// Its sound and its input.
     #[serde(flatten)]
     pub settings: Settings,

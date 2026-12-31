@@ -45,6 +45,9 @@ struct SongCommands: Commands {
                 .disabled(model.status?.keepableSeconds == nil)
             Button("Tuner") { model.send(.setTuner(!model.tunerIsOn)) }
                 .keyboardShortcut("t", modifiers: [])
+                .disabled(model.isRecording || !(model.track?.canTune ?? false))
+            Button("Add Track…") { model.asksForInstrument = true }
+                .keyboardShortcut("a", modifiers: [])
                 .disabled(model.isRecording)
             Divider()
             Button("Loop On or Off") { model.toggleLoop() }

@@ -373,8 +373,26 @@ fn the_tuner_is_silent_until_you_record() {
     room.run(&[Command::Record]);
 
     // assert
-    assert!(!room.studio.status().tuner);
+    assert_eq!(room.studio.status().tuner, None);
     room.wait_until(|status| output_level(status) > 0.1);
+}
+
+#[test]
+fn the_tuner_follows_the_track_and_closes_for_a_voice() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    room.run(&[Command::SetTuner { on: true }]);
+
+    // act
+    room.run(&[Command::AddTrack { instrument: Instrument::Violin }]);
+    let violin = room.studio.status().tuner.map(|tuner| tuner.strings.len());
+    room.run(&[Command::AddTrack { instrument: Instrument::Voice }]);
+    let voice = room.studio.status().tuner;
+    let refused = room.studio.execute(Command::SetTuner { on: true });
+
+    // assert
+    assert_eq!((violin, voice), (Some(4), None));
+    assert!(refused.is_err());
 }
 
 #[test]

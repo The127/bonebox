@@ -40,6 +40,56 @@ impl Instrument {
     }
 }
 
+/// How the strings are tuned.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Tuning {
+    /// What everyone learns first.
+    #[default]
+    Standard,
+    /// All strings a half step lower.
+    HalfStepDown,
+    /// All strings a whole step lower.
+    WholeStepDown,
+    /// Only the lowest string a whole step lower.
+    DropD,
+}
+
+impl Instrument {
+    /// The open strings from the lowest to the highest, as MIDI notes. A voice
+    /// has none, so there is nothing to tune.
+    #[must_use]
+    pub fn strings(self, tuning: Tuning) -> Vec<u8> {
+        let mut strings = match self {
+            Self::Guitar => vec![40, 45, 50, 55, 59, 64],
+            Self::Bass => vec![28, 33, 38, 43],
+            Self::Violin => vec![55, 62, 69, 76],
+            Self::Voice => vec![],
+        };
+        for (index, string) in strings.iter_mut().enumerate() {
+            *string -= match tuning {
+                Tuning::HalfStepDown => 1,
+                Tuning::WholeStepDown => 2,
+                Tuning::DropD if index == 0 => 2,
+                Tuning::Standard | Tuning::DropD => 0,
+            };
+        }
+        strings
+    }
+
+    /// The tunings that people use on it.
+    #[must_use]
+    pub fn tunings(self) -> &'static [Tuning] {
+        match self {
+            Self::Guitar | Self::Bass => {
+                &[Tuning::Standard, Tuning::HalfStepDown, Tuning::WholeStepDown, Tuning::DropD]
+            }
+            Self::Violin => &[Tuning::Standard],
+            Self::Voice => &[],
+        }
+    }
+}
+
 /// How a track sounds and what it listens to. Undo leaves this alone, so that it
 /// never turns a knob behind your back.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -56,6 +106,9 @@ pub struct Settings {
     pub muted: bool,
     /// Whether only this track plays, together with others that have it on.
     pub solo: bool,
+    /// How the strings are tuned.
+    #[serde(default)]
+    pub tuning: Tuning,
 }
 
 /// A socket on the audio interface.
@@ -96,6 +149,34 @@ impl Settings {
             hear_yourself: instrument != Instrument::Voice,
             muted: false,
             solo: false,
+            tuning: Tuning::Standard,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn drop_d_only_lowers_the_lowest_string() {
+        // act
+        let strings = Instrument::Guitar.strings(Tuning::DropD);
+
+        // assert
+        assert_eq!(strings, [38, 45, 50, 55, 59, 64]);
+    }
+
+    #[test]
+    fn settings_from_before_there_were_tunings_are_standard() {
+        // arrange
+        let json = r#"{"gain": 5.0, "volume": 3.0, "input": "one", "hear_yourself": true,
+            "muted": false, "solo": false}"#;
+
+        // act
+        let settings: Settings = serde_json::from_str(json).unwrap();
+
+        // assert
+        assert_eq!(settings, Settings::for_instrument(Instrument::Guitar, Socket::One));
     }
 }

@@ -34,8 +34,16 @@ struct SoundPanel: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             VStack(alignment: .leading, spacing: 10) {
-                input(.one)
-                input(.two)
+                HStack(spacing: 10) {
+                    input(.one)
+                    input(.two)
+                }
+                HStack {
+                    Text("Level").font(.system(size: 14))
+                    Spacer()
+                    PeakReadout(level: model.inputMeter) { model.resetMeters() }
+                }
+                LevelMeter(level: model.inputMeter, hasScale: true)
                 Toggle(
                     "Hear yourself",
                     isOn: Binding(
@@ -48,7 +56,7 @@ struct SoundPanel: View {
                 Text(advice).font(.system(size: 13)).foregroundStyle(Look.soft)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .frame(width: 320, alignment: .leading)
+            .frame(width: 360, alignment: .leading)
         }
     }
 
@@ -57,11 +65,12 @@ struct SoundPanel: View {
         return Button {
             model.send(.setInput(track: track.id, socket))
         } label: {
-            HStack(spacing: 12) {
+            HStack(spacing: 8) {
                 Image(systemName: isUsed ? "checkmark.circle.fill" : "circle")
                 Text("Input \(socket.index + 1)")
                 LevelMeter(level: model.inputMeters[socket.index])
             }
+            .frame(maxWidth: .infinity)
         }
         .buttonStyle(BigButton(text: isUsed ? Look.ink : Look.soft))
     }
@@ -145,6 +154,7 @@ struct TakesPanel: View {
                 Text("Take \(number)").font(.system(size: 14, weight: .semibold))
                     .frame(width: 60, alignment: .leading)
                 Waveform(peaks: take.peaks, color: isPlaying ? color : Look.soft)
+                TakePeak(take: take)
                 if number < 10 { KeyHint(key: "\(number)") }
             }
             .foregroundStyle(isPlaying ? Look.ink : Look.soft)
@@ -156,5 +166,26 @@ struct TakesPanel: View {
         .buttonStyle(.plain)
         .accessibilityLabel("Take \(number)")
         .accessibilityAddTraits(isPlaying ? .isSelected : [])
+    }
+}
+
+/// How loud a take came in. It shows at a glance which one is clean.
+private struct TakePeak: View {
+    let take: Song.Take
+
+    var body: some View {
+        let peak = take.peaks.max() ?? 0
+        let isOver = peak >= MeterLevel.over
+        let decibels = MeterLevel.decibels(of: peak).formatted(
+            .number.precision(.fractionLength(0)))
+        Text(isOver ? "Overloaded" : "\(decibels) dB")
+            .font(.system(size: 13, weight: isOver ? .semibold : .regular))
+            .monospacedDigit()
+            .foregroundStyle(isOver ? Look.record : Look.soft)
+            .frame(width: 84, alignment: .trailing)
+            .help(
+                isOver
+                    ? "It was louder than the interface can take in where the wave is red."
+                    : "The highest peak")
     }
 }

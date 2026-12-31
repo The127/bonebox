@@ -17,6 +17,7 @@ final class AppModel {
 
     var selectedClip: Int?
     var showsTempo = false
+    var asksForInstrument = false
     var pointsPerBeat = 28.0
 
     @ObservationIgnored private var studio: Studio?
@@ -45,7 +46,8 @@ final class AppModel {
 
     var activity: Status.Activity { status?.activity ?? .stopped }
     var isRecording: Bool { activity == .recording || activity == .countingIn }
-    var tunerIsOn: Bool { status?.tuner ?? false }
+    var tunerIsOn: Bool { status?.tuner != nil }
+    var inputMeter: MeterLevel { inputMeters[track?.input.index ?? 0] }
     var track: Status.Track? { status?.tracks.first { $0.id == status?.activeTrack } }
     var clips: [Song.Clip] { song.tracks.flatMap(\.clips) }
     var clip: Song.Clip? { clips.first { $0.id == selectedClip } }
@@ -101,6 +103,7 @@ final class AppModel {
     func recordOrStop() {
         livePeaks = []
         pass = 1
+        if !isRecording { resetMeters() }
         send(isRecording ? .stop : .record)
         if !isRecording { selectNewestClip() }
     }
@@ -121,7 +124,19 @@ final class AppModel {
     func choose(track: Int) {
         guard track != status?.activeTrack else { return }
         quietRefreshes = 0
+        resetMeters()
         send(.chooseTrack(track))
+    }
+
+    func add(_ instrument: Instrument) {
+        asksForInstrument = false
+        selectedClip = nil
+        resetMeters()
+        send(.addTrack(instrument))
+    }
+
+    func resetMeters() {
+        for index in inputMeters.indices { inputMeters[index].reset() }
     }
 
     func chooseTrack(by rows: Int) {

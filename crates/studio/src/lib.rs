@@ -12,11 +12,11 @@ mod studio;
 mod tuner;
 mod writer;
 
-pub use bonebox_project::{Instrument, Settings, Socket};
+pub use bonebox_project::{Instrument, Settings, Socket, Tuning};
 pub use command::{Command, Refused};
 pub use status::{
     Activity, ClipView, Connected, Delay, MarkerView, SongView, Status, TakeView, TrackStatus,
     TrackView,
 };
 pub use studio::Studio;
-pub use tuner::Note;
+pub use tuner::{Heard, StringStatus, TunerStatus};

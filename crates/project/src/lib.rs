@@ -15,4 +15,4 @@ pub use history::History;
 pub use recording::RecordingFile;
 pub use song::{Clip, Marker, NewTake, Song, Take};
 pub use time::{Beats, Tempo};
-pub use track::{Instrument, Settings, Socket, Track};
+pub use track::{Instrument, Settings, Socket, Track, Tuning};

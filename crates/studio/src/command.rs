@@ -1,6 +1,6 @@
 use std::fmt;
 
-use bonebox_project::{Instrument, Socket};
+use bonebox_project::{Instrument, Socket, Tuning};
 use serde::Deserialize;
 
 /// Something the user or an AI asks the app to do. Places in the song are
@@ -49,11 +49,25 @@ pub enum Command {
         /// Whether it clicks.
         on: bool,
     },
-    /// Turns the tuner on or off. While it's on, the status tells the note that
-    /// is played, and you don't hear the guitar.
+    /// Turns the tuner for the active track on or off. While it's on, the status
+    /// tells which string is played, and you don't hear yourself.
     SetTuner {
         /// Whether it listens.
         on: bool,
+    },
+    /// Keeps the tuner on one string. Without this it takes the closest one, which
+    /// is the wrong one if a string is far off.
+    HoldString {
+        /// Counted from the lowest string, which is 0. Nothing lets it choose
+        /// again.
+        string: Option<usize>,
+    },
+    /// Sets how the strings of a track are tuned.
+    SetTuning {
+        /// The id of the track.
+        track: u32,
+        /// The tuning.
+        tuning: Tuning,
     },
     /// Lets another take of a clip play.
     ChooseTake {

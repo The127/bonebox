@@ -9,8 +9,8 @@ struct SongWindow: View {
         VStack(spacing: 0) {
             Header(model: model)
             notice
-            if model.tunerIsOn {
-                TunerView(note: model.status?.note)
+            if let tuner = model.status?.tuner {
+                TunerView(model: model, tuner: tuner)
             } else if model.isRecording {
                 StageView(model: model)
             } else {
@@ -21,7 +21,7 @@ struct SongWindow: View {
         .foregroundStyle(Look.ink)
         .background(Look.ground)
         .ignoresSafeArea()
-        .frame(minWidth: 960, minHeight: 560)
+        .frame(minWidth: 960, minHeight: 620)
         .preferredColorScheme(.dark)
     }
 
@@ -38,7 +38,7 @@ struct SongWindow: View {
         .padding(20)
         // Always the same height, so that the song doesn't jump when you click.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .frame(height: 260)
+        .frame(height: 270)
         .background(Look.panel)
         .overlay(alignment: .top) { Look.line.frame(height: 1) }
     }

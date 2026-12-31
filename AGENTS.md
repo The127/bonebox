@@ -34,8 +34,8 @@ never write a take in another way.
 
 ## The song file
 
-`project.json` has a format number. If you change what is in it, raise the number
-and keep reading every older format, because people have recordings in them. Each
+`project.json` has a format number. A new field with `#[serde(default)]` is fine.
+If you change anything else, raise the number and keep reading every older format, because people have recordings in them. Each
 old format has its own types and a test in `crates/project/src/folder.rs`.
 
 ## The window
