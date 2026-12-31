@@ -112,6 +112,7 @@ a single callback gets the guitar and fills the speakers.
 5. Drums in a step grid, one pattern for each section.
 6. Notes from a MIDI keyboard, a few instruments and a small piano roll.
 7. E-drums.
+8. A second view for a desk, next to the one for playing.
 
 AI tools get each feature when it's built.
 
@@ -140,6 +141,21 @@ These decisions shape the next steps:
   Modeler](https://www.neuralampmodeler.com), through the `nam-rs` library.
 
 The app leaves out a mixing console, plugins by other companies and mastering.
+
+## Two views
+
+The app you see now is the musician view. It assumes that you sit on a chair with
+a MacBook, only have the trackpad, and hold an instrument. It's readable from a
+distance and shows as little as possible, but everything you need to record a song
+is there.
+
+The engineer view comes later. It assumes that you sit at a desk with a big screen,
+a mouse and a keyboard, and that your hands are free. It's the place for the effect
+graph and for fine work on many tracks at once.
+
+Both show the same song, and you can switch at any time. Nothing you did in one
+view gets lost in the other, and you never have to leave the musician view to
+finish a recording.
 
 ## Easy to use
 
