@@ -9,7 +9,7 @@ use bonebox_project::{FolderError, RecordingFile};
 const WRITE_EVERY: Duration = Duration::from_millis(100);
 /// How long to wait for the last notes. They only stay away if the audio
 /// interface is gone.
-const PATIENCE: u32 = 50;
+const PATIENCE: u32 = 600;
 
 /// Copies the tape to disk while you play, so that a crash costs a moment and
 /// not the take.
