@@ -11,7 +11,7 @@ fn main() -> Result<(), EngineError> {
     println!("{} -> {}", engine.interface_name(), engine.output_name());
     for _ in 0..4 {
         sleep(Duration::from_millis(500));
-        println!("{:?} {:?}", engine.delay(), engine.take_levels());
+        println!("{:?} {:?}", engine.delay(), engine.deck().take_levels());
     }
     Ok(())
 }

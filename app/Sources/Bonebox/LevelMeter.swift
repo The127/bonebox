@@ -15,7 +15,7 @@ struct LevelMeter: View {
                 }
                 .clipShape(.capsule)
         }
-        .frame(minWidth: 160, maxHeight: 8)
+        .frame(maxHeight: 8)
         .accessibilityElement()
         .accessibilityValue(
             Text(level.position, format: .percent.precision(.fractionLength(0))))

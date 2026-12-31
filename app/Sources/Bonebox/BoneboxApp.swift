@@ -3,37 +3,70 @@ import SwiftUI
 @main
 struct BoneboxApp: App {
     // Not @State, because its macro only comes with Xcode and we build without it.
-    private let model = AmpModel()
+    private let model = AppModel(library: .musicDirectory.appending(path: "Bonebox"))
 
     var body: some Scene {
-        Window("Guitar", id: "guitar") {
-            AmpView(model: model)
+        Window("Bonebox", id: "song") {
+            SongWindow(model: model)
+                .task { await model.runUntilCancelled() }
         }
-        .windowResizability(.contentMinSize)
-        .defaultSize(width: 460, height: 520)
-        .commands {
-            CommandMenu("Guitar") {
-                PlayButton(model: model)
-                    .keyboardShortcut(.space, modifiers: [])
-                Divider()
-                Button("More Gain") { model.gain = min(model.gain + 1, 10) }
-                    .keyboardShortcut(.upArrow)
-                Button("Less Gain") { model.gain = max(model.gain - 1, 0) }
-                    .keyboardShortcut(.downArrow)
-            }
-        }
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 1200, height: 720)
+        .commands { SongCommands(model: model) }
     }
 }
 
-struct PlayButton: View {
-    let model: AmpModel
+/// Every action has a menu item. The most important ones are single keys, because
+/// you press them with an instrument in your hands.
+struct SongCommands: Commands {
+    let model: AppModel
 
-    var body: some View {
-        Button(
-            model.isPlaying ? "Stop" : "Play",
-            systemImage: model.isPlaying ? "stop.fill" : "play.fill"
-        ) {
-            Task { await model.togglePlaying() }
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button("New Song") { model.send(.newSong) }
+                .keyboardShortcut("n")
+                .disabled(model.isRecording)
+        }
+        CommandGroup(replacing: .undoRedo) {
+            Button("Undo") { model.send(.undo) }
+                .keyboardShortcut("z")
+                .disabled(!(model.status?.canUndo ?? false) || model.isRecording)
+            Button("Redo") { model.send(.redo) }
+                .keyboardShortcut("z", modifiers: [.command, .shift])
+                .disabled(!(model.status?.canRedo ?? false) || model.isRecording)
+        }
+        CommandMenu("Song") {
+            Button(model.activity == .stopped ? "Play" : "Stop") { model.playOrStop() }
+                .keyboardShortcut(.space, modifiers: [])
+            Button(model.isRecording ? "Stop Recording" : "Record") { model.recordOrStop() }
+                .keyboardShortcut("r", modifiers: [])
+            Button("Keep That") { model.keep() }
+                .keyboardShortcut("k", modifiers: [])
+                .disabled(model.status?.keepableSeconds == nil)
+            Button("Tuner") { model.send(.setTuner(!model.tunerIsOn)) }
+                .keyboardShortcut("t", modifiers: [])
+                .disabled(model.isRecording)
+            Divider()
+            Button("Loop On or Off") { model.toggleLoop() }
+                .keyboardShortcut("l", modifiers: [])
+                .disabled(model.isRecording)
+            Button("Click On or Off") { model.send(.setClick(!(model.status?.click ?? true))) }
+                .keyboardShortcut("c", modifiers: [])
+            Button("One Bar Back") { model.movePlayhead(by: -1) }
+                .keyboardShortcut(.leftArrow, modifiers: [])
+                .disabled(model.isRecording)
+            Button("One Bar Forward") { model.movePlayhead(by: 1) }
+                .keyboardShortcut(.rightArrow, modifiers: [])
+                .disabled(model.isRecording)
+            Divider()
+            ForEach(1..<10) { number in
+                Button("Play Take \(number)") { model.chooseTake(number: number) }
+                    .keyboardShortcut(KeyEquivalent(Character("\(number)")), modifiers: [])
+                    .disabled(number > (model.clip?.takes.count ?? 0) || model.isRecording)
+            }
+            Button("Remove Recording from Song") { model.removeSelectedClip() }
+                .keyboardShortcut(.delete, modifiers: [])
+                .disabled(model.selectedClip == nil || model.isRecording)
         }
     }
 }

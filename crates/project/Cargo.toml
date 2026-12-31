@@ -1,0 +1,18 @@
+[package]
+name = "bonebox-project"
+description = "The song: takes, undo and the files on disk"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+hound = "3.5.1"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.158"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

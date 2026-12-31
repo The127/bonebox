@@ -10,21 +10,39 @@ use std::ptr;
 
 use bonebox_studio::{Command, Studio};
 
-/// Makes a studio. Give it back with `bonebox_free`.
-#[unsafe(no_mangle)]
-pub extern "C" fn bonebox_new() -> *mut Studio {
-    Box::into_raw(Box::new(Studio::default()))
-}
-
-/// Stops the sound and frees the studio.
+/// Opens the song in the folder `library` that was changed last. If that fails,
+/// it returns null and puts the reason into `problem`, which goes back with
+/// `bonebox_free_text`. Give the studio back with `bonebox_free`.
 ///
 /// # Safety
 ///
-/// `studio` comes from `bonebox_new` and isn't used afterwards.
+/// `library` is a C string and `problem` can be written to.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bonebox_open(
+    library: *const c_char,
+    problem: *mut *mut c_char,
+) -> *mut Studio {
+    // SAFETY: The caller promises it.
+    let library = unsafe { CStr::from_ptr(library) }.to_string_lossy().into_owned();
+    match Studio::open(library.into()) {
+        Ok(studio) => Box::into_raw(Box::new(studio)),
+        Err(refused) => {
+            // SAFETY: The caller promises it.
+            unsafe { problem.write(text(refused.to_string())) };
+            ptr::null_mut()
+        }
+    }
+}
+
+/// Ends a recording, saves the song and frees the studio.
+///
+/// # Safety
+///
+/// `studio` comes from `bonebox_open` and isn't used afterwards.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bonebox_free(studio: *mut Studio) {
     if !studio.is_null() {
-        // SAFETY: The caller gives back what `bonebox_new` made.
+        // SAFETY: The caller gives back what `bonebox_open` made.
         drop(unsafe { Box::from_raw(studio) });
     }
 }
@@ -34,7 +52,7 @@ pub unsafe extern "C" fn bonebox_free(studio: *mut Studio) {
 ///
 /// # Safety
 ///
-/// `studio` comes from `bonebox_new`, `command` is a C string, and no other
+/// `studio` comes from `bonebox_open`, `command` is a C string, and no other
 /// thread uses the studio at the same time.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bonebox_execute(
@@ -56,13 +74,26 @@ pub unsafe extern "C" fn bonebox_execute(
 ///
 /// # Safety
 ///
-/// `studio` comes from `bonebox_new`, and no other thread uses it at the same
+/// `studio` comes from `bonebox_open`, and no other thread uses it at the same
 /// time.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bonebox_status(studio: *mut Studio) -> *mut c_char {
     // SAFETY: The caller promises it.
     let status = unsafe { &mut *studio }.status();
     text(serde_json::to_string(&status).unwrap_or_default())
+}
+
+/// Returns what is in the song as JSON. It goes back with `bonebox_free_text`.
+///
+/// # Safety
+///
+/// `studio` comes from `bonebox_open`, and no other thread uses it at the same
+/// time.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bonebox_song(studio: *const Studio) -> *mut c_char {
+    // SAFETY: The caller promises it.
+    let song = unsafe { &*studio }.song();
+    text(serde_json::to_string(&song).unwrap_or_default())
 }
 
 /// Frees a text that one of the other functions returned.

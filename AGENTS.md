@@ -6,10 +6,11 @@ out. Read it first.
 
 ## Code structure
 
-- `crates/engine` talks to Core Audio and runs the amp. It knows nothing about
-  songs or windows.
+- `crates/engine` talks to Core Audio, runs the amp and plays recordings. It knows
+  nothing about songs or windows.
+- `crates/project` has the song, the undo tree and the files on disk.
 - `crates/studio` has every command the app knows. A command can be refused.
-- `crates/ffi` passes commands and the status to Swift as JSON.
+- `crates/ffi` passes commands, the status and the song to Swift as JSON.
 - `app` is the SwiftUI window. It draws the status and sends commands. Every
   decision belongs in `studio`, so that AI tools can do the same as the window.
 
@@ -21,7 +22,22 @@ window.
 `on_block` in `crates/engine/src/coreaudio/io.rs` runs hundreds of times a
 second and has about a millisecond each time. Code that it calls never
 allocates memory, takes a lock, reads a file or logs. Share values with it
-through the atomics in `controls.rs`. A test fails if the amp allocates memory.
+through the atomics in `controls.rs`, or send it over the queue in `deck.rs`. A
+test fails if a block allocates memory.
+
+## Recording
+
+The input always goes to a tape that holds the last five minutes. A recording is
+a range of tape frames, shifted by the delay so that it lies where the player
+heard it. Recordings are stored without the amp. Never change or delete one, and
+never write a take in another way.
+
+## The window
+
+People use it on a trackpad with an instrument in their hands. Every action that
+belongs to playing has a single key, and its button is at least 44 points high.
+Show only what belongs to what the user is doing or clicked, at most one click
+deep. A problem is always visible.
 
 `unsafe` is only allowed in `coreaudio` and `ffi`, and every use says why it is
 safe.

@@ -8,7 +8,16 @@
 mod amp;
 mod controls;
 mod coreaudio;
+mod deck;
+mod pitch;
 mod processor;
+mod tape;
+mod transport;
 
 pub use controls::{Input, Levels};
 pub use coreaudio::{Connection, Delay, Engine, EngineError};
+pub use deck::Deck;
+pub use pitch::pitch;
+pub use processor::Processor;
+pub use tape::Tape;
+pub use transport::{Part, Roll};

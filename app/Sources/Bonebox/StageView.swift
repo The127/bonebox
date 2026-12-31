@@ -1,0 +1,52 @@
+import SwiftUI
+
+/// What you see while you record. It's big enough to read from where you stand
+/// with your instrument, and there is nothing to do except stop.
+struct StageView: View {
+    let model: AppModel
+
+    private var beat: Double { model.status?.beat ?? 0 }
+    private var isCountingIn: Bool { model.activity == .countingIn }
+
+    /// 1 to 4, also before the start of the song.
+    private var beatInBar: Int { Int(beat.rounded(.down)) - bar * 4 + 1 }
+    private var bar: Int { Int((beat / 4).rounded(.down)) }
+
+    var body: some View {
+        VStack(spacing: 24) {
+            Spacer()
+            Text(isCountingIn ? "Get ready" : headline)
+                .font(.system(size: 28, weight: .semibold))
+                .foregroundStyle(isCountingIn ? Look.soft : Look.record)
+            Text(isCountingIn ? "\(beatInBar)" : "\(bar + 1)")
+                .font(.system(size: 220, weight: .heavy, design: .rounded))
+                .monospacedDigit()
+                .frame(height: 220)
+            HStack(spacing: 16) {
+                ForEach(1..<5) { number in
+                    Circle()
+                        .fill(number == beatInBar ? Look.ink : Look.raised)
+                        .frame(width: 26, height: 26)
+                }
+            }
+            .accessibilityHidden(true)
+            Waveform(peaks: model.livePeaks, color: Look.record)
+                .frame(height: 70)
+                .padding(.horizontal, 60)
+            Spacer()
+            HStack(spacing: 8) {
+                Text("Press")
+                KeyHint(key: "Space")
+                Text("to stop")
+            }
+            .font(.system(size: 16))
+            .foregroundStyle(Look.soft)
+            .padding(.bottom, 24)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var headline: String {
+        model.status?.loopBars == nil ? "Recording, bar" : "Recording take \(model.pass), bar"
+    }
+}

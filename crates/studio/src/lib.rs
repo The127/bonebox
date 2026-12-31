@@ -4,10 +4,15 @@
 //! Whatever one of them can do, the other can do too.
 
 mod command;
+mod passes;
 mod player;
+mod session;
 mod status;
 mod studio;
+mod tuner;
+mod writer;
 
 pub use command::{Command, Refused, Socket};
-pub use status::{Delay, Playing, Status};
+pub use status::{Activity, ClipView, Connected, Delay, SongView, Status, TakeView};
 pub use studio::Studio;
+pub use tuner::Note;

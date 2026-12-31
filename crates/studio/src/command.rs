@@ -2,14 +2,68 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-/// Something the user or an AI asks the app to do.
+/// Something the user or an AI asks the app to do. Places in the song are
+/// counted in bars, and the first bar is 0.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
-    /// Connects the guitar and starts to play it through the amp.
-    Start,
-    /// Stops the sound and frees the audio interface.
+    /// Connects the audio interface, so that you hear the guitar.
+    Connect,
+    /// Frees the audio interface.
+    Disconnect,
+    /// Counts in one bar and records from the playhead on.
+    Record,
+    /// Plays the song from the playhead on.
+    Play,
+    /// Stops playing or recording. The playhead goes back to where it started.
     Stop,
+    /// Turns what was played since the last long pause into a take, even though
+    /// nobody pressed Record.
+    Keep,
+    /// Moves the playhead.
+    SetPlayhead {
+        /// The bar it goes to.
+        bar: u32,
+    },
+    /// Repeats some bars from the playhead on while playing or recording.
+    SetLoop {
+        /// How many bars, or nothing to turn the loop off.
+        bars: Option<u32>,
+    },
+    /// Sets the speed. Recordings aren't stretched.
+    SetTempo {
+        /// Beats per minute, from 40 to 240.
+        value: f64,
+    },
+    /// Turns the click on or off. The count-in always clicks.
+    SetClick {
+        /// Whether it clicks.
+        on: bool,
+    },
+    /// Turns the tuner on or off. While it's on, the status tells the note that
+    /// is played, and you don't hear the guitar.
+    SetTuner {
+        /// Whether it listens.
+        on: bool,
+    },
+    /// Lets another take of a clip play.
+    ChooseTake {
+        /// The id of the clip.
+        clip: u32,
+        /// The id of the take.
+        take: u32,
+    },
+    /// Takes a clip out of the song. Its recordings stay on disk.
+    RemoveClip {
+        /// The id of the clip.
+        clip: u32,
+    },
+    /// Goes one change of the song back.
+    Undo,
+    /// Goes one change of the song forward again.
+    Redo,
+    /// Starts an empty song in a folder of its own.
+    NewSong,
     /// Sets the distortion.
     SetGain {
         /// From 0, which is clean, to 10.
@@ -40,6 +94,12 @@ pub enum Socket {
 /// Why a command wasn't done, written for the person or AI that sent it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Refused(pub(crate) String);
+
+impl Refused {
+    pub(crate) fn because(reason: impl fmt::Display) -> Self {
+        Self(reason.to_string())
+    }
+}
 
 impl fmt::Display for Refused {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

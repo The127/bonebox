@@ -5,10 +5,9 @@ mod error;
 mod io;
 
 use std::fmt;
-use std::sync::Arc;
 
-use crate::controls::{Controls, Input, Levels};
-use crate::processor::Processor;
+use crate::controls::Input;
+use crate::deck::Deck;
 use device::{CombinedDevice, Device};
 pub use error::EngineError;
 use io::RunningIo;
@@ -24,7 +23,7 @@ pub struct Engine {
     device: CombinedDevice,
     interface: Device,
     output: Device,
-    controls: Arc<Controls>,
+    deck: Deck,
     names: (String, String),
 }
 
@@ -77,32 +76,21 @@ impl Engine {
         device.set_block_frames(BLOCK_FRAMES)?;
         device.check_format()?;
 
-        let controls = Arc::new(Controls::new(input, gain, volume));
-        let processor = Processor::new(device.sample_rate()?, Arc::clone(&controls));
+        let (deck, processor) = Deck::new(device.sample_rate()?, input, gain, volume);
         let io = RunningIo::start(device.id(), device.first_output_channel(), processor)?;
 
-        Ok(Self { io, device, interface, output, controls, names })
+        Ok(Self { io, device, interface, output, deck, names })
     }
 
-    /// Sets the distortion, from 0 to 1.
-    pub fn set_gain(&self, gain: f32) {
-        self.controls.set_gain(gain);
-    }
-
-    /// Sets the loudness, from 0 to 1.
-    pub fn set_volume(&self, volume: f32) {
-        self.controls.set_volume(volume);
-    }
-
-    /// Chooses the socket that the guitar is plugged into.
-    pub fn set_input(&self, input: Input) {
-        self.controls.set_input(input);
-    }
-
-    /// Returns the highest peaks since the last call.
+    /// Controls what is played and recorded.
     #[must_use]
-    pub fn take_levels(&self) -> Levels {
-        self.controls.take_levels()
+    pub fn deck(&self) -> &Deck {
+        &self.deck
+    }
+
+    /// Controls what is played and recorded.
+    pub fn deck_mut(&mut self) -> &mut Deck {
+        &mut self.deck
     }
 
     /// Whether the devices can still be used.

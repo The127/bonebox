@@ -8,7 +8,8 @@ get from an idea to a recording. bonebox only covers the first part: play, recor
 loop, layer and keep the good takes. When a song needs a real mix, you export the
 tracks to another program.
 
-Right now it does the first step: it plays your guitar through a simple amp.
+Right now it plays your guitar through a simple amp, records takes and tunes your
+instrument.
 
 ## Run it
 
@@ -29,11 +30,31 @@ Then build and open the app:
 mise exec -- just run
 ```
 
-Finally, turn the Mac's volume down, press Play and allow the microphone. macOS
-counts the audio interface as one. Note that macOS asks again after every build
-that changed the app, because the build isn't signed with a developer account.
+Finally, turn the Mac's volume down and allow the microphone. macOS counts the
+audio interface as one. Note that macOS asks again after every build that changed
+the app, because the build isn't signed with a developer account.
 
-If the level of your input doesn't move while you play, choose the other input.
+## Play and record
+
+You hear the guitar as soon as the app is open. These keys do the rest:
+
+| Key | What it does |
+| --- | --- |
+| R | Counts in one bar and records. Press it again to stop. |
+| Space | Plays or stops |
+| K | Keeps what you just played, even if you didn't record |
+| T | Opens the tuner |
+| L | Repeats four bars from the playhead on. Every pass becomes a take. |
+| C | Turns the click on or off |
+| Left, Right | Moves the playhead by one bar |
+| 1 to 9 | Chooses a take of the selected recording |
+| Delete | Takes the selected recording out of the song |
+
+"Keep" goes back to your last pause of five seconds, and at most five minutes.
+
+Click a recording to see its takes, and pinch to zoom. Songs are saved on their
+own in `Music/Bonebox`. Undo ends when you close the app, but no recording is ever
+deleted from the disk.
 
 ## Delay
 
@@ -51,7 +72,7 @@ flowchart LR
     window[Window, SwiftUI] --> studio
     ai[AI tools, planned] -.-> studio
     studio[studio: every command] --> engine[engine: devices and amp]
-    studio -.-> project[project: takes and undo, planned]
+    studio --> project[project: takes, undo and files]
 ```
 
 Everything except the window is written in Rust. The window only draws and sends
@@ -64,7 +85,7 @@ a single callback gets the guitar and fills the speakers.
 
 1. Play the guitar through an amp. This works.
 2. Record takes, also in a loop, lined up with what you heard. "Keep that" turns
-   the last minutes you played into a take, even if you didn't press Record.
+   the last minutes you played into a take. This works for one track.
 3. Arrange tracks in song sections, like verse and chorus. Import audio files.
 4. Drums in a step grid, one pattern for each section.
 5. Notes from a MIDI keyboard, a few instruments and a small piano roll.
@@ -88,7 +109,7 @@ These decisions shape the next steps:
   can open the graph when a sound has to split into two paths.
 - While the app runs, undo is a tree. If you undo and try something else, you can
   still go back to the first attempt.
-- A project is a folder with WAV files and one JSON file with the current state.
+- A song is a folder with WAV files and one JSON file with the current state.
 - Beats and seconds are separate types in the code, so they can't be mixed up.
 - AI tools connect over the Model Context Protocol, through a small helper that
   Claude Code starts. It opens no network port. One request by an AI is one step

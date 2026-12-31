@@ -3,31 +3,64 @@ import Foundation
 
 /// The commands of `crates/studio`.
 enum Command: Encodable {
-    case start
-    case stop
+    case connect, record, play, stop, keep, undo, redo, newSong
+    case setPlayhead(bar: Int)
+    case setLoop(bars: Int?)
+    case setTempo(Double)
+    case setClick(Bool)
+    case setTuner(Bool)
+    case chooseTake(clip: Int, take: Int)
+    case removeClip(Int)
     case setGain(Float)
     case setVolume(Float)
     case setInput(Socket)
 
     private enum Key: String, CodingKey {
-        case command, value, input
+        case command, value, input, bar, bars, on, clip, take
     }
 
     func encode(to encoder: any Encoder) throws {
         var json = encoder.container(keyedBy: Key.self)
+        func name(_ name: String) throws { try json.encode(name, forKey: .command) }
         switch self {
-        case .start:
-            try json.encode("start", forKey: .command)
-        case .stop:
-            try json.encode("stop", forKey: .command)
+        case .connect: try name("connect")
+        case .record: try name("record")
+        case .play: try name("play")
+        case .stop: try name("stop")
+        case .keep: try name("keep")
+        case .undo: try name("undo")
+        case .redo: try name("redo")
+        case .newSong: try name("new_song")
+        case .setPlayhead(let bar):
+            try name("set_playhead")
+            try json.encode(bar, forKey: .bar)
+        case .setLoop(let bars):
+            try name("set_loop")
+            try json.encode(bars, forKey: .bars)
+        case .setTempo(let value):
+            try name("set_tempo")
+            try json.encode(value, forKey: .value)
+        case .setClick(let on):
+            try name("set_click")
+            try json.encode(on, forKey: .on)
+        case .setTuner(let on):
+            try name("set_tuner")
+            try json.encode(on, forKey: .on)
+        case .chooseTake(let clip, let take):
+            try name("choose_take")
+            try json.encode(clip, forKey: .clip)
+            try json.encode(take, forKey: .take)
+        case .removeClip(let clip):
+            try name("remove_clip")
+            try json.encode(clip, forKey: .clip)
         case .setGain(let value):
-            try json.encode("set_gain", forKey: .command)
+            try name("set_gain")
             try json.encode(value, forKey: .value)
         case .setVolume(let value):
-            try json.encode("set_volume", forKey: .command)
+            try name("set_volume")
             try json.encode(value, forKey: .value)
         case .setInput(let input):
-            try json.encode("set_input", forKey: .command)
+            try name("set_input")
             try json.encode(input, forKey: .input)
         }
     }
@@ -35,16 +68,43 @@ enum Command: Encodable {
 
 enum Socket: String, Codable {
     case one, two
+
+    var index: Int { self == .one ? 0 : 1 }
+    var other: Socket { self == .one ? .two : .one }
 }
 
 struct Status: Decodable, Equatable {
+    var song: String
+    var revision: Int
+    var activity: Activity
+    var beat: Double
+    var playheadBar: Int
+    var loopBars: Int?
+    var tempo: Double
+    var click: Bool
+    var keepableSeconds: Double?
+    var canUndo: Bool
+    var canRedo: Bool
     var gain: Float
     var volume: Float
     var input: Socket
-    var playing: Playing?
+    var tuner: Bool
+    var note: Note?
+    var connected: Connected?
     var problem: String?
 
-    struct Playing: Decodable, Equatable {
+    enum Activity: String, Decodable {
+        case stopped, playing, recording
+        case countingIn = "counting_in"
+    }
+
+    struct Note: Decodable, Equatable {
+        var name: String
+        var octave: Int
+        var cents: Double
+    }
+
+    struct Connected: Decodable, Equatable {
         var interface: String
         var output: String
         var inputLevels: [Float]
@@ -53,36 +113,76 @@ struct Status: Decodable, Equatable {
     }
 
     struct Delay: Decodable, Equatable {
-        var processingMs: Double
-        var hardwareMs: Double
         var totalMs: Double
+    }
+}
+
+struct Song: Decodable, Equatable {
+    var clips: [Clip] = []
+
+    struct Clip: Decodable, Equatable, Identifiable {
+        var id: Int
+        var playing: Int
+        var takes: [Take]
+
+        var playingTake: Take? { takes.first { $0.id == playing } }
+    }
+
+    struct Take: Decodable, Equatable, Identifiable {
+        var id: Int
+        var startBeat: Double
+        var beats: Double
+        var peaks: [Float]
+        var missing: Bool
     }
 }
 
 /// The Rust side of the app.
 @MainActor
 final class Studio {
-    private let studio = bonebox_new()
+    struct Problem: LocalizedError {
+        let errorDescription: String?
+    }
+
+    private var studio: OpaquePointer?
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
 
-    init() {
+    init(library: URL) throws {
         decoder.keyDecodingStrategy = .convertFromSnakeCase
+        var problem: UnsafeMutablePointer<CChar>?
+        studio = bonebox_open(library.path(percentEncoded: false), &problem)
+        if studio == nil {
+            defer { bonebox_free_text(problem) }
+            throw Problem(errorDescription: problem.map { String(cString: $0) })
+        }
     }
 
-    isolated deinit {
+    /// Ends a recording and saves the song. Nothing works afterwards.
+    func close() {
         bonebox_free(studio)
+        studio = nil
     }
 
     /// Runs a command. If it's refused, the status says why.
     func execute(_ command: Command) throws {
+        guard let studio else { return }
         let json = String(decoding: try encoder.encode(command), as: UTF8.self)
         bonebox_free_text(bonebox_execute(studio, json))
     }
 
-    func status() throws -> Status {
-        let json = bonebox_status(studio)
+    func status() throws -> Status? {
+        guard let studio else { return nil }
+        return try decode(bonebox_status(studio))
+    }
+
+    func song() throws -> Song {
+        guard let studio else { return Song() }
+        return try decode(bonebox_song(studio))
+    }
+
+    private func decode<Value: Decodable>(_ json: UnsafeMutablePointer<CChar>) throws -> Value {
         defer { bonebox_free_text(json) }
-        return try decoder.decode(Status.self, from: Data(String(cString: json).utf8))
+        return try decoder.decode(Value.self, from: Data(String(cString: json).utf8))
     }
 }
