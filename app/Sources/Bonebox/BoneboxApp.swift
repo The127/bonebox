@@ -22,6 +22,17 @@ struct SongCommands: Commands {
     let model: AppModel
 
     var body: some Commands {
+        CommandGroup(replacing: .appInfo) {
+            Button("About Bonebox") { HelpPage.showAbout() }
+        }
+        CommandGroup(replacing: .help) {
+            Button(HelpPage.start.title) { HelpPage.start.open() }
+                .keyboardShortcut("?")
+            Divider()
+            ForEach(HelpPage.allCases.filter { $0 != .start }, id: \.self) { page in
+                Button(page.title) { page.open() }
+            }
+        }
         CommandGroup(replacing: .newItem) {
             Button("New Song") { model.send(.newSong) }
                 .keyboardShortcut("n")

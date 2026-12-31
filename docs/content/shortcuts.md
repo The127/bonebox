@@ -40,13 +40,14 @@ field. On a keys track in Play and while you record on it, the letters are
 | ++cmd+z++ | Undoes the last change |
 | ++shift+cmd+z++ | Does it again |
 
-## Songs
+## Songs and help
 
 | Key | What it does |
 | --- | --- |
 | ++cmd+n++ | Starts a new song |
 | ++cmd+i++ | Starts a song from a MIDI file |
 | ++cmd+e++ | Exports |
+| ++cmd+"?"++ | Opens this documentation. The Help menu has it too. |
 
 ## Letters as notes
 
