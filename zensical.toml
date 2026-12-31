@@ -1,6 +1,6 @@
 [project]
 site_name = "bonebox"
-site_description = "A Mac app for playing and recording your own songs"
+site_description = "A multitrack recorder for macOS"
 site_url = "https://the127.github.io/bonebox/"
 repo_url = "https://github.com/The127/bonebox"
 repo_name = "The127/bonebox"
@@ -8,8 +8,8 @@ docs_dir = "docs/content"
 extra_css = ["stylesheets/tokens.css", "stylesheets/bonebox.css"]
 nav = [
   { "Start" = [
-    { "What is bonebox" = "index.md" },
-    { "Install it" = "install.md" },
+    { "Overview" = "index.md" },
+    { "Installation" = "install.md" },
     { "Your first song" = "first-song.md" },
   ] },
   { "Guides" = [
@@ -24,7 +24,7 @@ nav = [
     { "Export" = "export.md" },
     { "Troubleshooting" = "troubleshooting.md" },
   ] },
-  { "Look it up" = [
+  { "Reference" = [
     { "Keyboard shortcuts" = "shortcuts.md" },
     { "Tracks and sounds" = "tracks.md" },
     { "Files and limits" = "files.md" },
@@ -33,10 +33,10 @@ nav = [
   ] },
   { "Background" = [
     { "About latency" = "delay.md" },
-    { "How it is built" = "architecture.md" },
-    { "How bonebox looks" = "look.md" },
-    { "What comes next" = "plans.md" },
-    { "Work on bonebox" = "development.md" },
+    { "Architecture" = "architecture.md" },
+    { "Style guide" = "look.md" },
+    { "Roadmap" = "plans.md" },
+    { "Development" = "development.md" },
   ] },
 ]
 

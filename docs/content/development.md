@@ -1,6 +1,6 @@
-# Work on bonebox
+# Development
 
-You need a Mac with an M series chip and macOS 26 or later, Apple's command line tools and
+You need a Mac with Apple silicon and macOS 26 or later, Apple's command line tools and
 [mise](https://mise.jdx.dev). You don't need Xcode.
 
 First, get the code and install the tools and the commit hooks:
@@ -39,7 +39,7 @@ mise exec -- just pictures
 
 This takes a picture of every important view, with a demo song, and puts them into
 `target/pictures`. You don't need an audio interface. The colours, texts and components are
-in [How bonebox looks](look.md).
+in [Style guide](look.md).
 
 ## Work on these pages
 

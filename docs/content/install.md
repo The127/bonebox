@@ -1,9 +1,10 @@
-# Install it
+# Installation
 
 You need:
 
-- a Mac with an M series chip and macOS 26 or later
-- an audio interface with USB, the box that you plug your guitar or microphone into
+- a Mac with Apple silicon (M1 or later)
+- macOS 26 or later
+- a USB audio interface
 
 Install bonebox with [Homebrew](https://brew.sh):
 
@@ -11,9 +12,9 @@ Install bonebox with [Homebrew](https://brew.sh):
 brew install --cask the127/tap/bonebox
 ```
 
-First, plug in the audio interface. Then turn the Mac's volume down and open bonebox.
-Finally, allow the microphone when macOS asks for it. macOS counts the audio interface as
-a microphone.
+First, connect the audio interface and turn the volume of the Mac down, because input
+monitoring is on by default. Then open bonebox. macOS asks for access to the microphone, and
+bonebox needs this permission to read the input of your audio interface.
 
 You hear your guitar as soon as the app is open. If you don't, see
 [Troubleshooting](troubleshooting.md).

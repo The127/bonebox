@@ -1,4 +1,4 @@
-# How it is built
+# Architecture
 
 bonebox has two halves. The window is written in SwiftUI, and everything else in Rust. The
 window only draws and sends commands. It never decides anything.

@@ -2,46 +2,80 @@
 
 # bonebox
 
-bonebox is a Mac app for playing and recording your own songs. You plug in a guitar and
-play. You never set up a device, a track or a mixer.
+bonebox is a multitrack recorder for macOS. It's made for writing songs with a guitar in your
+hands: open the app, play, and record with one key.
 
-![A song in bonebox](docs/content/images/song.png)
+![The Arrange view with six tracks](docs/content/images/song.png)
 
-Music programs are built for mixing a finished song, so it takes many steps to get from
-an idea to a recording. bonebox only covers the first part: play, record, loop, layer and
-keep the good takes. When a song needs a real mix, you export the tracks to another
-program.
+A DAW is built for producing a finished track. bonebox covers the step before that, from the
+first riff to a rough arrangement. When the song is ready for mixing, export the stems and
+continue in your DAW.
 
-It records guitar, bass, violin and voice, has a step sequencer for drums and MIDI
-instruments, tunes your instrument and shows tabs or a score to play along to. It leaves out a mixing console, plugins by
-other companies and mastering.
+## Features
 
-## Install
+- **Recording:** up to 16 tracks for guitar, bass, violin, vocals, drums and MIDI instruments.
+  Recording in a loop creates a new take on every pass.
+- **Capture:** turns what you just played into a take, even if you weren't recording. The input
+  buffer holds the last five minutes.
+- **Low latency:** about 20 ms from the string to the speakers of a MacBook Air, and less with
+  wired headphones. Recordings are latency compensated.
+- **Amp simulation:** a guitar and a bass amp. Recordings are stored dry, so you can change the
+  gain later.
+- **Drums:** a step sequencer with two sampled kits. You can replace every sample.
+- **MIDI:** import MIDI files, or play with the computer keyboard.
+- **Tab and score:** shows imported MIDI as a tab with playable fingerings, or as a score, and
+  scrolls along while you play.
+- **Tuner:** for guitar, bass and violin, with E♭ standard, D standard, Drop D and Drop C.
+- **Export:** mixdown, stems or single tracks as WAV, FLAC, MP3 or M4A.
 
-You need a Mac with an M series chip, macOS 26 or later and a USB audio interface.
+bonebox works offline and has no account. It doesn't host plugins (VST or AU) and has no
+mixing or mastering tools.
+
+## Requirements
+
+- a Mac with Apple silicon (M1 or later)
+- macOS 26 or later
+- a USB audio interface
+
+## Installation
 
 ```sh
 brew install --cask the127/tap/bonebox
 ```
 
-First, turn the Mac's volume down. Then open bonebox and allow the microphone. macOS counts
-the audio interface as one.
+Before you open bonebox for the first time, turn the volume of the Mac down, because input
+monitoring is on by default. macOS then asks for access to the microphone. bonebox needs this
+permission to read the input of your audio interface.
+
+You can also [download the app](https://github.com/The127/bonebox/releases/latest) without
+Homebrew. See [Installation](https://the127.github.io/bonebox/install/) for how to open it.
 
 ## Documentation
 
-Everything else is at **[the127.github.io/bonebox](https://the127.github.io/bonebox/)**:
+- [Record your first song](https://the127.github.io/bonebox/first-song/)
+- [Keyboard shortcuts](https://the127.github.io/bonebox/shortcuts/)
+- [Troubleshooting](https://the127.github.io/bonebox/troubleshooting/)
+- [Architecture](https://the127.github.io/bonebox/architecture/)
 
-- [Your first song](https://the127.github.io/bonebox/first-song/) is the best place to
-  start.
-- [Keyboard shortcuts](https://the127.github.io/bonebox/shortcuts/) lists them all.
-- [Troubleshooting](https://the127.github.io/bonebox/troubleshooting/) helps if you
-  hear nothing.
-- [Work on bonebox](https://the127.github.io/bonebox/development/) shows how to build it.
+## Development
+
+bonebox is written in Rust, with a user interface in SwiftUI. You need Apple's command line
+tools and [mise](https://mise.jdx.dev), but not Xcode.
+
+```sh
+mise trust
+mise install
+mise exec -- just setup
+mise exec -- just run
+```
+
+[Development](https://the127.github.io/bonebox/development/) describes the tests and how to
+contribute.
 
 ## License
 
 © 2026 Karolin Kostial and contributors.
 
-bonebox is under the [LGPL 3.0](COPYING.LESSER) or any later version. The LGPL builds on
-the [GPL 3.0](COPYING), so both texts are here. The recorded drums are free for
-everything (CC0), see [their README](crates/drums/kits/README.md).
+bonebox is licensed under the [LGPL 3.0](COPYING.LESSER) or later. The LGPL adds permissions to
+the [GPL 3.0](COPYING), which is why the repository contains both. The drum samples are in the
+public domain ([CC0](crates/drums/kits/README.md)). The songs you make with bonebox are yours.

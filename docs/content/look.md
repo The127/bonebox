@@ -1,4 +1,4 @@
-# How bonebox looks
+# Style guide
 
 This page is for everyone who changes the window of bonebox. The rules come from one
 picture: somebody sits on a chair with a guitar on their lap and the MacBook a metre away.

@@ -25,7 +25,7 @@ sentences and plain grammar, but the correct technical terms of the people who r
 - Simple is about the sentence and not about the reader. Never talk down to anybody.
 - Use one term for one thing everywhere: on the button, in the help, in the documentation
   and in the code. The list of our own terms is in
-  [How bonebox looks](docs/content/look.md#words).
+  [the style guide](docs/content/look.md#words).
 
 ## How to work here
 
@@ -139,7 +139,7 @@ Never change the files in `file/songs`. They stand for the songs that people hav
 
 ## The window
 
-Read [How bonebox looks](docs/content/look.md) before you change a view. It has the rules,
+Read [the style guide](docs/content/look.md) before you change a view. It has the rules,
 the components and the words. In short: use what is in `BoneboxLook`, and if something is
 missing, add it there and to `Gallery`. `just lint` refuses colours and sizes in a view.
 
