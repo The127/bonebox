@@ -63,22 +63,43 @@ a single callback gets the guitar and fills the speakers.
 ## Plan
 
 1. Play the guitar through an amp. This works.
-2. Record a take and play it back, lined up with what you heard.
-3. Import a WAV file and play along.
-4. Loops and layers.
-5. A drum machine.
+2. Record takes, also in a loop, lined up with what you heard. "Keep that" turns
+   the last minutes you played into a take, even if you didn't press Record.
+3. Arrange tracks in song sections, like verse and chorus. Import audio files.
+4. Drums in a step grid, one pattern for each section.
+5. Notes from a MIDI keyboard, a few instruments and a small piano roll.
+6. E-drums.
+
+AI tools get each feature when it's built.
 
 These decisions shape the next steps:
 
-- Everything is audio. Imports are audio files, and a drum pattern becomes a
-  track like any other. There is no piano roll and no mixer.
-- A take is never overwritten. An edit only changes which part of it plays when.
+- The app opens ready to record. There is no dialog for a new project, and Record,
+  Stop and "Keep that" each work with one key, because your hands are on the
+  instrument.
+- A recording is never overwritten or deleted, not by you by accident and not by
+  an AI. An edit only changes which part of it plays when.
+- A section moves with everything in it. A repeated chorus can be linked, so that
+  a change in one changes the other.
+- Drums and keyboard parts stay notes that you can edit. A drum hit keeps its exact
+  time and strength, and the step grid is only one way to show it. E-drums need
+  that, because nobody plays exactly on the grid.
+- The effects of a track are a graph inside the engine. You see a simple chain, and
+  can open the graph when a sound has to split into two paths.
 - While the app runs, undo is a tree. If you undo and try something else, you can
   still go back to the first attempt.
 - A project is a folder with WAV files and one JSON file with the current state.
 - Beats and seconds are separate types in the code, so they can't be mixed up.
 - AI tools connect over the Model Context Protocol, through a small helper that
   Claude Code starts. It opens no network port. One request by an AI is one step
-  to undo.
+  to undo, and an AI can't change anything while you record.
 - Better amp sounds come from [Neural Amp
   Modeler](https://www.neuralampmodeler.com), through the `nam-rs` library.
+
+The app leaves out a mixing console, plugins by other companies and mastering.
+
+## Easy to use
+
+A new feature is only done when someone can use it without reading anything. The
+first test is to record a riff and put drums under it. If you have to stop and
+search, the app is wrong.
