@@ -58,7 +58,7 @@ secrets:
     gitleaks git --redact --no-banner --log-opts=HEAD
 
 # Run every check CI runs.
-ci: lint test deny secrets build
+ci: lint test deny secrets docs-build build
 
 # Build the app and pack it for a release.
 package: build licenses
@@ -104,3 +104,11 @@ cask version sha256:
       zap trash: "~/Library/Preferences/dev.bonebox.app.plist"
     end
     CASK
+
+# Show the documentation and build it again on every change.
+docs:
+    zensical serve --open
+
+# Build the documentation into site/.
+docs-build:
+    zensical build --strict --clean

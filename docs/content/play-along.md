@@ -1,0 +1,39 @@
+# Play along to notes
+
+If you have a song as a MIDI file, bonebox shows you what to play and plays the other
+instruments.
+
+1. Click the name of the song at the top, and choose "New Song from MIDI…". You can also
+   drop the file on the window.
+2. Click your instrument, and press ++n++ to go to Play.
+3. Press ++space++. The notes move towards the line, and you play each one when it gets
+   there.
+
+![A tab for the rhythm guitar](images/play.png)
+
+## Choose how you read it
+
+Guitar, bass and violin show a tab. The numbers are frets, and for a violin they are
+fingers. Other instruments show the names of the notes. Every instrument can switch to
+sheet music, and a voice starts with it.
+
+## Choose what you hear
+
+- "App plays it" lets the app play your part too. Turn it off when you can play it alone.
+- "Highlight" makes your part stand out while the others step back. ++h++ does the same.
+
+## Record your part
+
+Press ++r++. You see the notes while you record. Where you recorded something, you hear
+your recording, and the app plays the rest.
+
+## Practise a hard part
+
+If the song has [sections](sections.md), click the hard one and press ++l++ to repeat it.
+To slow everything down, click the speed at the top. Do this before you record, because
+recordings keep their speed.
+
+## Give one track its notes
+
+If you only want notes for one track, open its Notes tab and click "Load notes from
+MIDI…".

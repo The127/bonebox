@@ -5,3 +5,4 @@ app/.build/
 .vscode/
 CLAUDE.local.md
 .claude/worktrees/
+site/

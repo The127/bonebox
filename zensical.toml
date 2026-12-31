@@ -1,0 +1,78 @@
+[project]
+site_name = "bonebox"
+site_description = "A Mac app for playing and recording your own songs"
+site_url = "https://the127.github.io/bonebox/"
+repo_url = "https://github.com/The127/bonebox"
+repo_name = "The127/bonebox"
+docs_dir = "docs/content"
+extra_css = ["stylesheets/bonebox.css"]
+nav = [
+  { "Start" = [
+    { "What is bonebox" = "index.md" },
+    { "Install it" = "install.md" },
+    { "Your first song" = "first-song.md" },
+  ] },
+  { "Guides" = [
+    { "Set your level" = "level.md" },
+    { "Tune your instrument" = "tune.md" },
+    { "Record takes" = "record.md" },
+    { "Put drums under it" = "drums.md" },
+    { "Play with the letter keys" = "keys.md" },
+    { "Play along to notes" = "play-along.md" },
+    { "Divide a song into sections" = "sections.md" },
+    { "Export your song" = "export.md" },
+    { "When something is wrong" = "troubleshooting.md" },
+  ] },
+  { "Look it up" = [
+    { "Keys" = "shortcuts.md" },
+    { "Tracks and sounds" = "tracks.md" },
+    { "Files and limits" = "files.md" },
+  ] },
+  { "Background" = [
+    { "Why you hear a delay" = "delay.md" },
+    { "How it is built" = "architecture.md" },
+    { "What comes next" = "plans.md" },
+    { "Work on bonebox" = "development.md" },
+  ] },
+]
+
+[project.theme]
+language = "en"
+custom_dir = "docs/theme"
+logo = "images/icon.png"
+favicon = "images/favicon.png"
+# The app uses the font of the Mac, so this does too, and nothing comes from Google.
+font = false
+features = [
+  "navigation.tabs",
+  "navigation.tabs.sticky",
+  "navigation.footer",
+  "navigation.instant",
+  "navigation.instant.progress",
+  "navigation.top",
+  "toc.follow",
+  "content.code.copy",
+]
+
+[project.theme.palette]
+scheme = "slate"
+primary = "custom"
+accent = "custom"
+
+[project.markdown_extensions]
+admonition = {}
+attr_list = {}
+md_in_html = {}
+tables = {}
+toc = { permalink = true }
+
+[project.markdown_extensions.pymdownx.details]
+
+[project.markdown_extensions.pymdownx.highlight]
+
+[project.markdown_extensions.pymdownx.keys]
+
+[project.markdown_extensions.pymdownx.superfences]
+custom_fences = [
+  { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
+]

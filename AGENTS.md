@@ -90,6 +90,42 @@ A commit message is one line, `type(scope): description`, lowercase, without a
 trailing period, with the crate or `app` as the scope. Sign it off with
 `git commit -s`.
 
+## Documentation
+
+The pages are in `docs/content` and get published when they change on `main`. If a change
+can be seen in the app, change its page in the same commit. Each page does one thing:
+
+- `first-song.md` is a lesson. It has one path that always works, and no choices.
+- The guides solve one problem each. They don't explain more than the reader needs.
+- `shortcuts.md`, `tracks.md` and `files.md` are for looking something up.
+- `delay.md` and `architecture.md` explain why something is the way it is.
+
+The pictures come from the real app with a demo song. Never use someone's own song.
+
+## Decisions
+
+- The app opens ready to record. There is no dialog for a new project, and Record,
+  Stop and "Keep that" each work with one key, because your hands are on the
+  instrument.
+- A recording is never overwritten or deleted, not by you by accident and not by
+  an AI. An edit only changes which part of it plays when.
+- A section moves with everything in it. A repeated chorus can be linked, so that
+  a change in one changes the other.
+- Drums and keyboard parts stay notes that you can edit. A drum hit keeps its exact
+  time and strength, and the step grid is only one way to show it. E-drums need
+  that, because nobody plays exactly on the grid.
+- The effects of a track are a graph inside the engine. You see a simple chain, and
+  can open the graph when a sound has to split into two paths.
+- While the app runs, undo is a tree. If you undo and try something else, you can
+  still go back to the first attempt.
+- A song is a folder with WAV files and one JSON file with the current state.
+- Beats and seconds are separate types in the code, so they can't be mixed up.
+- AI tools connect over the Model Context Protocol, through a small helper that
+  Claude Code starts. It opens no network port. One request by an AI is one step
+  to undo, and an AI can't change anything while you record.
+- Better amp sounds come from [Neural Amp
+  Modeler](https://www.neuralampmodeler.com), through the `nam-rs` library.
+
 ## Releases
 
 - Work goes straight to `main`. release-please keeps a pull request open that raises the

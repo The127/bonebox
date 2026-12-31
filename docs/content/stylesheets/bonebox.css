@@ -1,0 +1,228 @@
+/* The look of the app. The colours are the ones in app/Sources/Bonebox/Look.swift,
+   and each one has the same single meaning. */
+
+[data-md-color-scheme="slate"] {
+  --ground: #17161b;
+  --panel: #1f1e25;
+  --raised: #2b2933;
+  --line: #393642;
+  --ink: #f1ece1;
+  --soft: #b3adba;
+  --bone: #e9dfc8;
+  --record: #ff5a4d;
+  --warning: #ff9f63;
+  --good: #79cf9f;
+  --voice: #74b9ff;
+
+  --md-text-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
+  --md-code-font: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --md-default-bg-color: var(--ground);
+  --md-default-bg-color--light: #17161bcc;
+  --md-default-bg-color--lighter: #17161b80;
+  --md-default-bg-color--lightest: #17161b33;
+  --md-default-fg-color: var(--ink);
+  --md-default-fg-color--light: var(--soft);
+  --md-default-fg-color--lighter: #6b6675;
+  --md-default-fg-color--lightest: var(--line);
+  --md-primary-fg-color: var(--panel);
+  --md-primary-fg-color--light: var(--raised);
+  --md-primary-fg-color--dark: var(--ground);
+  --md-primary-bg-color: var(--ink);
+  --md-primary-bg-color--light: var(--soft);
+  --md-accent-fg-color: #ffffff;
+  --md-accent-fg-color--transparent: #e9dfc81a;
+  --md-accent-bg-color: var(--ground);
+  --md-typeset-color: #ded8d0;
+  --md-typeset-a-color: var(--bone);
+  --md-typeset-table-color: var(--line);
+  --md-typeset-table-color--light: #ffffff06;
+  --md-typeset-mark-color: #ff9f634d;
+  --md-code-bg-color: var(--panel);
+  --md-code-fg-color: var(--ink);
+  --md-code-hl-string-color: var(--good);
+  --md-code-hl-keyword-color: var(--voice);
+  --md-code-hl-function-color: var(--bone);
+  --md-code-hl-number-color: var(--warning);
+  --md-footer-bg-color: var(--panel);
+  --md-footer-bg-color--dark: var(--panel);
+  --md-mermaid-node-bg-color: var(--raised);
+  --md-mermaid-node-fg-color: #6b6675;
+  --md-mermaid-label-bg-color: var(--ground);
+  --md-mermaid-label-fg-color: var(--ink);
+  --md-mermaid-edge-color: var(--soft);
+
+  --color-background: 23 22 27;
+  --color-background-subtle: 43 41 51;
+  --color-backdrop: 14 13 17;
+}
+
+/* The bar at the top, and the tabs below it like the sections of a song. */
+
+.md-header,
+.md-tabs {
+  background: var(--panel);
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+.md-header { border-bottom: 1px solid var(--line); }
+.md-tabs { border-bottom: 1px solid var(--line); }
+.md-header__title { font-weight: 700; }
+.md-logo img { border-radius: 0; }
+
+.md-tabs__list { gap: 4px; padding: 7px 0; height: auto; contain: none; }
+
+.md-tabs__item { height: auto; padding: 0; flex: 0 1 11rem; }
+
+.md-tabs__link {
+  display: block;
+  margin: 0;
+  padding: 0.42rem 0.7rem;
+  border-radius: 7px;
+  background: var(--raised);
+  color: var(--soft);
+  font-weight: 600;
+  line-height: 1.2;
+  opacity: 1;
+}
+
+.md-tabs__link:hover { color: var(--ink); }
+.md-tabs__item--active .md-tabs__link { background: var(--line); color: var(--ink); }
+
+.md-search__button {
+  background: var(--raised);
+  color: var(--soft);
+  border-radius: 10px;
+}
+
+/* The list of pages. */
+
+.md-nav__link { border-radius: 8px; }
+
+.md-sidebar--primary .md-nav__link--active {
+  background: var(--line);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.md-sidebar--secondary .md-nav__link--active { color: var(--ink); font-weight: 600; }
+
+/* Text. */
+
+.md-typeset h1 { color: var(--ink); font-weight: 750; letter-spacing: -0.02em; }
+.md-typeset h2,
+.md-typeset h3 { color: var(--ink); font-weight: 650; letter-spacing: -0.01em; }
+
+.md-typeset kbd {
+  background: none;
+  color: var(--ink);
+  border: 1px solid #6b6675;
+  border-radius: 5px;
+  box-shadow: none;
+  font-family: ui-rounded, var(--md-text-font);
+  font-weight: 600;
+  padding: 0.12em 0.5em;
+  vertical-align: baseline;
+}
+
+.md-typeset .keys span { color: var(--soft); padding: 0 0.2em; }
+
+.md-typeset :not(pre) > code { border-radius: 5px; background: var(--raised); }
+.md-typeset pre > code { border-radius: 12px; border: 1px solid var(--line); }
+
+.md-typeset table:not([class]) {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: none;
+}
+
+.md-typeset table:not([class]) th { color: var(--soft); font-weight: 600; }
+
+.md-typeset .admonition,
+.md-typeset details {
+  border: 0;
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: none;
+}
+
+.md-typeset .admonition-title,
+.md-typeset summary { background: none; }
+
+.md-typeset p > img:only-child {
+  display: block;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.md-progress { background: var(--record); }
+
+.md-top {
+  background: var(--bone);
+  color: var(--ground);
+  border-radius: 12px;
+}
+
+/* The start page. */
+
+.md-typeset .button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 12px;
+  background: var(--raised);
+  color: var(--ink);
+  border: 0;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.md-typeset .button.first { background: var(--bone); color: var(--ground); }
+.md-typeset .button:hover { filter: brightness(1.12); }
+
+.md-typeset .hero { text-align: center; max-width: 40rem; margin: 1.6rem auto 2.2rem; }
+.md-typeset .hero p > img:only-child { width: 104px; margin: 0 auto; border: 0; border-radius: 0; }
+
+.md-typeset .hero h1 {
+  font-size: clamp(2.1rem, 6vw, 3.1rem);
+  line-height: 1.05;
+  margin: 0.5rem 0 0.9rem;
+}
+
+.md-typeset .hero .headerlink { display: none; }
+
+.md-typeset .hero p { font-size: 0.95rem; line-height: 1.55; color: var(--soft); }
+
+.md-typeset .buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 1.3rem;
+}
+
+.md-typeset .cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr));
+  gap: 12px;
+  margin: 2rem 0;
+}
+
+.md-typeset .card {
+  display: block;
+  padding: 1rem 1.1rem;
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--soft);
+  border: 0;
+  text-decoration: none;
+  line-height: 1.5;
+}
+
+.md-typeset .card strong { display: block; color: var(--ink); font-size: 0.86rem; margin-bottom: 0.25rem; }
+.md-typeset .card:hover { background: var(--raised); }
+
+.md-typeset :is(.button, .card):focus-visible { outline: 2px solid var(--bone); outline-offset: 2px; }
