@@ -37,7 +37,7 @@ run this with [cosign](https://docs.sigstore.dev/cosign/system_config/installati
 cosign verify-blob SHA256SUMS --bundle SHA256SUMS.sigstore.json \
   --certificate-identity https://github.com/The127/bonebox/.github/workflows/release.yaml@refs/heads/main \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
-shasum -a 256 -c SHA256SUMS
+shasum -a 256 -c --ignore-missing SHA256SUMS
 ```
 
 The first command says `Verified OK`, and the second one `Bonebox.zip: OK`.

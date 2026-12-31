@@ -126,6 +126,13 @@ The pictures come from the real app with a demo song. Never use someone's own so
 - Better amp sounds come from [Neural Amp
   Modeler](https://www.neuralampmodeler.com), through the `nam-rs` library.
 
+## Licenses
+
+`app/licenses/make-licenses.py` writes the list that the app shows, on every build. It
+asks Cargo what is in the app and fails if a text or a name is missing. If you add
+something that isn't a crate, like a sound or a font, add it there and to
+`docs/content/licenses.md`.
+
 ## Releases
 
 - Work goes straight to `main`. release-please keeps a pull request open that raises the

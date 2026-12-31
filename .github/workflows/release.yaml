@@ -50,22 +50,22 @@ jobs:
           ref: ${{ needs.release-please.outputs.tag_name }}
           persist-credentials: false
       - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
-      - run: just test package
+      - run: just test package lame-source
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Sign the checksum
         id: sum
         working-directory: target
         run: |
-          shasum -a 256 Bonebox.zip > SHA256SUMS
+          shasum -a 256 Bonebox.zip lame-source.tar.gz > SHA256SUMS
           cosign sign-blob --yes --bundle=SHA256SUMS.sigstore.json SHA256SUMS
-          echo "sha256=$(cut -d' ' -f1 SHA256SUMS)" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(shasum -a 256 Bonebox.zip | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - name: Upload them to the release
         working-directory: target
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.release-please.outputs.tag_name }}
-        run: gh release upload "$TAG" Bonebox.zip SHA256SUMS SHA256SUMS.sigstore.json
+        run: gh release upload "$TAG" Bonebox.zip lame-source.tar.gz SHA256SUMS SHA256SUMS.sigstore.json
 
   homebrew:
     needs: [release-please, app]

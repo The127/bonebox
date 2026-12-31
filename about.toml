@@ -1,5 +1,6 @@
-# The licenses of `deny.toml`, for the list that comes with the app.
-accepted = ["Apache-2.0", "MIT", "Unicode-3.0", "Unlicense", "Zlib", "LGPL-3.0", "LGPL-3.0-or-later"]
+# The licenses of `deny.toml`, for the list that comes with the app. If a library offers
+# several, the first one here counts.
+accepted = ["MIT", "Apache-2.0", "Unicode-3.0", "Unlicense", "Zlib", "LGPL-3.0", "LGPL-3.0-or-later"]
 targets = ["aarch64-apple-darwin"]
 ignore-build-dependencies = true
 ignore-dev-dependencies = true

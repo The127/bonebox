@@ -17,6 +17,7 @@ build:
     mkdir -p {{app}}/Contents/MacOS {{app}}/Contents/Resources
     cp app/bundle/Bonebox.icns {{app}}/Contents/Resources/
     cp app/bundle/Info.plist {{app}}/Contents/
+    python3 app/licenses/make-licenses.py {{app}}/Contents/Resources/Licenses.json
     cp app/.build/release/Bonebox {{app}}/Contents/MacOS/
     codesign --force --sign - {{app}}
 
@@ -61,16 +62,18 @@ secrets:
 ci: lint test deny secrets docs-build build
 
 # Build the app and pack it for a release.
-package: build licenses
-    cp COPYING COPYING.LESSER target/THIRD-PARTY.txt {{app}}/Contents/Resources/
-    codesign --force --sign - {{app}}
+package: build
     codesign --verify --strict {{app}}
     rm -f target/Bonebox.zip
     ditto -c -k --keepParent {{app}} target/Bonebox.zip
 
-# Collect the licenses of everything that is built into the app.
-licenses:
-    cargo about generate --fail --manifest-path crates/ffi/Cargo.toml -o target/THIRD-PARTY.txt about.hbs
+# Pack the source code of LAME, which its license wants next to the app.
+lame-source:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    folder=$(cargo metadata --locked --format-version 1 | python3 -c 'import json, sys, pathlib; print(next(pathlib.Path(p["manifest_path"]).parent for p in json.load(sys.stdin)["packages"] if p["name"] == "mp3lame-sys"))')
+    encoder=$(cd "$folder/.." && ls -d mp3lame-encoder-*)
+    tar -czf target/lame-source.tar.gz -C "$folder/.." "$(basename "$folder")" "$encoder"
 
 # Print the Homebrew cask for a packed release.
 cask version sha256:

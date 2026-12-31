@@ -20,6 +20,8 @@
   <string>26.0</string>
   <key>LSApplicationCategoryType</key>
   <string>public.app-category.music</string>
+  <key>NSHumanReadableCopyright</key>
+  <string>© 2026 karo and contributors. Free software under the LGPL 3.0 or later.</string>
   <key>NSMicrophoneUsageDescription</key>
   <string>Bonebox plays your guitar through an amp. macOS treats the audio interface as a microphone.</string>
 </dict>
