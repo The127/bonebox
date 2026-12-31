@@ -24,8 +24,8 @@ pub use bonebox_project::{Drum, Instrument, KitName, Settings, Socket, Tuning};
 pub use clock::{Clock, SystemClock};
 pub use command::{Command, ExportWhat, Refused};
 pub use status::{
-    Activity, ClipView, Connected, Delay, ExportStatus, MarkerView, NoteView, NotesView, SongView,
-    Status, TakeView, TrackNotesView, TrackStatus, TrackView,
+    Activity, ClipView, Connected, Delay, ExportStatus, MarkerView, NoteView, NotesView,
+    SnapshotView, SongView, Status, TakeView, TrackNotesView, TrackStatus, TrackView,
 };
 pub use studio::Studio;
 pub use tuner::{Heard, StringStatus, TunerStatus};

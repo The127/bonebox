@@ -92,7 +92,7 @@ func show() {
     window("empty", model)
 
     model.importSong(demo)
-    model.send(.renameSong("Night drive"))
+    model.send(.renameSong("Demo song"))
     let sections = [
         (0, "Intro"), (8, "Verse"), (16, "Chorus"), (24, "Bridge"), (32, "Verse"),
         (36, "Chorus"), (44, "Outro"),
@@ -160,6 +160,13 @@ func show() {
     (model.exportScope, model.exportFormat) = (.stems, .wav)
     picture("export", of: ExportPopover(model: model).preferredColorScheme(.dark))
     picture("add-track", of: AddTrackPopover(model: model).preferredColorScheme(.dark))
+    for name in ["Before the solo", "Long chorus", ""] {
+        model.takeSnapshot()
+        model.typedSnapshot = name
+        model.renameSnapshot()
+    }
+    model.takeSnapshot()
+    picture("snapshots", of: SnapshotsPopover(model: model).preferredColorScheme(.dark))
     model.openTempo()
     picture("speed", of: TempoPopover(model: model).preferredColorScheme(.dark))
 }

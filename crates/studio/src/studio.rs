@@ -199,6 +199,22 @@ impl<C: Clock> Studio<C> {
                 self.change_song(song.ok_or_else(no_such_track)?)
             }
             Command::Export { what, format, path } => self.start_export(what, format, path),
+            Command::TakeSnapshot => {
+                self.not_while_recording()?;
+                self.session.take_snapshot().map_err(Refused::because)
+            }
+            Command::RenameSnapshot { name, new } => {
+                self.session.rename_snapshot(&name, &new).map_err(Refused::because)
+            }
+            Command::DeleteSnapshot { name } => {
+                self.session.delete_snapshot(&name).map_err(Refused::because)
+            }
+            Command::RestoreSnapshot { name } => {
+                self.not_while_recording()?;
+                self.stop()?;
+                let song = self.session.restore_snapshot(&name).map_err(Refused::because)?;
+                self.change_song(song)
+            }
             Command::CloseNote => {
                 self.session.close_note();
                 Ok(())
@@ -331,6 +347,7 @@ impl<C: Clock> Studio<C> {
             export: self.export.as_ref().map(Export::status),
             tuner: self.tuner.as_ref().map(Tuner::status),
             connected: self.player.as_ref().map(|player| player.describe()),
+            snapshots: self.session.snapshots().to_vec(),
             note: self.session.note().cloned(),
             problem: self.problem.clone(),
         }

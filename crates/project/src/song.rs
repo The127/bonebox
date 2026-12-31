@@ -101,6 +101,12 @@ impl Song {
         Self { tempo, sample_rate, tracks, markers, last_id }
     }
 
+    /// The same song, but it never gives out an id that `other` has used.
+    #[must_use]
+    pub fn with_ids_after(&self, other: &Self) -> Self {
+        Self { last_id: self.last_id.max(other.last_id), ..self.clone() }
+    }
+
     pub(crate) fn last_id(&self) -> u32 {
         self.last_id
     }

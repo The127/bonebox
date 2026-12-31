@@ -31,6 +31,15 @@ package struct SongCommands: Commands {
                 .keyboardShortcut("i")
                 .disabled(model.isRecording)
         }
+        CommandGroup(replacing: .saveItem) {
+            // Songs save themselves, so the usual key is free for this.
+            Button("Take Snapshot") { model.takeSnapshot() }
+                .keyboardShortcut("s")
+                .disabled(model.isRecording)
+            Button("Snapshots…") { model.showsSnapshots = true }
+                .keyboardShortcut("s", modifiers: [.command, .shift])
+                .disabled(model.isRecording)
+        }
         CommandGroup(replacing: .importExport) {
             Button("Export…") { model.showsExport = true }
                 .keyboardShortcut("e")

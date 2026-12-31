@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use bonebox_engine::Part;
 use bonebox_project::{
@@ -14,7 +15,8 @@ use crate::passes::{Pass, best};
 use crate::tuner::NAMES;
 use crate::writer::Written;
 use crate::{
-    ClipView, MarkerView, NoteView, NotesView, SongView, TakeView, TrackNotesView, TrackView,
+    ClipView, MarkerView, NoteView, NotesView, SnapshotView, SongView, TakeView, TrackNotesView,
+    TrackView,
 };
 
 const PEAKS_PER_SECOND: f64 = 40.0;
@@ -38,6 +40,7 @@ pub(crate) struct Session {
     revision: u64,
     /// What somebody should know about the song.
     note: Option<String>,
+    snapshots: Vec<SnapshotView>,
 }
 
 impl Session {
@@ -113,14 +116,8 @@ impl Session {
             (saved.song, saved.settings, saved.trouble.map(|trouble| trouble.to_string()))
         });
         let mut recordings = HashMap::new();
-        for take in clips(&song).flat_map(|clip| &clip.takes) {
-            // A missing file must not stop you from opening the rest.
-            if !recordings.contains_key(&take.recording)
-                && let Ok(samples) = folder.read_recording(&take.recording)
-            {
-                recordings.insert(take.recording.clone(), samples.into());
-            }
-        }
+        read_recordings(&folder, &song, &mut recordings);
+        let snapshots = view_snapshots(&folder)?;
         let history = History::new(song);
         let names = Folder::names(&library)?;
         let saved_settings = settings.clone();
@@ -138,7 +135,42 @@ impl Session {
             saved_settings,
             revision: 1,
             note,
+            snapshots,
         })
+    }
+
+    pub(crate) fn snapshots(&self) -> &[SnapshotView] {
+        &self.snapshots
+    }
+
+    pub(crate) fn take_snapshot(&mut self) -> Result<(), FolderError> {
+        self.folder.take_snapshot(self.history.song(), &self.settings)?;
+        self.snapshots = view_snapshots(&self.folder)?;
+        Ok(())
+    }
+
+    pub(crate) fn rename_snapshot(&mut self, name: &str, new: &str) -> Result<(), FolderError> {
+        self.folder.rename_snapshot(name, new)?;
+        self.snapshots = view_snapshots(&self.folder)?;
+        Ok(())
+    }
+
+    pub(crate) fn delete_snapshot(&mut self, name: &str) -> Result<(), FolderError> {
+        self.folder.delete_snapshot(name)?;
+        self.snapshots = view_snapshots(&self.folder)?;
+        Ok(())
+    }
+
+    /// Takes over the settings and returns the song, which the studio puts in place.
+    pub(crate) fn restore_snapshot(&mut self, name: &str) -> Result<Song, FolderError> {
+        let song = Arc::clone(self.history.song());
+        let saved = self.folder.restore_snapshot(name, &song, &self.settings)?;
+        self.snapshots = view_snapshots(&self.folder)?;
+        read_recordings(&self.folder, &saved.song, &mut self.recordings);
+        // Tracks that aren't in the snapshot keep theirs, in case you undo this.
+        self.settings.extend(saved.settings);
+        self.notes_changed();
+        Ok(saved.song)
     }
 
     pub(crate) fn note(&self) -> Option<&String> {
@@ -450,6 +482,26 @@ impl Session {
             beats: song.tempo.to_beats(take.frames.cast_signed(), sample_rate).0,
             peaks: samples.map_or_default(|samples| peaks(samples, sample_rate)),
             missing: samples.is_none(),
+        }
+    }
+}
+
+fn view_snapshots(folder: &Folder) -> Result<Vec<SnapshotView>, FolderError> {
+    let snapshots = folder.snapshots()?.into_iter().map(|snapshot| {
+        let taken = snapshot.taken.duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default();
+        SnapshotView { name: snapshot.name, taken: taken.as_secs_f64() }
+    });
+    Ok(snapshots.collect())
+}
+
+/// Reads the recordings of a song that aren't in memory yet.
+fn read_recordings(folder: &Folder, song: &Song, recordings: &mut HashMap<String, Arc<[f32]>>) {
+    for take in clips(song).flat_map(|clip| &clip.takes) {
+        // A missing file must not stop you from opening the rest.
+        if !recordings.contains_key(&take.recording)
+            && let Ok(samples) = folder.read_recording(&take.recording)
+        {
+            recordings.insert(take.recording.clone(), samples.into());
         }
     }
 }

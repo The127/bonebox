@@ -9,6 +9,7 @@ Every song is a folder in `Music/Bonebox`:
 | `project.json` | [The song](song-file.md): tracks, takes, MIDI notes, patterns and sections |
 | `takes/` | Your recordings as WAV files, without the amp |
 | `samples/` | Drum sounds that you added |
+| `snapshots/` | Your [snapshots](snapshots.md) |
 | `backups/` | How the song was the last five times that you opened it |
 
 Songs save themselves. To back up a song or take it to another Mac, close bonebox and copy

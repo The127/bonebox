@@ -25,6 +25,12 @@ package final class AppModel {
     var asksForInstrument = false
     var showsRename = false
     var showsExport = false
+    var showsSnapshots = false {
+        didSet { if !showsSnapshots { renameSnapshot() } }
+    }
+    /// The name of the snapshot that gets a new one right now.
+    private(set) var renamedSnapshot: String?
+    var typedSnapshot = ""
     var exportScope = ExportScope.mixdown
     var exportFormat = SoundFormat.mp3
     var typedName = ""
@@ -357,7 +363,8 @@ package final class AppModel {
     }
 
     private var hasPopover: Bool {
-        showsTempo || showsRename || asksForInstrument || showsExport || namedMarker != nil
+        showsTempo || showsRename || asksForInstrument || showsExport || showsSnapshots
+            || namedMarker != nil
     }
 
     func toggleSheet(for instrument: Instrument) {
@@ -383,7 +390,7 @@ package final class AppModel {
     /// view, and in the end it stops the song. Nothing gets lost by it.
     private func stepBack() -> Bool {
         if hasPopover {
-            namedMarker = nil
+            (namedMarker, showsSnapshots) = (nil, false)
             (showsTempo, showsRename) = (false, false)
             (asksForInstrument, showsExport) = (false, false)
         } else if let export = status?.export, export.state != .running {
@@ -464,6 +471,41 @@ package final class AppModel {
         panel.prompt = "Export here"
         panel.message = "The files go into a new folder in the one you choose."
         return panel
+    }
+
+    // Snapshots.
+
+    /// Takes one at once, and lets you type a name for it.
+    func takeSnapshot() {
+        renameSnapshot()
+        send(.takeSnapshot)
+        guard problem == nil, status?.problem == nil else { return }
+        if let newest = status?.snapshots.first { startRenaming(newest) }
+        showsSnapshots = true
+    }
+
+    func startRenaming(_ snapshot: Status.Snapshot) {
+        typedSnapshot = ""
+        renamedSnapshot = snapshot.name
+    }
+
+    /// Keeps the old name if nobody typed a new one.
+    func renameSnapshot() {
+        let new = typedSnapshot.trimmingCharacters(in: .whitespaces)
+        if let renamedSnapshot, !new.isEmpty { send(.renameSnapshot(renamedSnapshot, to: new)) }
+        renamedSnapshot = nil
+        typedSnapshot = ""
+    }
+
+    func restore(_ snapshot: Status.Snapshot) {
+        // It may get its new name only now.
+        renameSnapshot()
+        guard let current = status?.snapshots.first(where: { $0.taken == snapshot.taken }) else {
+            return
+        }
+        showsSnapshots = false
+        selectedClip = nil
+        send(.restoreSnapshot(current.name))
     }
 
     func openRename() {

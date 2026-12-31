@@ -37,6 +37,13 @@ impl Leftovers {
         }
     }
 
+    /// Adds what is in another state of the same song. Where both have something, the other
+    /// one counts.
+    pub(crate) fn absorb(&mut self, other: Self) {
+        self.fields.extend(other.fields);
+        self.things.extend(other.things);
+    }
+
     /// Whether something is missing on the screen or in the sound.
     pub(crate) fn has_things(&self) -> bool {
         !self.things.is_empty()

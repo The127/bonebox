@@ -20,6 +20,10 @@ enum Command: Encodable {
     case export(ExportWhat, SoundFormat, path: String)
     case endExport
     case closeNote
+    case takeSnapshot
+    case restoreSnapshot(String)
+    case renameSnapshot(String, to: String)
+    case deleteSnapshot(String)
     case pressKey(track: Int, pitch: Int, strength: Double)
     case releaseKey(pitch: Int)
     case removeNotes(track: Int)
@@ -52,7 +56,7 @@ enum Command: Encodable {
         case command, value, input, number, bar, bars, on, clip, take, track, instrument, string,
             tuning
         case like, groove, style, drum, beat, strength, kit, path, name, program, what, format,
-            pitch
+            pitch, new
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -114,6 +118,17 @@ enum Command: Encodable {
             try json.encode(path, forKey: .path)
         case .endExport: try name("end_export")
         case .closeNote: try name("close_note")
+        case .takeSnapshot: try name("take_snapshot")
+        case .restoreSnapshot(let snapshot):
+            try name("restore_snapshot")
+            try json.encode(snapshot, forKey: .name)
+        case .renameSnapshot(let snapshot, let new):
+            try name("rename_snapshot")
+            try json.encode(snapshot, forKey: .name)
+            try json.encode(new, forKey: .new)
+        case .deleteSnapshot(let snapshot):
+            try name("delete_snapshot")
+            try json.encode(snapshot, forKey: .name)
         case .pressKey(let track, let pitch, let strength):
             try name("press_key")
             try json.encode(track, forKey: .track)
@@ -305,6 +320,7 @@ struct Status: Decodable, Equatable {
     var newestClip: Int?
     var export: Export?
     var note: String?
+    var snapshots: [Snapshot]
     var tuner: Tuner?
     var connected: Connected?
     var problem: String?
@@ -328,6 +344,14 @@ struct Status: Decodable, Equatable {
     enum Activity: String, Decodable {
         case stopped, playing, recording
         case countingIn = "counting_in"
+    }
+
+    struct Snapshot: Decodable, Equatable, Identifiable {
+        var name: String
+        var taken: Double
+
+        var id: String { name }
+        var date: Date { Date(timeIntervalSince1970: taken) }
     }
 
     struct Export: Decodable, Equatable {

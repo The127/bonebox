@@ -91,6 +91,25 @@ pub enum Command {
         /// The id of the clip or groove.
         clip: u32,
     },
+    /// Saves the current state of the song as a snapshot, to come back to it later.
+    TakeSnapshot,
+    /// Goes back to a snapshot. This is one step to undo.
+    RestoreSnapshot {
+        /// Its name.
+        name: String,
+    },
+    /// Gives a snapshot another name.
+    RenameSnapshot {
+        /// Its name now.
+        name: String,
+        /// The new name.
+        new: String,
+    },
+    /// Takes a snapshot out of the list.
+    DeleteSnapshot {
+        /// Its name.
+        name: String,
+    },
     /// Closes the note about the song.
     CloseNote,
     /// Goes one change of the song back.

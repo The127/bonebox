@@ -22,6 +22,9 @@ struct SongMenu: View {
             Button("New Song from MIDI…") { model.chooseMidiSong() }
             Button("Rename…") { model.openRename() }
             Divider()
+            Button("Take Snapshot") { model.takeSnapshot() }
+            Button("Snapshots…") { model.showsSnapshots = true }
+            Divider()
             Button("Export…") { model.showsExport = true }
         } label: {
             HStack(spacing: 6) {
@@ -36,6 +39,7 @@ struct SongMenu: View {
         .menuIndicator(.hidden)
         .buttonStyle(.plain)
         .disabled(model.isRecording)
+        .popover(isPresented: $model.showsSnapshots) { SnapshotsPopover(model: model) }
         .popover(isPresented: $model.showsExport) { ExportPopover(model: model) }
         .popover(isPresented: $model.showsRename) {
             PopoverFrame("Rename") {

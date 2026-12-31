@@ -20,6 +20,7 @@ nav = [
     { "Play with the computer keyboard" = "keys.md" },
     { "Play along with a tab or score" = "play-along.md" },
     { "Arrange sections" = "sections.md" },
+    { "Snapshots" = "snapshots.md" },
     { "Export" = "export.md" },
     { "Troubleshooting" = "troubleshooting.md" },
   ] },

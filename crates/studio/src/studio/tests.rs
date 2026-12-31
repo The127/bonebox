@@ -972,6 +972,32 @@ fn playing_goes_on_in_a_loop_and_where_the_song_is_empty() {
 }
 
 #[test]
+fn a_snapshot_restores_the_song_and_its_sound_and_can_be_undone() {
+    // arrange
+    let mut room = with_band();
+    let status = room.studio.status();
+    let (track, tracks) = (status.tracks[0].id, status.tracks.len());
+    room.run(&[Command::SetVolume { track, value: 3.0 }, Command::TakeSnapshot]);
+    room.run(&[Command::SetVolume { track, value: 9.0 }]);
+    room.run(&[Command::AddTrack { instrument: Instrument::Bass }]);
+
+    // act
+    room.run(&[Command::RestoreSnapshot { name: "Snapshot 1".to_owned() }]);
+    let restored = room.studio.status();
+    room.run(&[Command::Undo]);
+    let undone = room.studio.status();
+    room.run(&[Command::RestoreSnapshot { name: "Before last restore".to_owned() }]);
+    let before = room.studio.status();
+
+    // assert
+    assert_eq!((restored.tracks.len(), restored.tracks[0].settings.volume), (tracks, 3.0));
+    assert_eq!(undone.tracks.len(), tracks + 1);
+    let names: Vec<_> = restored.snapshots.iter().map(|snapshot| &snapshot.name).collect();
+    assert_eq!(names.len(), 2);
+    assert_eq!(before.tracks.len(), tracks + 1);
+}
+
+#[test]
 fn an_empty_song_cant_be_exported() {
     // arrange
     let mut room = Room::new(Plays::Nothing);

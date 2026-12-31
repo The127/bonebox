@@ -19,9 +19,9 @@ const MOST_BACKUPS: u32 = 5;
 /// together.
 #[derive(Debug)]
 pub struct Folder {
-    path: PathBuf,
+    pub(crate) path: PathBuf,
     /// What is in the song file but not in the song.
-    leftovers: Leftovers,
+    pub(crate) leftovers: Leftovers,
     is_locked: bool,
 }
 
@@ -330,7 +330,7 @@ impl Folder {
 
 /// Writes next to the old file first and then takes its place. The disk may keep things
 /// in its memory for a while, so this waits until they are really on it.
-fn write_safely(path: &Path, content: &[u8]) -> Result<(), FolderError> {
+pub(crate) fn write_safely(path: &Path, content: &[u8]) -> Result<(), FolderError> {
     let unfinished = path.with_extension("new");
     let mut file = fs::File::create(&unfinished)?;
     file.write_all(content)?;
@@ -350,7 +350,7 @@ fn free_path(library: &Path, name: &str) -> PathBuf {
 }
 
 /// A name must not lead out of the library or hide the folder.
-fn file_name(name: &str) -> String {
+pub(crate) fn file_name(name: &str) -> String {
     let name: String =
         name.chars().map(|c| if matches!(c, '/' | ':' | '\0') { '-' } else { c }).collect();
     let name = name.trim().trim_start_matches('.');

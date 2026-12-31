@@ -55,10 +55,21 @@ pub struct Status {
     pub tuner: Option<TunerStatus>,
     /// Set while you can hear the guitar.
     pub connected: Option<Connected>,
+    /// The snapshots of the song, starting with the newest.
+    pub snapshots: Vec<SnapshotView>,
     /// Something to know about the song, until somebody closes it.
     pub note: Option<String>,
     /// What went wrong last.
     pub problem: Option<String>,
+}
+
+/// A state of the song to come back to.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SnapshotView {
+    /// Its name.
+    pub name: String,
+    /// When it was taken, in seconds since 1970.
+    pub taken: f64,
 }
 
 /// How far an export is.

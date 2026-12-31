@@ -46,6 +46,8 @@ field. On a keys track in Perform and while you record on it, the letters are
 | --- | --- |
 | ++cmd+n++ | Starts a new song |
 | ++cmd+i++ | Starts a song from a MIDI file |
+| ++cmd+s++ | Takes a [snapshot](snapshots.md) |
+| ++shift+cmd+s++ | Shows all snapshots |
 | ++cmd+e++ | Exports |
 | ++cmd+"?"++ | Opens this documentation. The Help menu has it too. |
 
