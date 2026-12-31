@@ -3,6 +3,11 @@ targets = ["aarch64-apple-darwin"]
 
 [licenses]
 allow = ["Apache-2.0", "MIT", "Unicode-3.0", "Unlicense", "Zlib"]
+# MP3 comes from LAME. Whoever gets the app has to be able to exchange it.
+exceptions = [
+    { crate = "mp3lame-encoder", allow = ["LGPL-3.0"] },
+    { crate = "mp3lame-sys", allow = ["LGPL-3.0"] },
+]
 private = { ignore = true }
 
 [bans]

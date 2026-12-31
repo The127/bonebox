@@ -107,6 +107,12 @@ time there is to move, how far fingers reach on each fret and that a riff should
 played the same way every time. If a part goes lower than your tuning, the app
 suggests one that fits, like Drop C. For a violin the numbers are the fingers of the first position.
 
+To export, press Cmd+E. You can write the whole song, one track, or every track into
+a file of its own, as MP3, WAV, FLAC or M4A. The files of all tracks start at the
+first bar, are equally long and keep their loudness. If you stack them in another
+program, you get the same song. Note that a muted track gets a file too, but it isn't in
+the whole song.
+
 To type a speed, click the BPM at the top. Tapping needs three taps or more, and the
 speed changes when you stop.
 
@@ -134,6 +140,7 @@ flowchart LR
     studio --> drums[drums: kits and beats]
     studio --> notes[notes: MIDI files and tabs]
     studio --> synth[synth: plays notes]
+    studio --> export[export: MP3, WAV and others]
 ```
 
 Everything except the window is written in Rust. The window only draws and sends

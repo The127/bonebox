@@ -125,6 +125,12 @@ impl Amp {
             f64::from(settings.volume).powf(1.5) * self.circuit.makeup(self.target_drive);
     }
 
+    /// Skips the gentle start that hides a knob being turned.
+    pub(crate) fn settle(&mut self) {
+        self.drive = self.target_drive;
+        self.volume = self.target_volume;
+    }
+
     pub(crate) fn process(&mut self, input: f32) -> f32 {
         self.drive += (self.target_drive - self.drive) * self.smoothing;
         self.volume += (self.target_volume - self.volume) * self.smoothing;

@@ -2,6 +2,7 @@ use std::fmt;
 use std::path::PathBuf;
 
 use bonebox_drums::Style;
+use bonebox_export::Format;
 use bonebox_project::{Drum, Instrument, KitName, Socket, Tuning};
 use serde::Deserialize;
 
@@ -106,6 +107,18 @@ pub enum Command {
         /// The name of the new song.
         name: String,
     },
+    /// Writes the song to sound files, in the background. The status tells how far it
+    /// is.
+    Export {
+        /// What to write.
+        what: ExportWhat,
+        /// The kind of file.
+        format: Format,
+        /// The new file. For every track it's the folder in which a new folder is made.
+        path: PathBuf,
+    },
+    /// Stops an export, or forgets the result of the last one.
+    EndExport,
     /// Takes the notes for a track from a MIDI file. If several instruments are in
     /// it, it takes the one that fits the track.
     ImportNotes {
@@ -277,6 +290,22 @@ pub enum Command {
         drum: Drum,
         /// How hard, up to 1.
         strength: f64,
+    },
+}
+
+/// What an export writes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ExportWhat {
+    /// Everything together, like you hear it.
+    Song,
+    /// Each track in a file of its own, and the whole song too. All files start at the
+    /// first bar and keep their loudness, so together they are the song again.
+    EveryTrack,
+    /// One track alone.
+    Track {
+        /// The id of the track.
+        id: u32,
     },
 }
 

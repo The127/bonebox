@@ -6,6 +6,7 @@ use bonebox_drums::Style;
 use bonebox_engine::{Connection, Engine, MAX_TRACKS, Part, Roll};
 use bonebox_project::{Beats, Drum, FolderError, Groove, History, Hit, Pattern, Song, Tempo};
 
+use crate::export::{Export, Source};
 use crate::import;
 use crate::passes::{Pass, RollMap};
 use crate::player::{self, Player};
@@ -13,8 +14,8 @@ use crate::session::Session;
 use crate::tuner::Tuner;
 use crate::writer::Writer;
 use crate::{
-    Activity, Command, Instrument, NotesView, Refused, Settings, SongView, Status, TrackStatus,
-    Tuning,
+    Activity, Command, ExportWhat, Format, Instrument, NotesView, Refused, Settings, SongView,
+    Status, TrackStatus, Tuning,
 };
 
 const SAVE_SETTINGS_AFTER: Duration = Duration::from_secs(1);
@@ -37,6 +38,7 @@ pub struct Studio {
     /// that is a drum track.
     live_track: u32,
     highlighted: Option<u32>,
+    export: Option<Export>,
     newest_clip: Option<u32>,
     /// What was played on a track before you went to another one.
     earlier_phrase: Option<Phrase>,
@@ -93,6 +95,7 @@ impl Studio {
             player: None,
             running: None,
             highlighted: None,
+            export: None,
             newest_clip: None,
             earlier_phrase: None,
             click: true,
@@ -167,6 +170,11 @@ impl Studio {
             Command::ImportSong { path, name } => {
                 let (song, settings) = import::song(&path)?;
                 self.go_to_song(|session| session.start_song(&name, &song, &settings))
+            }
+            Command::Export { what, format, path } => self.start_export(what, format, path),
+            Command::EndExport => {
+                self.export = None;
+                Ok(())
             }
             Command::ImportNotes { track, path } => {
                 self.not_while_recording()?;
@@ -287,6 +295,7 @@ impl Studio {
             live_track: self.live_track,
             highlighted_track: self.highlighted,
             newest_clip: self.newest_clip,
+            export: self.export.as_ref().map(Export::status),
             tuner: self.tuner.as_ref().map(Tuner::status),
             connected: self.player.as_ref().map(|player| player.describe()),
             problem: self.problem.clone(),
@@ -709,6 +718,36 @@ impl Studio {
                 deck.set_input(player::input(settings.input));
             }
         }
+    }
+
+    fn start_export(
+        &mut self,
+        what: ExportWhat,
+        format: Format,
+        path: PathBuf,
+    ) -> Result<(), Refused> {
+        self.not_while_recording()?;
+        if self.export.as_ref().is_some_and(Export::is_running) {
+            return Err(Refused("One export at a time.".into()));
+        }
+        if let ExportWhat::Track { id } = what {
+            self.find_track(id)?;
+        }
+        let rate = self.sample_rate();
+        let parts = self.session.parts(rate, None);
+        let tracks = self.track_statuses();
+        let any_solo = tracks.iter().any(|track| track.settings.solo);
+        let source = |(TrackStatus { id, name, instrument, settings, .. }, parts)| Source {
+            id,
+            name,
+            parts,
+            // Muted tracks aren't in the song, but on their own they have to sound.
+            amp: player::amp(instrument, &settings, true),
+            is_in_song: !settings.muted && (settings.solo || !any_solo),
+        };
+        let sources: Vec<Source> = tracks.into_iter().zip(parts).map(source).collect();
+        self.export = Some(Export::start(self.session.name(), sources, rate, what, format, path)?);
+        Ok(())
     }
 
     fn track_statuses(&self) -> Vec<TrackStatus> {

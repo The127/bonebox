@@ -32,6 +32,11 @@ struct SongCommands: Commands {
                 .keyboardShortcut("i")
                 .disabled(model.isRecording)
         }
+        CommandGroup(replacing: .importExport) {
+            Button("Export…") { model.showsExport = true }
+                .keyboardShortcut("e")
+                .disabled(model.isRecording)
+        }
         CommandGroup(replacing: .undoRedo) {
             Button("Undo") { model.send(.undo) }
                 .keyboardShortcut("z")

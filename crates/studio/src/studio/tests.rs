@@ -8,7 +8,7 @@ use bonebox_engine::{Deck, Processor};
 use bonebox_project::Drum;
 
 use super::*;
-use crate::{Delay, Socket};
+use crate::{Delay, ExportStatus, Socket};
 
 const RATE: f64 = 48_000.0;
 const BLOCK: usize = 64;
@@ -720,6 +720,83 @@ fn a_highlighted_track_stands_out_but_the_others_stay() {
     // assert
     assert!(behind > 0.01 && behind < equal * 0.6, "equal {equal}, behind {behind}");
     assert!(again > behind * 1.5, "again {again}, behind {behind}");
+}
+
+fn export(room: &mut Room, what: ExportWhat, name: &str) -> PathBuf {
+    let path = room.library.path().join(name);
+    let path = if name.is_empty() { room.library.path().to_owned() } else { path };
+    room.run(&[Command::Export { what, format: Format::Wav, path }]);
+    room.wait_until(|status| !matches!(status.export, Some(ExportStatus::Running { .. })));
+    match room.studio.status().export {
+        Some(ExportStatus::Done { path }) => path,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// One of the two equal channels, from -1 to 1.
+fn read_wav(path: &std::path::Path) -> Vec<f64> {
+    let samples = hound::WavReader::open(path).unwrap().into_samples::<i32>();
+    samples.step_by(2).map(|sample| f64::from(sample.unwrap()) / 8_388_607.0).collect()
+}
+
+#[test]
+fn all_exported_tracks_together_are_the_song_again() {
+    // arrange
+    let mut room = with_band();
+    let choir = room.studio.status().tracks[1].id;
+    room.run(&[Command::SetMuted { track: choir, on: true }]);
+
+    // act
+    let folder = export(&mut room, ExportWhat::EveryTrack, "");
+
+    // assert
+    let mut names: Vec<_> = std::fs::read_dir(&folder)
+        .unwrap()
+        .map(|file| file.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    assert_eq!(folder.file_name().unwrap(), "Let Go tracks");
+    assert_eq!(names, ["00 Let Go.wav", "01 Rhythm guitar.wav", "02 Choir.wav", "03 Drums.wav"]);
+    let sounds: Vec<_> = names.iter().map(|name| read_wav(&folder.join(name))).collect();
+    let [song, guitar, choir, drums] = &sounds[..] else { panic!("four files expected") };
+    assert!(sounds.iter().all(|sound| sound.len() == song.len()));
+    let both = guitar.iter().zip(drums).map(|(guitar, drums)| guitar + drums);
+    let difference = song.iter().zip(both).map(|(song, both)| (song - both).abs());
+    assert!(difference.fold(0.0, f64::max) < 0.00001, "a muted track isn't in the song");
+    let peak = |sound: &[f64]| sound.iter().fold(0.0_f64, |peak, sample| peak.max(sample.abs()));
+    assert!(peak(choir) > 0.01, "but it has a file of its own");
+    let loudest = sounds.iter().map(|sound| peak(sound)).fold(0.0, f64::max);
+    assert!((loudest - 0.891).abs() < 0.001, "{loudest}");
+}
+
+#[test]
+fn an_exported_song_is_loud_and_ends_soon_after_the_last_sound() {
+    // arrange
+    let mut room = with_band();
+
+    // act
+    let song = read_wav(&export(&mut room, ExportWhat::Song, "Let Go.wav"));
+
+    // assert
+    let peak = song.iter().fold(0.0_f64, |peak, sample| peak.max(sample.abs()));
+    assert!((peak - 0.891).abs() < 0.001, "{peak}");
+    let last = song.iter().rposition(|sample| sample.abs() > 0.001).unwrap();
+    assert!(song.len() - last < 24_000, "it ends {} frames after", song.len() - last);
+}
+
+#[test]
+fn an_empty_song_cant_be_exported() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    let path = room.library.path().join("a.wav");
+
+    // act
+    let export = Command::Export { what: ExportWhat::Song, format: Format::Wav, path };
+    let result = room.studio.execute(export);
+
+    // assert
+    assert_eq!(result, Err(Refused("There is nothing to hear yet.".to_owned())));
+    assert_eq!(room.studio.status().export, None);
 }
 
 #[test]

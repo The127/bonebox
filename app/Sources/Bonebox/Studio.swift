@@ -16,6 +16,8 @@ enum Command: Encodable {
     case renameSong(String)
     case importSong(path: String, name: String)
     case importNotes(track: Int, path: String)
+    case export(ExportWhat, SoundFormat, path: String)
+    case endExport
     case setPlaysNotes(track: Int, Bool)
     case setProgram(track: Int, Int)
     case setInstrument(track: Int, Instrument)
@@ -44,7 +46,7 @@ enum Command: Encodable {
     private enum Key: String, CodingKey {
         case command, value, input, number, bar, bars, on, clip, take, track, instrument, string,
             tuning
-        case like, groove, style, drum, beat, strength, kit, path, name, program
+        case like, groove, style, drum, beat, strength, kit, path, name, program, what, format
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -95,6 +97,12 @@ enum Command: Encodable {
             try name("import_song")
             try json.encode(path, forKey: .path)
             try json.encode(song, forKey: .name)
+        case .export(let what, let format, let path):
+            try name("export")
+            try json.encode(what, forKey: .what)
+            try json.encode(format, forKey: .format)
+            try json.encode(path, forKey: .path)
+        case .endExport: try name("end_export")
         case .importNotes(let track, let path):
             try name("import_notes")
             try json.encode(track, forKey: .track)
@@ -224,6 +232,20 @@ enum Style: String, Codable, CaseIterable {
     case dance, fast, march, toms, empty
 }
 
+/// What an export writes.
+struct ExportWhat: Encodable {
+    var kind: String
+    var id: Int?
+
+    static let song = ExportWhat(kind: "song")
+    static let everyTrack = ExportWhat(kind: "every_track")
+    static func track(_ id: Int) -> ExportWhat { ExportWhat(kind: "track", id: id) }
+}
+
+enum SoundFormat: String, Codable, CaseIterable {
+    case mp3, wav, flac, m4a
+}
+
 enum Tuning: String, Codable {
     case standard
     case halfStepDown = "half_step_down"
@@ -258,6 +280,7 @@ struct Status: Decodable, Equatable {
     var liveTrack: Int
     var highlightedTrack: Int?
     var newestClip: Int?
+    var export: Export?
     var tuner: Tuner?
     var connected: Connected?
     var problem: String?
@@ -281,6 +304,19 @@ struct Status: Decodable, Equatable {
     enum Activity: String, Decodable {
         case stopped, playing, recording
         case countingIn = "counting_in"
+    }
+
+    struct Export: Decodable, Equatable {
+        var state: State
+        var progress: Double?
+        var path: String?
+        var reason: String?
+
+        var url: URL? { path.map { URL(filePath: $0) } }
+
+        enum State: String, Decodable {
+            case running, done, failed
+        }
     }
 
     struct Tuner: Decodable, Equatable {

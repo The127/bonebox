@@ -9,12 +9,14 @@ publish.workspace = true
 [dependencies]
 bonebox-drums = { version = "0.1.0", path = "../drums" }
 bonebox-engine = { path = "../engine" }
+bonebox-export = { version = "0.1.0", path = "../export" }
 bonebox-notes = { version = "0.1.0", path = "../notes" }
 bonebox-project = { version = "0.1.0", path = "../project" }
 bonebox-synth = { version = "0.1.0", path = "../synth" }
 serde = { version = "1.0.230", features = ["derive"] }
 
 [dev-dependencies]
+hound = "3.5.1"
 serde_json = "1.0.158"
 tempfile = "3.27.0"
 

@@ -24,6 +24,9 @@ final class AppModel {
     var showsTempo = false
     var asksForInstrument = false
     var showsRename = false
+    var showsExport = false
+    var exportScope = ExportScope.song
+    var exportFormat = SoundFormat.mp3
     var typedName = ""
     /// Whether the notes to play fill the window.
     var showsNotes = false
@@ -202,8 +205,11 @@ final class AppModel {
     /// Esc always goes one step back: first out of what lies on top, then out of a
     /// view, and in the end it stops the song. Nothing gets lost by it.
     private func stepBack() -> Bool {
-        if showsTempo || showsRename || asksForInstrument {
-            (showsTempo, showsRename, asksForInstrument) = (false, false, false)
+        if showsTempo || showsRename || asksForInstrument || showsExport {
+            (showsTempo, showsRename) = (false, false)
+            (asksForInstrument, showsExport) = (false, false)
+        } else if let export = status?.export, export.state != .running {
+            send(.endExport)
         } else if tunerIsOn {
             send(.setTuner(false))
         } else if isRecording {
@@ -251,6 +257,41 @@ final class AppModel {
         if let file = Midi.choose(message: "Choose a MIDI file with the notes for \(track.name).") {
             send(.importNotes(track: track.id, path: file.path(percentEncoded: false)))
         }
+    }
+
+    /// Asks where the files go, and starts.
+    func export() {
+        showsExport = false
+        guard let status else { return }
+        let what: ExportWhat
+        var name = status.song
+        switch exportScope {
+        case .song: what = .song
+        case .everyTrack: what = .everyTrack
+        case .activeTrack:
+            guard let track else { return }
+            what = .track(track.id)
+            name += " \(track.name)"
+        }
+        let panel = exportScope == .everyTrack ? folderPanel() : filePanel(name: name)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        send(.export(what, exportFormat, path: url.path(percentEncoded: false)))
+    }
+
+    private func filePanel(name: String) -> NSSavePanel {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [exportFormat.type]
+        panel.nameFieldStringValue = "\(name).\(exportFormat.rawValue)"
+        return panel
+    }
+
+    private func folderPanel() -> NSSavePanel {
+        let panel = NSOpenPanel()
+        (panel.canChooseDirectories, panel.canChooseFiles) = (true, false)
+        panel.canCreateDirectories = true
+        panel.prompt = "Export here"
+        panel.message = "The files go into a new folder in the one you choose."
+        return panel
     }
 
     func openRename() {

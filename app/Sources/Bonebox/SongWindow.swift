@@ -9,6 +9,9 @@ struct SongWindow: View {
         VStack(spacing: 0) {
             Header(model: model)
             notice
+            if let export = model.status?.export, !model.isRecording {
+                ExportNotice(model: model, export: export)
+            }
             if let tuner = model.status?.tuner {
                 TunerView(model: model, tuner: tuner)
             } else if model.isRecording {

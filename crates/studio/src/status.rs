@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use bonebox_notes::Sheet;
 use bonebox_project::{Drums, Instrument, Settings, Tuning};
 use serde::Serialize;
@@ -44,12 +46,35 @@ pub struct Status {
     pub highlighted_track: Option<u32>,
     /// The clip that got a take last.
     pub newest_clip: Option<u32>,
+    /// The export that runs, or the result of the last one.
+    pub export: Option<ExportStatus>,
     /// Set while the tuner is on.
     pub tuner: Option<TunerStatus>,
     /// Set while you can hear the guitar.
     pub connected: Option<Connected>,
     /// What went wrong last.
     pub problem: Option<String>,
+}
+
+/// How far an export is.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum ExportStatus {
+    /// It's being written.
+    Running {
+        /// From 0 to 1.
+        progress: f64,
+    },
+    /// It worked.
+    Done {
+        /// The new file or folder.
+        path: PathBuf,
+    },
+    /// It didn't work, and nothing was written.
+    Failed {
+        /// Why.
+        reason: String,
+    },
 }
 
 /// How a track is set.

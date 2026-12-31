@@ -20,6 +20,8 @@ struct SongMenu: View {
             Button("New Song") { model.send(.newSong) }
             Button("New Song from MIDI…") { model.chooseMidiSong() }
             Button("Rename…") { model.openRename() }
+            Divider()
+            Button("Export…") { model.showsExport = true }
         } label: {
             HStack(spacing: 6) {
                 Text(model.status?.song ?? "").lineLimit(1)
@@ -33,6 +35,7 @@ struct SongMenu: View {
         .menuIndicator(.hidden)
         .buttonStyle(.plain)
         .disabled(model.isRecording)
+        .popover(isPresented: $model.showsExport) { ExportPopover(model: model) }
         .popover(isPresented: $model.showsRename) {
             HStack(spacing: 12) {
                 TextField("Name", text: $model.typedName)
