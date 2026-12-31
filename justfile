@@ -34,7 +34,7 @@ pictures folder="target/pictures":
 
 # Take the pictures of the documentation again.
 docs-pictures: (pictures "target/docs-pictures")
-    for name in song takes play record piano drums tuner export snapshots look; do sips -Z 2000 target/docs-pictures/$name.png --out docs/content/images/$name.png >/dev/null; done
+    for name in song effects takes play record piano drums tuner export snapshots look; do sips -Z 2000 target/docs-pictures/$name.png --out docs/content/images/$name.png >/dev/null; done
 
 # Draw the icon again after you changed `app/icon/make-icon.swift`.
 icon:

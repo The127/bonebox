@@ -19,8 +19,9 @@ continue in your DAW.
   buffer holds the last five minutes.
 - **Low latency:** about 20 ms from the string to the speakers of a MacBook Air, and less with
   wired headphones. Recordings are latency compensated.
-- **Amp simulation:** a guitar and a bass amp. Recordings are stored dry, so you can change the
-  gain later.
+- **Amps and effects:** a guitar amp, a bass amp and the Boneshaker, a high gain amp captured
+  with Neural Amp Modeler. Add overdrive, distortion, compressor, noise gate, chorus, delay and
+  reverb in any order. Recordings are stored dry, so you can change everything later.
 - **Drums:** a step sequencer with two sampled kits. You can replace every sample.
 - **MIDI:** import MIDI files, or play with the computer keyboard.
 - **Tab and score:** shows imported MIDI as a tab with playable fingerings, or as a score, and

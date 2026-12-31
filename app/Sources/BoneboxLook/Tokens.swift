@@ -35,6 +35,23 @@ package enum Look {
     package static let drums = Color(red: 1.0000, green: 0.5804, blue: 0.7216)
     package static let keys = Color(red: 0.4549, green: 0.8314, blue: 0.8118)
 
+    /// The materials of drawn devices, and nothing else.
+    package enum Gear {
+        package static let iron = Color(red: 0.0588, green: 0.0549, blue: 0.0706)
+        package static let metal = Color(red: 0.7882, green: 0.7765, blue: 0.8118)
+        package static let brass = Color(red: 0.7216, green: 0.6039, blue: 0.3686)
+        package static let leather = Color(red: 0.2902, green: 0.2078, blue: 0.1569)
+        package static let cloth = Color(red: 0.3569, green: 0.2902, blue: 0.2275)
+        package static let glow = Color(red: 1.0000, green: 0.5412, blue: 0.2353)
+        package static let slate = Color(red: 0.3020, green: 0.3451, blue: 0.4000)
+        package static let petrol = Color(red: 0.1843, green: 0.3843, blue: 0.3725)
+        package static let mustard = Color(red: 0.6039, green: 0.4157, blue: 0.1333)
+        package static let blood = Color(red: 0.5412, green: 0.1686, blue: 0.2000)
+        package static let midnight = Color(red: 0.2392, green: 0.3098, blue: 0.5608)
+        package static let plum = Color(red: 0.3961, green: 0.2471, blue: 0.4902)
+        package static let moss = Color(red: 0.2745, green: 0.3451, blue: 0.2275)
+    }
+
     package enum Radius {
         /// Steps, keys and badges.
         package static let small = 5.0
@@ -56,6 +73,8 @@ package enum Look {
     }
 
     package enum TextSize: Double {
+        /// The labels of the knobs on a drawn device.
+        case engraving = 10
         /// Numbers on a scale, and the smallest labels.
         case caption = 12
         /// Hints.
@@ -71,6 +90,7 @@ package enum Look {
 
         var weight: Font.Weight {
             switch self {
+            case .engraving: .regular
             case .caption: .regular
             case .small: .regular
             case .body: .regular

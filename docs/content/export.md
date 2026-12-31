@@ -17,8 +17,8 @@ All files start at the first bar and are equally long. Put them on top of each o
 Studio or any other DAW, all at the very start, and you have the same song again. A
 muted track gets a file too, but it isn't in the mixdown.
 
-The tracks have the sound of the app, with its amp. If you want your guitar without the
-amp, the plain recordings are in the [folder of the song](files.md).
+The tracks have the sound of the app, with its amp and effects. If you want your guitar without
+them, the plain recordings are in the [folder of the song](files.md).
 
 ## To get one instrument
 

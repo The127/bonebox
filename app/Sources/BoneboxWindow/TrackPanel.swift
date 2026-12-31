@@ -24,6 +24,7 @@ struct TrackPanel: View {
             Group {
                 switch model.tab {
                 case .sound: SoundTab(model: model, track: track, drums: drums)
+                case .effects: EffectsTab(model: model, track: track)
                 case .takes: TakesTab(model: model, clip: model.clip)
                 case .notes: NotesTab(model: model, track: track)
                 case .beat: if let drums { BeatTab(model: model, track: track, drums: drums) }
@@ -40,11 +41,12 @@ struct TrackPanel: View {
 }
 
 enum PanelTab {
-    case sound, takes, notes, beat
+    case sound, effects, takes, notes, beat
 
     var name: String {
         switch self {
         case .sound: "Sound"
+        case .effects: "Effects"
         case .takes: "Takes"
         case .notes: "MIDI"
         case .beat: "Pattern"
@@ -68,6 +70,11 @@ private struct TrackMenu: View {
                     }
                 }
                 Divider()
+            }
+            if model.tab == .effects, let effect = model.effect {
+                Button("Remove \(effect.name(on: track))") {
+                    model.send(.removeEffect(track: track.id, effect.id))
+                }
             }
             if model.selectedClip != nil {
                 Button(track.instrument == .drums ? "Remove pattern" : "Remove clip") {
@@ -122,7 +129,7 @@ private struct SoundTab: View {
                                 .setProgram(track: track.id, $0.program)
                             )
                         })
-                } else {
+                } else if track.effects.contains(where: { $0.kind == .amp }) {
                     GainSlider(model: model, track: track)
                 }
                 VolumeSlider(model: model, track: track.id)

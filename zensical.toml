@@ -15,6 +15,7 @@ nav = [
   { "Guides" = [
     { "Set the input gain" = "level.md" },
     { "Tune your instrument" = "tune.md" },
+    { "Use effects and amps" = "effects.md" },
     { "Record takes" = "record.md" },
     { "Program drums" = "drums.md" },
     { "Play with the computer keyboard" = "keys.md" },

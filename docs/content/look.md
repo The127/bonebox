@@ -33,6 +33,9 @@ use it.
 | `SmallOnOffButton` | The same in a row with little room, like M and S |
 | `ChoiceButton` | One of several things, if there can be many |
 | `Segments` | One of two or three things that exclude each other |
+| `Stompbox` | A pedal in the chain of a track, with a picture from `GearArt` |
+| `AmpHead` | The amp in the chain of a track |
+| `Dial` | A knob from 0 to 10 on one of them. Use `NamedSlider` everywhere else. |
 | `TabButton` | The parts of a panel |
 | `NamedSlider` | A value from 0 to 10 |
 | `Notice` | A problem, or something that is done |
@@ -72,9 +75,23 @@ To change one, edit it there and run `just look`.
 | `voice` | <span class="swatch" style="background: #74b9ff"></span> `#74b9ff` | Music of this instrument, and nothing else |
 | `drums` | <span class="swatch" style="background: #ff94b8"></span> `#ff94b8` | Music of this instrument, and nothing else |
 | `keys` | <span class="swatch" style="background: #74d4cf"></span> `#74d4cf` | Music of this instrument, and nothing else |
+| `Gear.iron` | <span class="swatch" style="background: #0f0e12"></span> `#0f0e12` | Drawn devices, and nothing else |
+| `Gear.metal` | <span class="swatch" style="background: #c9c6cf"></span> `#c9c6cf` | Drawn devices, and nothing else |
+| `Gear.brass` | <span class="swatch" style="background: #b89a5e"></span> `#b89a5e` | Drawn devices, and nothing else |
+| `Gear.leather` | <span class="swatch" style="background: #4a3528"></span> `#4a3528` | Drawn devices, and nothing else |
+| `Gear.cloth` | <span class="swatch" style="background: #5b4a3a"></span> `#5b4a3a` | Drawn devices, and nothing else |
+| `Gear.glow` | <span class="swatch" style="background: #ff8a3c"></span> `#ff8a3c` | Drawn devices, and nothing else |
+| `Gear.slate` | <span class="swatch" style="background: #4d5866"></span> `#4d5866` | Drawn devices, and nothing else |
+| `Gear.petrol` | <span class="swatch" style="background: #2f625f"></span> `#2f625f` | Drawn devices, and nothing else |
+| `Gear.mustard` | <span class="swatch" style="background: #9a6a22"></span> `#9a6a22` | Drawn devices, and nothing else |
+| `Gear.blood` | <span class="swatch" style="background: #8a2b33"></span> `#8a2b33` | Drawn devices, and nothing else |
+| `Gear.midnight` | <span class="swatch" style="background: #3d4f8f"></span> `#3d4f8f` | Drawn devices, and nothing else |
+| `Gear.plum` | <span class="swatch" style="background: #653f7d"></span> `#653f7d` | Drawn devices, and nothing else |
+| `Gear.moss` | <span class="swatch" style="background: #46583a"></span> `#46583a` | Drawn devices, and nothing else |
 
 | Text | Size | For |
 | --- | --- | --- |
+| `engraving` | 10, regular | The labels of the knobs on a drawn device |
 | `caption` | 12, regular | Numbers on a scale, and the smallest labels |
 | `small` | 13, regular | Hints |
 | `body` | 14, regular | Everything else |
@@ -93,6 +110,10 @@ To change one, edit it there and run `just look`.
 | `Height.huge` | 64 | What you hit without looking |
 
 <!-- end of tokens -->
+
+Effects look like the real thing, because guitarists know their pedals by how they look. The
+materials of `Gear` are only for these drawings, so they don't take a meaning away from another
+colour. A new pedal needs a paint and a picture made of bones.
 
 `stage` is for what you read from where you stand, like the bar or the string in the tuner.
 It has no fixed size.
@@ -123,5 +144,6 @@ These are ours:
 | Focus | Lowers all other tracks by 12 dB |
 | MIDI playback | The app plays the notes of a track, except where there is a recording |
 | Section | A part of the song, from one marker to the next |
+| Boneshaker and the names of the pedals | Our names for effects. The usual term always stands next to them, like "Catacomb" and "Reverb". |
 | Clip | A place with recordings. It holds one or more takes. |
 | Pattern | Drum steps that repeat for some bars |

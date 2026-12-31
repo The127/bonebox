@@ -32,7 +32,10 @@ def swift():
     lines += ["", "    /// Each instrument has a colour, which is only for its music."]
     for name, hex in tokens["instruments"].items():
         lines.append(f"    package static let {name} = {swift_color(hex)}")
-    lines += ["", "    package enum Radius {"]
+    lines += ["", "    /// The materials of drawn devices, and nothing else.", "    package enum Gear {"]
+    for name, hex in tokens["gear"].items():
+        lines.append(f"        package static let {name} = {swift_color(hex)}")
+    lines += ["    }", "", "    package enum Radius {"]
     for name, radius in tokens["radii"].items():
         lines += [f"        /// {radius['for']}.",
                   f"        package static let {name} = {radius['size']:.1f}"]
@@ -69,6 +72,8 @@ def tables():
     rows += [f"| `{n}` | {swatch(c['hex'])} | {c['for']} |" for n, c in tokens["colors"].items()]
     rows += [f"| `{n}` | {swatch(hex)} | Music of this instrument, and nothing else |"
              for n, hex in tokens["instruments"].items()]
+    rows += [f"| `Gear.{n}` | {swatch(hex)} | Drawn devices, and nothing else |"
+             for n, hex in tokens["gear"].items()]
     rows += ["", "| Text | Size | For |", "| --- | --- | --- |"]
     rows += [f"| `{n}` | {t['size']}, {t['weight']} | {t['for']} |"
              for n, t in tokens["text"].items()]

@@ -75,7 +75,8 @@ shadows ignore the scale of a drawing.
 | Show something that the app knows | `Status` in `crates/studio/src/status.rs`, then `Studio.swift` |
 | Change how it looks | `app/look/tokens.json` and `app/Sources/BoneboxLook` |
 | Change a view | `app/Sources/BoneboxWindow` |
-| Change the sound | `crates/engine/src/amp.rs`, and read "The song file" about models |
+| Change the sound | `amp.rs`, `boneshaker.rs`, `pedals.rs` and `dynamics.rs` in `crates/engine/src`, and read "The song file" about models |
+| Add an effect | `EffectKind` in `crates/project/src/effect.rs`, then `DeviceKind` in `crates/engine/src/chain.rs` |
 | Save something new | `crates/project/src/file/v6.rs`, and read "The song file" |
 | Explain something | `docs/content` |
 
@@ -109,7 +110,7 @@ safe.
 `on_block` in `crates/engine/src/coreaudio/io.rs` runs hundreds of times a
 second and has about a millisecond each time. Code that it calls never
 allocates memory, takes a lock, reads a file or logs. Share values with it
-through the atomics in `controls.rs`, or send it over the queue in `deck.rs`. A
+through the atomics in `controls.rs` and `chain.rs`, or send it over the queue in `deck.rs`. A
 test fails if a block allocates memory.
 
 ## Recording
@@ -131,7 +132,7 @@ the file by itself. If something new has to be saved:
    Every object keeps an `extra` field, which saves what a newer version wrote.
 2. If a song sounds wrong without it, write its name into `needs` for the songs that use it,
    and add the name to `ABILITIES`. An older app then opens such a song only to play it.
-3. If the sound of an amp changes, give it a new `model` and keep the old one.
+3. If the sound of an amp or an effect changes, give it a new `model` and keep the old one.
 4. Only if none of this works, make a new format. Leave `v6.rs` as it is, turn it into the
    next one like `v5.rs` does, and add an example to `file/songs`.
 
@@ -215,8 +216,8 @@ The pictures come from `just docs-pictures`. Take them again if the window chang
 - Drums and keyboard parts stay notes that you can edit. A drum hit keeps its exact
   time and strength, and the step grid is only one way to show it. E-drums need
   that, because nobody plays exactly on the grid.
-- The effects of a track are a graph inside the engine. You see a simple chain, and
-  can open the graph when a sound has to split into two paths.
+- The effects of a track are a simple chain. A sound can't split into two paths yet.
+- Undo brings back an effect, but it never turns a knob, like with the volume.
 - While the app runs, undo is a tree. If you undo and try something else, you can
   still go back to the first attempt.
 - A song is a folder with WAV files and one JSON file with the current state.
@@ -224,8 +225,10 @@ The pictures come from `just docs-pictures`. Take them again if the window chang
 - AI tools connect over the Model Context Protocol, through a small helper that
   Claude Code starts. It opens no network port. One request by an AI is one step
   to undo, and an AI can't change anything while you record.
-- Better amp sounds come from [Neural Amp
-  Modeler](https://www.neuralampmodeler.com), through the `nam-rs` library.
+- The Boneshaker is a capture for [Neural Amp
+  Modeler](https://www.neuralampmodeler.com), and plays through the `nam-rs` library. It costs
+  a lot of time on the audio thread, so only 3 tracks can use it.
+- The pedals are put together from the parts of the `fundsp` library.
 
 ## Licenses
 

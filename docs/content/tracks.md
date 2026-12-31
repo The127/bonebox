@@ -5,12 +5,14 @@ it later in the "⋯" menu. Only drums stay drums.
 
 | Track | You play it with | Sound | Tuner | MIDI shows as |
 | --- | --- | --- | --- | --- |
-| Guitar | Audio interface | Amp with distortion | Yes | Tab |
-| Bass | Audio interface | Bass amp | Yes | Tab |
-| Violin | Audio interface | Clean | Yes | Tab with fingers |
+| Guitar | Audio interface | Guitar amp or Boneshaker | Yes | Tab |
+| Bass | Audio interface | Bass amp or Boneshaker | Yes | Tab |
+| Violin | Audio interface | Clean or Boneshaker | Yes | Tab with fingers |
 | Voice | Audio interface | Clean | No | Score |
 | Drums | Step sequencer | Rusty or Ritual | No | Steps |
 | Keys | Computer keyboard | Ten instruments | No | Note names |
+
+Every track can also have [effects](effects.md).
 
 ## Buttons on a track
 

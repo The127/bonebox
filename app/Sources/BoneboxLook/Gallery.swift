@@ -57,6 +57,21 @@ package struct Gallery: View {
                 }
                 row("NamedSlider") { NamedSlider("Volume", value: 6) { _ in }.frame(width: 380) }
                 row("KeyHint") { KeyHint("Space") }
+                row("AmpHead") {
+                    AmpHead(
+                        isOn: true, isChosen: false, isHeavy: true, dragged: "",
+                        switchOn: { _ in }, choose: {}
+                    ) {
+                        CrossedBones().frame(width: 60, height: 40)
+                    } dials: {
+                        Dial("Bass", value: 5, isOnPlate: true) { _ in }
+                        Dial("Mid", value: 3, isOnPlate: true) { _ in }
+                    }
+                }
+                row("Stompbox") {
+                    ForEach(GearArt.allCases.prefix(4), id: \.self) { box($0) }
+                }
+                row("") { ForEach(GearArt.allCases.suffix(3), id: \.self) { box($0) } }
                 row("Text") {
                     Text("caption").font(.look(.caption))
                     Text("small").font(.look(.small))
@@ -75,6 +90,16 @@ package struct Gallery: View {
         .frame(width: 900)
         .background(Look.panel)
         .environment(\.colorScheme, .dark)
+    }
+
+    private func box(_ art: GearArt) -> some View {
+        Stompbox(
+            "Name", kind: "Kind", art: art, isOn: art != .crypt, isChosen: art == .skull,
+            dragged: "", switchOn: { _ in }, choose: {},
+            dials: {
+                Dial("Drive", value: 7) { _ in }
+                Dial("Tone", value: 4) { _ in }
+            })
     }
 
     private func row(_ name: String, @ViewBuilder content: () -> some View) -> some View {

@@ -37,6 +37,12 @@ enum Command: Encodable {
     case chooseTrack(Int)
     case setGain(track: Int, Float)
     case setVolume(track: Int, Float)
+    case setAmp(track: Int, Amp)
+    case addEffect(track: Int, EffectKind)
+    case removeEffect(track: Int, Int)
+    case moveEffect(track: Int, Int, to: Int)
+    case setEffectOn(track: Int, Int, Bool)
+    case setKnob(track: Int, effect: Int, String, Float)
     case setInput(track: Int, Socket)
     case setMonitoring(track: Int, Bool)
     case setMuted(track: Int, Bool)
@@ -56,7 +62,7 @@ enum Command: Encodable {
         case command, value, input, number, bar, bars, on, clip, take, track, instrument, string,
             tuning
         case like, groove, style, drum, beat, strength, kit, path, name, program, what, format,
-            pitch, new
+            pitch, new, amp, effect, kind, knob, to
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -180,6 +186,34 @@ enum Command: Encodable {
             try name("set_volume")
             try json.encode(track, forKey: .track)
             try json.encode(value, forKey: .value)
+        case .setAmp(let track, let amp):
+            try name("set_amp")
+            try json.encode(track, forKey: .track)
+            try json.encode(amp, forKey: .amp)
+        case .addEffect(let track, let kind):
+            try name("add_effect")
+            try json.encode(track, forKey: .track)
+            try json.encode(kind, forKey: .kind)
+        case .removeEffect(let track, let effect):
+            try name("remove_effect")
+            try json.encode(track, forKey: .track)
+            try json.encode(effect, forKey: .effect)
+        case .moveEffect(let track, let effect, let place):
+            try name("move_effect")
+            try json.encode(track, forKey: .track)
+            try json.encode(effect, forKey: .effect)
+            try json.encode(place, forKey: .to)
+        case .setEffectOn(let track, let effect, let on):
+            try name("set_effect_on")
+            try json.encode(track, forKey: .track)
+            try json.encode(effect, forKey: .effect)
+            try json.encode(on, forKey: .on)
+        case .setKnob(let track, let effect, let knob, let value):
+            try name("set_knob")
+            try json.encode(track, forKey: .track)
+            try json.encode(effect, forKey: .effect)
+            try json.encode(knob, forKey: .knob)
+            try json.encode(value, forKey: .value)
         case .setInput(let track, let input):
             try name("set_input")
             try json.encode(track, forKey: .track)
@@ -243,6 +277,22 @@ enum Command: Encodable {
             try json.encode(1.0, forKey: .strength)
         }
     }
+}
+
+/// An amp by its name in the song file.
+enum Amp: String, Codable {
+    case guitar1 = "guitar-1"
+    case guitar2 = "guitar-2"
+    case bass1 = "bass-1"
+    case bass2 = "bass-2"
+    case boneshaker1 = "boneshaker-1"
+    case clean1 = "clean-1"
+    case drums1 = "drums-1"
+}
+
+/// In the usual order of a chain.
+enum EffectKind: String, Codable, CaseIterable {
+    case gate, compressor, overdrive, distortion, amp, chorus, delay, reverb
 }
 
 enum Instrument: String, Codable, CaseIterable {
@@ -329,6 +379,9 @@ struct Status: Decodable, Equatable {
         var id: Int
         var name: String
         var instrument: Instrument
+        var amp: Amp
+        var amps: [Amp]
+        var effects: [Effect]
         var canTune: Bool
         var hasNotes: Bool
         var program: Int
@@ -339,6 +392,18 @@ struct Status: Decodable, Equatable {
         var muted: Bool
         var solo: Bool
         var midiPlayback: Bool
+    }
+
+    struct Effect: Decodable, Equatable, Identifiable {
+        var id: Int
+        var kind: EffectKind
+        var isOn: Bool
+        var knobs: [Knob]
+    }
+
+    struct Knob: Decodable, Equatable {
+        var name: String
+        var value: Float
     }
 
     enum Activity: String, Decodable {

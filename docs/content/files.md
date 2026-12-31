@@ -41,6 +41,7 @@ song. It doesn't change volume, distortion and other settings of a track.
 | Time signature | 4/4 |
 | Loop | 1 to 64 bars |
 | Capture | 5 minutes |
+| Effects | 8 on each track, and the Boneshaker on 3 tracks |
 | Drum pattern | 1 or 2 bars, in sixteenths |
 | MIDI import | Notes, instruments and tempo |
 | Score | Sixteenths. Triplets look wrong. |

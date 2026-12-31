@@ -6,7 +6,9 @@ These are plans and not promises, and the order can change.
 - Record from a MIDI keyboard, and change single notes in a small piano roll.
 - Print the score. The app can show it already.
 - Let sections bring their own drums, and move a section with everything in it.
-- Better amp sounds with [Neural Amp Modeler](https://www.neuralampmodeler.com).
+- Load your own amps for [Neural Amp Modeler](https://www.neuralampmodeler.com), and impulse
+  responses of speaker cabinets.
+- Use the Boneshaker on more than 3 tracks.
 - Play on electronic drums.
 - Let AI tools work on a song over the Model Context Protocol, without opening a network
   port.

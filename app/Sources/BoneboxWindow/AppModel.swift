@@ -46,6 +46,10 @@ package final class AppModel {
     var namedMarker: Song.Marker?
     var typedSection = ""
     private var chosenTab = PanelTab.sound
+    /// The id of the effect whose knobs you see. It stays when you go to another track, so it
+    /// may not exist there.
+    private var chosenEffect: Int?
+    var asksForEffect = false
     /// The instruments that show a score instead of a tab or names. Singers see
     /// best there how a melody rises and how long a note is.
     private(set) var readsSheet: Set<Instrument>
@@ -364,7 +368,7 @@ package final class AppModel {
 
     private var hasPopover: Bool {
         showsTempo || showsRename || asksForInstrument || showsExport || showsSnapshots
-            || namedMarker != nil
+            || namedMarker != nil || asksForEffect
     }
 
     func toggleSheet(for instrument: Instrument) {
@@ -392,7 +396,7 @@ package final class AppModel {
         if hasPopover {
             (namedMarker, showsSnapshots) = (nil, false)
             (showsTempo, showsRename) = (false, false)
-            (asksForInstrument, showsExport) = (false, false)
+            (asksForInstrument, showsExport, asksForEffect) = (false, false, false)
         } else if let export = status?.export, export.state != .running {
             send(.endExport)
         } else if tunerIsOn {
@@ -564,10 +568,34 @@ package final class AppModel {
 
     var tabs: [PanelTab] {
         switch track?.instrument {
-        case .drums: [.beat, .sound]
-        case .keys: [.sound, .notes]
-        default: [.sound, .takes, .notes]
+        case .drums: [.beat, .sound, .effects]
+        case .keys: [.sound, .effects, .notes]
+        default: [.sound, .effects, .takes, .notes]
         }
+    }
+
+    /// The effect whose knobs you see. Without a choice it's the amp.
+    var effect: Status.Effect? {
+        let effects = track?.effects ?? []
+        return effects.first { $0.id == chosenEffect } ?? effects.first { $0.kind == .amp }
+            ?? effects.first
+    }
+
+    func choose(effect: Int) { chosenEffect = effect }
+
+    func add(effect kind: EffectKind) {
+        asksForEffect = false
+        guard let track else { return }
+        let before = Set(track.effects.map(\.id))
+        send(.addEffect(track: track.id, kind))
+        chosenEffect = self.track?.effects.first { !before.contains($0.id) }?.id ?? chosenEffect
+    }
+
+    func move(effect: Int, to place: Int) {
+        guard let track, track.effects.firstIndex(where: { $0.id == effect }) != place else {
+            return
+        }
+        send(.moveEffect(track: track.id, effect, to: place))
     }
 
     var tab: PanelTab { tabs.contains(chosenTab) ? chosenTab : tabs[0] }
@@ -608,7 +636,7 @@ package final class AppModel {
                 return take.startBeat <= playhead && playhead < take.startBeat + take.beats
             }
             selectedClip = (here ?? clips.first)?.id
-        case .sound, .notes:
+        case .sound, .effects, .notes:
             selectedClip = nil
         }
     }
@@ -719,6 +747,11 @@ package final class AppModel {
             for index in steady.tracks.indices {
                 knobs(of: steady.tracks[index].id).update(from: steady.tracks[index])
                 (steady.tracks[index].volume, steady.tracks[index].gain) = (0, 0)
+                for effect in steady.tracks[index].effects.indices {
+                    for knob in steady.tracks[index].effects[effect].knobs.indices {
+                        steady.tracks[index].effects[effect].knobs[knob].value = 0
+                    }
+                }
             }
             steady.connected?.inputLevels = [0, 0]
             steady.connected?.outputLevel = 0
