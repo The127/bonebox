@@ -123,13 +123,9 @@ private struct SoundTab: View {
                             )
                         })
                 } else {
-                    NamedSlider("Gain", value: track.gain) {
-                        model.send(.setGain(track: track.id, $0))
-                    }
+                    GainSlider(model: model, track: track.id)
                 }
-                NamedSlider("Volume", value: track.volume) {
-                    model.send(.setVolume(track: track.id, $0))
-                }
+                VolumeSlider(model: model, track: track.id)
                 if hasInput {
                     Text("Non-destructive. Also applies to existing recordings.")
                         .font(.look(.small)).foregroundStyle(Look.soft)

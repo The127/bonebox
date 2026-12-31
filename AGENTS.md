@@ -143,8 +143,9 @@ Read [How bonebox looks](docs/content/look.md) before you change a view. It has 
 the components and the words. In short: use what is in `BoneboxLook`, and if something is
 missing, add it there and to `Gallery`. `just lint` refuses colours and sizes in a view.
 
-Whatever changes all the time, like the beat and the levels, is not in `status` in
-`AppModel.swift` but next to it. Otherwise the whole window is drawn 30 times a second.
+Whatever changes all the time, like the beat, the levels and the value of a slider, is not
+in `status` in `AppModel.swift` but next to it, and a small view of its own shows it.
+Otherwise the whole window is drawn again each time, and the song stutters.
 
 Esc always goes one step back. `stepBack` in `AppModel.swift` knows the order, so add
 new views and popovers there.

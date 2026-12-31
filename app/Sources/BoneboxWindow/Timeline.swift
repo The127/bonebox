@@ -270,7 +270,7 @@ private struct TrackHeader: View {
                 .help(track.name)
                 .accessibilityLabel(track.name)
                 .accessibilityAddTraits(isActive ? .isSelected : [])
-                if isActive { volume }
+                if isActive { VolumeSlider(model: model, track: track.id, isSmall: true) }
             }
             .padding(.leading, 4)
             if track.id == model.status?.focusedTrack {
@@ -298,18 +298,6 @@ private struct TrackHeader: View {
         }
     }
 
-    private var volume: some View {
-        Slider(
-            value: Binding(
-                get: { track.volume }, set: { model.send(.setVolume(track: track.id, $0)) }),
-            in: 0...10
-        ) { Text("Volume") }
-        .labelsHidden()
-        .controlSize(.mini)
-        .tint(Look.soft)
-        .frame(height: 18)
-        .help("Volume")
-    }
 }
 
 private struct AddTrack: View {

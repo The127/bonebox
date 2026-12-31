@@ -49,6 +49,7 @@ package final class AppModel {
     private(set) var taps = TapTempo()
     var pointsPerBeat = 28.0
 
+    @ObservationIgnored private var knobs: [Int: Knobs] = [:]
     @ObservationIgnored private var studio: Studio?
     @ObservationIgnored private var quietRefreshes = 0
     @ObservationIgnored private var refreshed = Date.now
@@ -94,6 +95,13 @@ package final class AppModel {
     var track: Status.Track? { status?.tracks.first { $0.id == status?.activeTrack } }
     /// Where you hear yourself and record.
     var liveTrack: Status.Track? { status?.tracks.first { $0.id == status?.liveTrack } }
+    func knobs(of track: Int) -> Knobs {
+        if let knobs = knobs[track] { return knobs }
+        let new = Knobs()
+        knobs[track] = new
+        return new
+    }
+
     /// What Record fills.
     var recordTrack: Status.Track? { status?.tracks.first { $0.id == status?.recordTrack } }
     var grooves: [Song.Groove] { song.tracks.flatMap { $0.drums?.grooves ?? [] } }
@@ -666,6 +674,10 @@ package final class AppModel {
             levels = current.connected?.inputLevels ?? [0, 0]
             var steady = current
             steady.beat = 0
+            for index in steady.tracks.indices {
+                knobs(of: steady.tracks[index].id).update(from: steady.tracks[index])
+                (steady.tracks[index].volume, steady.tracks[index].gain) = (0, 0)
+            }
             steady.connected?.inputLevels = [0, 0]
             steady.connected?.outputLevel = 0
             // The button only shows whole seconds.
