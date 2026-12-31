@@ -111,13 +111,13 @@ cask version sha256:
       end
 
       depends_on arch: :arm64
-      depends_on macos: ">= :tahoe"
+      depends_on macos: :tahoe
 
       app "Bonebox.app"
 
       # macOS blocks a downloaded app that isn't signed with a paid developer account.
-      postflight do
-        system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{appdir}/Bonebox.app"]
+      postflight_steps do
+        run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{{{appdir}}/Bonebox.app"]
       end
 
       # The songs in ~/Music/Bonebox always stay.
