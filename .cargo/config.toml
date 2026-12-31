@@ -1,0 +1,4 @@
+# LAME is written in C. Without this it gets built for the macOS of whoever builds it, and
+# not for the oldest one that the app runs on. `app/Package.swift` has the same version.
+[env]
+MACOSX_DEPLOYMENT_TARGET = "26.0"
