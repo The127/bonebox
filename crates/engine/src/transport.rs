@@ -34,6 +34,8 @@ pub struct Part {
     pub source: Arc<[f32]>,
     /// Which frames of the recording to play.
     pub frames: Range<usize>,
+    /// How loud it is after the amp. Before it, this would change the distortion.
+    pub level: f32,
 }
 
 impl Part {
@@ -74,11 +76,15 @@ impl Transport {
     }
 
     /// Puts what each track recorded for this frame into `tracks`, and returns
-    /// the click.
-    pub(crate) fn next(&mut self, click_on: bool, tracks: &mut [f32]) -> f32 {
+    /// the click. `levels` is for after the amp, and stays while a track is silent.
+    pub(crate) fn next(&mut self, click_on: bool, tracks: &mut [f32], levels: &mut [f32]) -> f32 {
         let position = self.position;
-        for (sample, parts) in tracks.iter_mut().zip(&self.roll.tracks) {
-            *sample = parts.iter().rev().find_map(|part| part.at(position)).unwrap_or(0.0);
+        let tracks = tracks.iter_mut().zip(levels);
+        for ((sample, level), parts) in tracks.zip(&self.roll.tracks) {
+            let mut parts = parts.iter().rev();
+            let playing = parts.find_map(|part| Some((part.at(position)?, part.level)));
+            *sample = playing.map_or(0.0, |(sample, _)| sample);
+            *level = playing.map_or(*level, |(_, level)| level);
         }
         let clicks = click_on || position < self.roll.count_in_until;
         let click = if clicks { self.click(position) } else { 0.0 };
@@ -123,7 +129,7 @@ mod tests {
         let mut transport = Transport::new(Box::new(roll), 1_000.0);
         let mut next = || {
             let mut tracks = [0.0; 2];
-            let click = transport.next(click_on, &mut tracks);
+            let click = transport.next(click_on, &mut tracks, &mut [1.0; 2]);
             Moment { tracks, click }
         };
         (0..frames).map(|_| next()).collect()
@@ -132,7 +138,8 @@ mod tests {
     #[test]
     fn plays_a_recording_at_its_place() {
         // arrange
-        let part = Part { start: 1_000, source: recording(2_000, 0.5), frames: 500..1_500 };
+        let part =
+            Part { start: 1_000, source: recording(2_000, 0.5), frames: 500..1_500, level: 1.0 };
         let roll = Roll { frames_per_beat: 500.0, tracks: vec![vec![part]], ..Roll::default() };
 
         // act
@@ -147,7 +154,12 @@ mod tests {
     #[test]
     fn only_the_later_of_two_overlapping_recordings_plays() {
         // arrange
-        let part = |start, level| Part { start, source: recording(1_000, level), frames: 0..1_000 };
+        let part = |start, level| Part {
+            start,
+            source: recording(1_000, level),
+            frames: 0..1_000,
+            level: 1.0,
+        };
         let tracks = vec![vec![part(0, 0.5), part(400, 0.25)], vec![part(0, 0.125)]];
 
         // act
@@ -168,7 +180,7 @@ mod tests {
         // act
         let positions: Vec<_> = (0..61)
             .map(|_| {
-                transport.next(false, &mut []);
+                transport.next(false, &mut [], &mut []);
                 transport.position()
             })
             .collect();

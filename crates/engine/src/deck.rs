@@ -4,7 +4,7 @@ use std::sync::Arc;
 use rtrb::{Consumer, Producer, RingBuffer};
 
 use crate::amp::{Amp, AmpSettings};
-use crate::controls::{Controls, Input, Levels};
+use crate::controls::{Controls, Input, Levels, MAX_TRACKS};
 use crate::processor::Processor;
 use crate::tape::Tape;
 use crate::transport::Roll;
@@ -65,6 +65,7 @@ impl Deck {
             tape: Arc::clone(&tape),
             live_amp: Amp::new(sample_rate),
             track_amps: std::array::from_fn(|_| Amp::new(sample_rate)),
+            track_levels: [1.0; MAX_TRACKS],
             transport: None,
             orders: incoming_orders,
             hit: None,

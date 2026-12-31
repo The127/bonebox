@@ -899,6 +899,78 @@ fn an_exported_song_is_loud_and_ends_soon_after_the_last_sound() {
     assert!(song.len() - last < 24_000, "it ends {} frames after", song.len() - last);
 }
 
+/// The average loudness of the same chords, played by the app, in decibels.
+fn midi_loudness(instrument: Instrument) -> f64 {
+    let mut room = Room::new(Plays::Nothing);
+    room.run(&[Command::AddTrack { instrument }]);
+    let track = room.studio.active_track;
+    let chord = |bar: u32| {
+        [45, 52, 57].map(|pitch| bonebox_project::Note {
+            pitch,
+            at: bar_start(bar),
+            length: Beats(3.5),
+            strength: 0.8,
+        })
+    };
+    let notes: Vec<_> = (0..4).flat_map(chord).collect();
+    let song = room.studio.session.song().with_notes(track, notes, None).unwrap();
+    room.studio.change_song(song).unwrap();
+    let parts = room.studio.session.parts(RATE, None).pop().unwrap();
+    let settings = room.studio.session.settings(track);
+    let amp = player::amp(instrument, &settings, true);
+    let sound = bonebox_engine::play_through_amp(parts, amp, RATE, 4 * 48_000);
+    let power = sound.iter().map(|sample| f64::from(*sample).powi(2)).sum::<f64>();
+    10.0 * (power / sound.len() as f64).log10()
+}
+
+#[test]
+fn a_midi_guitar_fits_to_the_other_instruments() {
+    // act
+    let [guitar, others @ ..] =
+        [Instrument::Guitar, Instrument::Bass, Instrument::Violin, Instrument::Keys]
+            .map(midi_loudness);
+
+    // assert
+    let average = others.iter().sum::<f64>() / others.len() as f64;
+    assert!((guitar - average).abs() < 3.0, "guitar {guitar:.1} dB, others {others:.1?} dB");
+}
+
+#[test]
+fn playing_stops_after_the_last_note() {
+    // arrange
+    let (mut room, track) = with_keys();
+    let note =
+        bonebox_project::Note { pitch: 60, at: Beats(4.0), length: Beats(1.0), strength: 0.8 };
+    let song = room.studio.session.song().with_notes(track, vec![note], None).unwrap();
+    room.studio.change_song(song).unwrap();
+
+    // act
+    room.run(&[Command::Play]);
+    room.wait_until(|status| status.beat > 7.9);
+    let before = room.studio.status().activity;
+    room.listen_for(0.1);
+
+    // assert
+    let status = room.studio.status();
+    assert_eq!((before, status.activity), (Activity::Playing, Activity::Stopped));
+    assert_eq!(status.playhead_bar, 0);
+}
+
+#[test]
+fn playing_goes_on_in_a_loop_and_where_the_song_is_empty() {
+    for setup in [Command::SetLoop { bars: Some(1) }, Command::SetPlayhead { bar: 8 }] {
+        // arrange
+        let mut room = with_band();
+        room.run(&[setup, Command::Play]);
+
+        // act
+        room.listen_for(10.0);
+
+        // assert
+        assert_eq!(room.studio.status().activity, Activity::Playing);
+    }
+}
+
 #[test]
 fn an_empty_song_cant_be_exported() {
     // arrange

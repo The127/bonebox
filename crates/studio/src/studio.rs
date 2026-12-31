@@ -298,6 +298,7 @@ impl<C: Clock> Studio<C> {
     /// when a device is gone and saves the settings after you changed them.
     pub fn status(&mut self) -> Status {
         self.stop_if_disconnected();
+        self.stop_at_the_end();
         self.save_settings_when_settled();
         self.listen_to_strings();
 
@@ -1069,6 +1070,21 @@ impl<C: Clock> Studio<C> {
             }
         }
         self.player = None;
+    }
+
+    /// Stops at the end of the bar with the last note or recording. A loop and a recording go
+    /// on, and so does a song that you started behind its end, to play to the metronome.
+    fn stop_at_the_end(&mut self) {
+        let Some(Running { map, recording: None }) = &self.running else { return };
+        let last_bar = (self.session.end().0 / Beats::PER_BAR.0 - 0.01).ceil();
+        let end = self.frames(Beats(last_bar * Beats::PER_BAR.0));
+        let position = self.player.as_ref().and_then(|player| player.deck().position());
+        let is_over = map.repeat.is_none()
+            && map.from < end
+            && position.is_some_and(|position| position >= end);
+        if is_over && let Err(refused) = self.stop() {
+            self.problem = Some(refused.to_string());
+        }
     }
 
     fn save_settings_when_settled(&mut self) {

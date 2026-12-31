@@ -292,6 +292,7 @@ impl Session {
                 start: song.tempo.to_frames(take.start, sample_rate),
                 source: Arc::clone(self.recordings.get(&take.recording)?),
                 frames: range(take),
+                level: 1.0,
             })
         };
         let tracks = song.tracks.iter().map(|track| {
@@ -299,14 +300,16 @@ impl Session {
                 let folder = &self.folder;
                 let source = self.drummer.play(track.id, drums, song.tempo, sample_rate, folder);
                 let frames = 0..source.len();
-                return vec![Part { start: 0, source, frames }];
+                return vec![Part { start: 0, source, frames, level: 1.0 }];
             }
             let clips = track.clips.iter().filter(|_| without != Some(track.id));
             let takes = clips.filter_map(Clip::playing_take).filter_map(part);
             // The guide comes first, so that a recording plays over it.
             let guide =
                 with_guide.contains(&track.id).then(|| self.guides.sound(track.id)).flatten();
-            let guide = guide.map(|source| Part { start: 0, frames: 0..source.len(), source });
+            let level = midi_level(track.instrument);
+            let guide =
+                guide.map(|source| Part { start: 0, frames: 0..source.len(), source, level });
             guide.into_iter().chain(takes).collect()
         });
         tracks.collect()
@@ -449,6 +452,13 @@ impl Session {
             missing: samples.is_none(),
         }
     }
+}
+
+/// How loud the app plays a MIDI track, after the amp. The distortion of a guitar amp
+/// keeps every note at its full level, so it's about 6 dB louder than an instrument that
+/// fades out.
+fn midi_level(instrument: Instrument) -> f32 {
+    if instrument == Instrument::Guitar { 0.5 } else { 1.0 }
 }
 
 fn name_of(pitch: u8) -> &'static str {

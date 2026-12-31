@@ -23,10 +23,11 @@ pub fn play_through_amp(
     }
     let roll = Roll { frames_per_beat: sample_rate, tracks: vec![parts], ..Roll::default() };
     let mut transport = Transport::new(Box::new(roll), sample_rate);
+    let mut level = [1.0];
     let mut frame = || {
         let mut recording = [0.0];
-        let _no_click = transport.next(false, &mut recording);
-        amp.process(recording[0])
+        let _no_click = transport.next(false, &mut recording, &mut level);
+        amp.process(recording[0]) * level[0]
     };
     (0..frames).map(|_| frame()).collect()
 }
@@ -44,7 +45,7 @@ mod tests {
         // arrange
         let source: Arc<[f32]> =
             (0_u16..9_600).map(|n| (f32::from(n) * 0.03).sin() * 0.2).collect();
-        let part = Part { start: 1_000, source, frames: 0..9_600 };
+        let part = Part { start: 1_000, source, frames: 0..9_600, level: 0.5 };
         let settings = AmpSettings { voicing: Voicing::Guitar, gain: 0.4, volume: 0.3 };
         let (mut deck, mut processor) = Deck::new(48_000.0);
         deck.set_click(false);

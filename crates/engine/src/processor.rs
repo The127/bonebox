@@ -17,6 +17,8 @@ pub struct Processor {
     pub(crate) live_amp: Amp,
     /// Recordings are stored without the amp, so each track needs its own.
     pub(crate) track_amps: [Amp; MAX_TRACKS],
+    /// How loud each track is after its amp.
+    pub(crate) track_levels: [f32; MAX_TRACKS],
     pub(crate) transport: Option<Transport>,
     pub(crate) orders: Consumer<Order>,
     pub(crate) hit: Option<OneShot>,
@@ -48,14 +50,16 @@ impl Processor {
 
             let mut recordings = [0.0; MAX_TRACKS];
             let click = match &mut self.transport {
-                Some(transport) => transport.next(click_on, &mut recordings),
+                Some(transport) => {
+                    transport.next(click_on, &mut recordings, &mut self.track_levels)
+                }
                 None => 0.0,
             };
             self.add_hit(&mut recordings);
             self.add_voices(&mut recordings);
             let live = self.live_amp.process(inputs[channel]);
-            let amps = self.track_amps.iter_mut().zip(recordings);
-            let song: f32 = amps.map(|(amp, sample)| amp.process(sample)).sum();
+            let amps = self.track_amps.iter_mut().zip(recordings).zip(self.track_levels);
+            let song: f32 = amps.map(|((amp, sample), level)| amp.process(sample) * level).sum();
             let output = limit(live + song + click);
             write(frame, output);
 
@@ -185,7 +189,7 @@ mod tests {
         // arrange
         let (mut deck, mut processor) = Deck::new(48_000.0);
         let source: Arc<[f32]> = (0..9_600).map(wave).collect();
-        let part = Part { start: 0, source, frames: 0..9_600 };
+        let part = Part { start: 0, source, frames: 0..9_600, level: 1.0 };
         let roll = Roll {
             frames_per_beat: 24_000.0,
             tracks: vec![vec![part]; MAX_TRACKS],
@@ -249,7 +253,7 @@ mod tests {
         // arrange
         let (mut deck, mut processor) = Deck::new(48_000.0);
         deck.set_live(LOUD);
-        let part = Part { start: 0, source: vec![0.5; 64].into(), frames: 0..64 };
+        let part = Part { start: 0, source: vec![0.5; 64].into(), frames: 0..64, level: 1.0 };
         let roll = Roll { frames_per_beat: 100.0, tracks: vec![vec![part]], ..Roll::default() };
         let mut output = [0.0; 64];
         deck.roll(roll.clone());
