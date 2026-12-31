@@ -41,9 +41,21 @@ never write a take in another way.
 
 ## The song file
 
-`project.json` has a format number. A new field with `#[serde(default)]` is fine.
-If you change anything else, raise the number and keep reading every older format, because people have recordings in them. Each
-old format has its own types and a test in `crates/project/src/folder.rs`.
+People keep their songs for years, so this is the hardest thing to change later.
+`docs/content/song-file.md` describes the format and what we promise about it.
+
+`crates/project/src/file` has types only for the file. A change to `Song` never changes
+the file by itself. If something new has to be saved:
+
+1. Add a field with `#[serde(default)]`, or a new `kind` of item or device, in `v6.rs`.
+   Every object keeps an `extra` field, which saves what a newer version wrote.
+2. If a song sounds wrong without it, write its name into `needs` for the songs that use it,
+   and add the name to `ABILITIES`. An older app then opens such a song only to play it.
+3. If the sound of an amp changes, give it a new `model` and keep the old one.
+4. Only if none of this works, make a new format. Leave `v6.rs` as it is, turn it into the
+   next one like `v5.rs` does, and add an example to `file/songs`.
+
+Never change the files in `file/songs`. They stand for the songs that people have.
 
 ## The window
 

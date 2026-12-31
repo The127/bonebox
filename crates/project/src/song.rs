@@ -1,12 +1,10 @@
 use std::sync::Arc;
 
-use serde::{Deserialize, Serialize};
-
 use crate::{Beats, Drums, Groove, Instrument, Note, Pattern, Tempo, Track};
 
 /// One state of the song. An edit makes a new one and leaves the old one as it
 /// is, so undo only has to go back to it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Song {
     /// The speed of the whole song.
     pub tempo: Tempo,
@@ -20,20 +18,19 @@ pub struct Song {
 }
 
 /// A place in the song that you can jump to. A section of the song starts there.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Marker {
     /// From 1 to 20. It never changes, so that your fingers can learn it.
     pub number: u8,
     /// Where it is.
     pub start: Beats,
     /// What the section is called, like "Chorus".
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
 }
 
 /// A place in the song with everything that was tried there. One of the takes
 /// plays.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Clip {
     /// Stays the same for as long as the clip exists.
     pub id: u32,
@@ -44,7 +41,7 @@ pub struct Clip {
 }
 
 /// A part of a recording at a place in the song.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Take {
     /// Unique in the song.
     pub id: u32,
@@ -72,8 +69,10 @@ pub struct NewTake {
 }
 
 impl Default for Song {
+    /// Every song starts with one guitar track.
     fn default() -> Self {
-        Self::with_guitar_clips(Tempo::default(), None, Vec::new(), Vec::new(), 0)
+        let empty = Self::from_parts(Tempo::default(), None, Vec::new(), Vec::new(), 0);
+        empty.with_track(Instrument::Guitar).0
     }
 }
 
@@ -91,27 +90,19 @@ impl Clip {
 }
 
 impl Song {
-    /// A song with one guitar track, which is how every song starts.
-    pub(crate) fn with_guitar_clips(
+    /// A song from a file. `last_id` is the highest id in it.
+    pub(crate) fn from_parts(
         tempo: Tempo,
         sample_rate: Option<f64>,
-        clips: Vec<Clip>,
+        tracks: Vec<Track>,
         markers: Vec<Marker>,
         last_id: u32,
     ) -> Self {
-        let mut song = Self { tempo, sample_rate, tracks: Vec::new(), markers, last_id };
-        let id = song.next_id();
-        let instrument = Instrument::Guitar;
-        song.tracks.push(Track {
-            id,
-            name: instrument.name().to_owned(),
-            instrument,
-            clips,
-            drums: None,
-            notes: Arc::default(),
-            program: None,
-        });
-        song
+        Self { tempo, sample_rate, tracks, markers, last_id }
+    }
+
+    pub(crate) fn last_id(&self) -> u32 {
+        self.last_id
     }
 
     /// Adds an empty track at the bottom. Returns its id too.

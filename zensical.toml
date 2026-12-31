@@ -27,6 +27,7 @@ nav = [
     { "Keys" = "shortcuts.md" },
     { "Tracks and sounds" = "tracks.md" },
     { "Files and limits" = "files.md" },
+    { "The song file" = "song-file.md" },
     { "Licenses" = "licenses.md" },
   ] },
   { "Background" = [

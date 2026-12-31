@@ -9,6 +9,11 @@ struct SongWindow: View {
         VStack(spacing: 0) {
             Header(model: model)
             notice
+            if let note = model.status?.note, !model.isRecording {
+                Notice(text: note) {
+                    Button("OK") { model.send(.closeNote) }.buttonStyle(BigButton(height: 36))
+                }
+            }
             if let export = model.status?.export, !model.isRecording {
                 ExportNotice(model: model, export: export)
             }

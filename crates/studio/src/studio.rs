@@ -199,6 +199,10 @@ impl<C: Clock> Studio<C> {
                 self.change_song(song.ok_or_else(no_such_track)?)
             }
             Command::Export { what, format, path } => self.start_export(what, format, path),
+            Command::CloseNote => {
+                self.session.close_note();
+                Ok(())
+            }
             Command::EndExport => {
                 self.export = None;
                 Ok(())
@@ -326,6 +330,7 @@ impl<C: Clock> Studio<C> {
             export: self.export.as_ref().map(Export::status),
             tuner: self.tuner.as_ref().map(Tuner::status),
             connected: self.player.as_ref().map(|player| player.describe()),
+            note: self.session.note().cloned(),
             problem: self.problem.clone(),
         }
     }
@@ -410,6 +415,7 @@ impl<C: Clock> Studio<C> {
     }
 
     fn record(&mut self) -> Result<(), Refused> {
+        self.session.can_change().map_err(Refused::because)?;
         self.stop()?;
         self.set_tuner(false)?;
         self.connect()?;

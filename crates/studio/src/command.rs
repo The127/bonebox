@@ -91,6 +91,8 @@ pub enum Command {
         /// The id of the clip or groove.
         clip: u32,
     },
+    /// Closes the note about the song.
+    CloseNote,
     /// Goes one change of the song back.
     Undo,
     /// Goes one change of the song forward again.

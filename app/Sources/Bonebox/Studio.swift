@@ -19,6 +19,7 @@ enum Command: Encodable {
     case importNotes(track: Int, path: String)
     case export(ExportWhat, SoundFormat, path: String)
     case endExport
+    case closeNote
     case pressKey(track: Int, pitch: Int, strength: Double)
     case releaseKey(pitch: Int)
     case removeNotes(track: Int)
@@ -112,6 +113,7 @@ enum Command: Encodable {
             try json.encode(format, forKey: .format)
             try json.encode(path, forKey: .path)
         case .endExport: try name("end_export")
+        case .closeNote: try name("close_note")
         case .pressKey(let track, let pitch, let strength):
             try name("press_key")
             try json.encode(track, forKey: .track)
@@ -302,6 +304,7 @@ struct Status: Decodable, Equatable {
     var highlightedTrack: Int?
     var newestClip: Int?
     var export: Export?
+    var note: String?
     var tuner: Tuner?
     var connected: Connected?
     var problem: String?

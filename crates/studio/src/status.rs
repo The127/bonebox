@@ -55,6 +55,8 @@ pub struct Status {
     pub tuner: Option<TunerStatus>,
     /// Set while you can hear the guitar.
     pub connected: Option<Connected>,
+    /// Something to know about the song, until somebody closes it.
+    pub note: Option<String>,
     /// What went wrong last.
     pub problem: Option<String>,
 }

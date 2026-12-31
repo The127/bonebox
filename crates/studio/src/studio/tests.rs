@@ -159,7 +159,7 @@ impl Room {
     fn samples(&self, clip: usize, take: usize) -> Vec<f32> {
         let song = self.studio.session.song();
         let take = &song.tracks[0].clips[clip].takes[take];
-        let folder = bonebox_project::Folder::open_latest(self.library.path()).unwrap();
+        let folder = bonebox_project::Folder::by_newest(self.library.path()).unwrap().remove(0);
         let recording = folder.read_recording(&take.recording).unwrap();
         recording[take.first_frame as usize..(take.first_frame + take.frames) as usize].to_vec()
     }
@@ -630,7 +630,7 @@ fn a_sample_of_your_own_replaces_a_drum_and_stays_after_a_restart() {
     // arrange
     let (mut room, track, _) = with_drums();
     let original = room.library.path().join("clap.wav");
-    let folder = bonebox_project::Folder::open_latest(room.library.path()).unwrap();
+    let folder = bonebox_project::Folder::by_newest(room.library.path()).unwrap().remove(0);
     let (name, mut file) = folder.new_recording(RATE).unwrap();
     file.write(&vec![0.1; 4_800]).unwrap();
     drop(file);
@@ -1020,4 +1020,50 @@ fn commands_are_read_from_json() {
     // assert
     assert_eq!(off.unwrap(), Command::SetLoop { bars: None });
     assert!(unknown.is_err());
+}
+
+/// Two songs, and the newer one has this file.
+fn with_newest_song(file: &str) -> (Studio<TestClock>, tempfile::TempDir) {
+    let mut room = Room::new(Plays::Nothing);
+    room.run(&[Command::RenameSong { name: "Good".to_owned() }, Command::NewSong]);
+    room.run(&[Command::RenameSong { name: "Other".to_owned() }]);
+    let Room { studio, plays, library } = room;
+    drop(studio);
+    let folder = library.path().join("Other");
+    std::fs::write(folder.join("project.json"), file).unwrap();
+    (open(library.path().to_owned(), &plays), library)
+}
+
+#[test]
+fn a_song_that_cant_be_opened_doesnt_lock_you_out_of_the_others() {
+    for file in ["", r#"{"format": 99}"#] {
+        // act
+        let (mut studio, _library) = with_newest_song(file);
+        let status = studio.status();
+
+        // assert
+        assert_eq!((status.song.as_str(), status.songs.len()), ("Good", 2));
+        assert!(status.note.unwrap().starts_with("\"Other\" couldn't be opened."));
+    }
+}
+
+#[test]
+fn a_song_of_a_newer_version_plays_but_doesnt_change() {
+    // arrange
+    let file = r#"{"format": 6, "needs": ["time-travel"], "last_id": 1, "tempo": [{"at": 0.0,
+        "bpm": 90.0}], "meter": [{"at": 0.0, "beats": 4, "unit": 4}], "tracks": [{"id": 1,
+        "name": "Guitar", "for": "guitar"}]}"#;
+    let (mut studio, library) = with_newest_song(file);
+
+    // act
+    let played = studio.execute(Command::Play);
+    let refused = [Command::Record, Command::ToggleMarker].map(|c| studio.execute(c).is_err());
+    let note = studio.status().note;
+    drop(studio);
+
+    // assert
+    assert_eq!((played, refused), (Ok(()), [true, true]));
+    assert!(note.unwrap().contains("newer version"));
+    let kept = std::fs::read_to_string(library.path().join("Other/project.json")).unwrap();
+    assert_eq!(kept, file);
 }

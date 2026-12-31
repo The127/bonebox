@@ -36,12 +36,28 @@ pub(crate) struct Session {
     settings: BTreeMap<u32, Settings>,
     saved_settings: BTreeMap<u32, Settings>,
     revision: u64,
+    /// What somebody should know about the song.
+    note: Option<String>,
 }
 
 impl Session {
     pub(crate) fn open(library: PathBuf) -> Result<Self, FolderError> {
-        let folder = Folder::open_latest(&library)?;
-        Self::with_folder(library, folder)
+        let mut skipped = Vec::new();
+        for folder in Folder::by_newest(&library)? {
+            let name = folder.name();
+            match Self::with_folder(library.clone(), folder) {
+                Ok(mut session) => {
+                    skipped.extend(session.note.take());
+                    session.note = (!skipped.is_empty()).then(|| skipped.join(" "));
+                    return Ok(session);
+                }
+                // One broken song must not lock you out of the others.
+                Err(error) => skipped.push(format!("\"{name}\" couldn't be opened. {error}")),
+            }
+        }
+        let folder = Folder::create(&library)?;
+        let session = Self::with_folder(library, folder)?;
+        Ok(Self { note: (!skipped.is_empty()).then(|| skipped.join(" ")), ..session })
     }
 
     /// Saves this song and starts an empty one.
@@ -87,13 +103,15 @@ impl Session {
         self.save()
     }
 
-    fn with_folder(library: PathBuf, folder: Folder) -> Result<Self, FolderError> {
+    fn with_folder(library: PathBuf, mut folder: Folder) -> Result<Self, FolderError> {
         let saved = folder.load()?;
         if saved.is_none() {
             // The next start has to find this folder, or it makes another one.
             folder.save(&Song::default(), &BTreeMap::new())?;
         }
-        let (song, settings) = saved.unwrap_or_default();
+        let (song, settings, note) = saved.map_or_else(Default::default, |saved| {
+            (saved.song, saved.settings, saved.trouble.map(|trouble| trouble.to_string()))
+        });
         let mut recordings = HashMap::new();
         for take in clips(&song).flat_map(|clip| &clip.takes) {
             // A missing file must not stop you from opening the rest.
@@ -119,7 +137,20 @@ impl Session {
             settings,
             saved_settings,
             revision: 1,
+            note,
         })
+    }
+
+    pub(crate) fn note(&self) -> Option<&String> {
+        self.note.as_ref()
+    }
+
+    pub(crate) fn close_note(&mut self) {
+        self.note = None;
+    }
+
+    pub(crate) fn can_change(&self) -> Result<(), FolderError> {
+        self.folder.can_change()
     }
 
     pub(crate) fn name(&self) -> String {
@@ -152,6 +183,7 @@ impl Session {
     }
 
     pub(crate) fn change(&mut self, song: Song) -> Result<(), FolderError> {
+        self.folder.can_change()?;
         let before = Arc::clone(self.song());
         self.history.change(song);
         self.changed_from(&before);
@@ -182,7 +214,10 @@ impl Session {
     }
 
     pub(crate) fn save(&mut self) -> Result<(), FolderError> {
-        self.folder.save(self.history.song(), &self.settings)?;
+        // In a locked song you can still move the volume while you listen.
+        if !self.folder.is_locked() {
+            self.folder.save(self.history.song(), &self.settings)?;
+        }
         self.saved_settings.clone_from(&self.settings);
         Ok(())
     }

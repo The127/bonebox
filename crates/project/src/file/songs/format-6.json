@@ -1,0 +1,176 @@
+{
+  "app": "",
+  "format": 6,
+  "last_id": 8,
+  "media": {
+    "samples/clap.wav": {},
+    "takes/0001.wav": {
+      "rate": 44100.0
+    },
+    "takes/0002.wav": {
+      "rate": 44100.0
+    }
+  },
+  "meter": [
+    {
+      "at": 0.0,
+      "beats": 4,
+      "unit": 4
+    }
+  ],
+  "needs": [],
+  "sections": [
+    {
+      "at": 8.0,
+      "name": "Chorus",
+      "number": 1
+    }
+  ],
+  "tempo": [
+    {
+      "at": 0.0,
+      "bpm": 90.0
+    }
+  ],
+  "tracks": [
+    {
+      "chain": [
+        {
+          "gain": 7.5,
+          "id": "amp",
+          "kind": "amp",
+          "model": "guitar-1"
+        }
+      ],
+      "for": "guitar",
+      "id": 4,
+      "input": {
+        "hear_yourself": true,
+        "socket": "two"
+      },
+      "items": [
+        {
+          "id": 2,
+          "kind": "audio",
+          "playing": 3,
+          "takes": [
+            {
+              "at": 4.0,
+              "first_frame": 5,
+              "frames": 96000,
+              "id": 1,
+              "media": "takes/0001.wav"
+            },
+            {
+              "at": 4.0,
+              "first_frame": 5,
+              "frames": 96000,
+              "id": 3,
+              "media": "takes/0002.wav"
+            }
+          ]
+        }
+      ],
+      "mixer": {
+        "muted": false,
+        "solo": false,
+        "volume": 5.0
+      },
+      "name": "Guitar",
+      "plays_notes": false,
+      "tuning": "drop_d"
+    },
+    {
+      "chain": [
+        {
+          "id": "amp",
+          "kind": "amp",
+          "model": "clean-1"
+        }
+      ],
+      "for": "voice",
+      "id": 5,
+      "items": [],
+      "name": "Singer"
+    },
+    {
+      "chain": [
+        {
+          "id": "kit",
+          "kind": "drum_kit",
+          "kit": "ritual",
+          "own": {
+            "snare": "samples/clap.wav"
+          }
+        },
+        {
+          "id": "amp",
+          "kind": "amp",
+          "model": "drums-1"
+        }
+      ],
+      "for": "drums",
+      "id": 6,
+      "items": [
+        {
+          "at": 0.0,
+          "bars": 4,
+          "id": 7,
+          "kind": "beat",
+          "pattern": {
+            "bars": 1,
+            "hits": [
+              {
+                "at": 0.0,
+                "drum": "kick",
+                "strength": 1.0
+              },
+              {
+                "at": 1.0,
+                "drum": "snare",
+                "strength": 0.7
+              }
+            ]
+          }
+        }
+      ],
+      "name": "Drums"
+    },
+    {
+      "chain": [
+        {
+          "id": "sound",
+          "kind": "general_midi",
+          "program": 19
+        },
+        {
+          "id": "amp",
+          "kind": "amp",
+          "model": "clean-1"
+        }
+      ],
+      "for": "keys",
+      "id": 8,
+      "items": [
+        {
+          "kind": "notes",
+          "notes": [
+            {
+              "at": 0.0,
+              "length": 4.0,
+              "pitch": 60,
+              "strength": 0.8
+            },
+            {
+              "at": 0.5,
+              "length": 3.5,
+              "pitch": 64,
+              "strength": 0.8
+            }
+          ]
+        }
+      ],
+      "name": "Church organ"
+    }
+  ]
+}

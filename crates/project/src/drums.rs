@@ -52,7 +52,7 @@ pub enum KitName {
 }
 
 /// What a drum track has instead of recordings.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Drums {
     /// The kit that plays.
     pub kit: KitName,
@@ -90,7 +90,7 @@ impl Drums {
 }
 
 /// A beat that repeats for some bars.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Groove {
     /// Unique in the song, also among clips.
     pub id: u32,
@@ -111,7 +111,7 @@ impl Groove {
 }
 
 /// The hits that a groove repeats.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Pattern {
     /// Its length, 1 or 2 bars.
     pub bars: u32,
@@ -121,7 +121,7 @@ pub struct Pattern {
 
 /// One stroke. It keeps its exact time and strength, so that a real drummer isn't
 /// squeezed into a grid.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Hit {
     /// What is hit.
     pub drum: Drum,

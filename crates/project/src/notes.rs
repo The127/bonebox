@@ -1,9 +1,7 @@
-use serde::{Deserialize, Serialize};
-
 use crate::Beats;
 
 /// A note that somebody should play. The app plays it until there is a recording.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Note {
     /// As a MIDI number. 60 is the C in the middle of a piano, and 69 is the A
     /// with 440 Hz.

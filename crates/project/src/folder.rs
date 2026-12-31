@@ -1,101 +1,95 @@
 use std::collections::BTreeMap;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 use std::{fmt, fs, io};
 
-use serde::{Deserialize, Serialize};
-
+use crate::file::{self, Leftovers};
 use crate::recording::{self, RecordingFile};
-use crate::{Clip, Marker, Settings, Socket, Song, Tempo};
+use crate::{Settings, Song};
 
-const FORMAT: u32 = 5;
 const SONG_FILE: &str = "project.json";
 const RECORDINGS: &str = "takes";
 const SAMPLES: &str = "samples";
+const BACKUPS: &str = "backups";
+/// How many of the last times that you opened a song can be brought back.
+const MOST_BACKUPS: u32 = 5;
 
 /// The folder of a song: its recordings and one file that says how they belong
 /// together.
 #[derive(Debug)]
 pub struct Folder {
     path: PathBuf,
+    /// What is in the song file but not in the song.
+    leftovers: Leftovers,
+    is_locked: bool,
 }
 
-#[derive(Serialize, Deserialize)]
-struct SongFile {
-    format: u32,
-    settings: BTreeMap<u32, Settings>,
-    song: Song,
+/// What a song file holds.
+#[derive(Debug, PartialEq)]
+pub struct SavedSong {
+    /// The song.
+    pub song: Song,
+    /// The settings of its tracks, by the id of the track. Tracks that nobody changed
+    /// have none.
+    pub settings: BTreeMap<u32, Settings>,
+    /// Set if somebody should know about something.
+    pub trouble: Option<Trouble>,
 }
 
-/// The first format, from when a song had a single guitar.
-#[derive(Deserialize)]
-struct SongFile1 {
-    sound: Sound1,
-    song: Song1,
+/// Something about a song that opened, but not quite like it should.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trouble {
+    /// It can only be played, because a newer version made it.
+    Locked,
+    /// Some things in it come from a newer version. They stay in the file.
+    Incomplete,
+    /// The file was damaged, so this is the state from a backup.
+    Restored,
 }
 
-#[derive(Deserialize)]
-struct Sound1 {
-    gain: f32,
-    volume: f32,
-}
-
-#[derive(Deserialize)]
-struct Song1 {
-    tempo: Tempo,
-    sample_rate: Option<f64>,
-    clips: Vec<Clip>,
-    #[serde(default)]
-    markers: Vec<Marker>,
-    last_id: u32,
-}
-
-/// A song with the settings of its tracks, by the id of the track.
-pub type SavedSong = (Song, BTreeMap<u32, Settings>);
-
-impl From<SongFile1> for SavedSong {
-    fn from(SongFile1 { sound, song }: SongFile1) -> Self {
-        let Song1 { tempo, sample_rate, clips, markers, last_id } = song;
-        let song = Song::with_guitar_clips(tempo, sample_rate, clips, markers, last_id);
-        let guitar = &song.tracks[0];
-        let settings = Settings {
-            gain: sound.gain,
-            volume: sound.volume,
-            ..Settings::for_instrument(guitar.instrument, Socket::One)
-        };
-        let settings = BTreeMap::from([(guitar.id, settings)]);
-        (song, settings)
+impl fmt::Display for Trouble {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Locked => {
+                "This song uses something from a newer version of the app. You can play it, \
+                 but not change it."
+            }
+            Self::Incomplete => {
+                "Some things in this song come from a newer version of the app. You don't see \
+                 or hear them here, but they stay in the song."
+            }
+            Self::Restored => {
+                "The song file was damaged. This is how the song was when you last opened it. \
+                 All recordings are still in its folder."
+            }
+        })
     }
 }
 
-#[derive(Deserialize)]
-struct FormatOnly {
-    format: u32,
-}
-
 impl Folder {
-    /// Opens the song in `library` that was changed last, or makes a first one.
+    fn at(path: PathBuf) -> Self {
+        Self { path, leftovers: Leftovers::default(), is_locked: false }
+    }
+
+    /// All songs in `library`, starting with the one that was changed last. Makes the
+    /// library if there is none.
     ///
     /// # Errors
     ///
-    /// Fails if the folders can't be read or made.
-    pub fn open_latest(library: &Path) -> Result<Self, FolderError> {
+    /// Fails if the library can't be read or made.
+    pub fn by_newest(library: &Path) -> Result<Vec<Self>, FolderError> {
         fs::create_dir_all(library)?;
-        let mut latest: Option<(SystemTime, PathBuf)> = None;
+        let mut songs: Vec<(SystemTime, PathBuf)> = Vec::new();
         for entry in fs::read_dir(library)? {
             let path = entry?.path();
             // Other files and folders may lie here too.
-            let Ok(changed) = fs::metadata(path.join(SONG_FILE)).and_then(|m| m.modified()) else {
-                continue;
-            };
-            if latest.as_ref().is_none_or(|(time, _)| changed > *time) {
-                latest = Some((changed, path));
+            if let Ok(changed) = fs::metadata(path.join(SONG_FILE)).and_then(|m| m.modified()) {
+                songs.push((changed, path));
             }
         }
-        match latest {
-            Some((_, path)) => Ok(Self { path }),
-            None => Self::create(library),
-        }
+        songs.sort();
+        Ok(songs.into_iter().rev().map(|(_, path)| Self::at(path)).collect())
     }
 
     /// Opens the song with this name.
@@ -106,7 +100,7 @@ impl Folder {
     pub fn open(library: &Path, name: &str) -> Result<Self, FolderError> {
         let path = library.join(file_name(name));
         fs::metadata(path.join(SONG_FILE))?;
-        Ok(Self { path })
+        Ok(Self::at(path))
     }
 
     /// The names of all songs, sorted.
@@ -136,7 +130,7 @@ impl Folder {
         let path = free_path(library, name);
         fs::create_dir(&path)?;
         fs::create_dir(path.join(RECORDINGS))?;
-        Ok(Self { path })
+        Ok(Self::at(path))
     }
 
     /// Gives the song another name, which gets a number if it's taken.
@@ -165,7 +159,7 @@ impl Folder {
             match fs::create_dir(&path) {
                 Ok(()) => {
                     fs::create_dir(path.join(RECORDINGS))?;
-                    return Ok(Self { path });
+                    return Ok(Self::at(path));
                 }
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
                 Err(error) => return Err(error.into()),
@@ -180,40 +174,98 @@ impl Folder {
         self.path.file_name().unwrap_or_default().to_string_lossy().into_owned()
     }
 
-    /// Reads the song. Returns `None` if it was never saved.
+    /// Reads the song. Returns `None` if it was never saved. If the file is damaged, it
+    /// takes the newest backup.
     ///
     /// # Errors
     ///
-    /// Fails if the file is damaged or was written by a newer version.
-    pub fn load(&self) -> Result<Option<SavedSong>, FolderError> {
-        let json = match fs::read(self.path.join(SONG_FILE)) {
+    /// Fails if there is no backup either, or if only a newer version can read it.
+    pub fn load(&mut self) -> Result<Option<SavedSong>, FolderError> {
+        let path = self.path.join(SONG_FILE);
+        let json = match fs::read(&path) {
             Ok(json) => json,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(error.into()),
         };
-        let FormatOnly { format } = serde_json::from_slice(&json)?;
-        match format {
-            1 => Ok(Some(serde_json::from_slice::<SongFile1>(&json)?.into())),
-            // The second format had no drums, the third one no keys, and the fourth one
-            // no names for markers.
-            2..=FORMAT => {
-                let file: SongFile = serde_json::from_slice(&json)?;
-                Ok(Some((file.song, file.settings)))
+        let (read, trouble) = match file::read(&json) {
+            Ok(read) => {
+                self.back_up(&json, read.format)?;
+                (read, None)
             }
-            _ => Err(FolderError::NewerFormat),
+            Err(FolderError::Damaged(damage)) => {
+                let mut backups = (1..=MOST_BACKUPS).map(|number| self.backup(number));
+                let backup = backups
+                    .find_map(|path| file::read(&fs::read(path).ok()?).ok())
+                    .ok_or(FolderError::Damaged(damage))?;
+                // Maybe somebody can still save something from it.
+                fs::rename(&path, free_path(&self.path, "project.damaged.json"))?;
+                (backup, Some(Trouble::Restored))
+            }
+            Err(error) => return Err(error),
+        };
+        self.is_locked = read.is_locked;
+        let has_more = read.leftovers.has_things();
+        self.leftovers = read.leftovers;
+        let trouble = match (read.is_locked, trouble) {
+            (true, _) => Some(Trouble::Locked),
+            (false, None) => has_more.then_some(Trouble::Incomplete),
+            (false, restored) => restored,
+        };
+        let saved = SavedSong { song: read.song, settings: read.settings, trouble };
+        if saved.trouble == Some(Trouble::Restored) {
+            // The next start has to find the song again.
+            self.save(&saved.song, &saved.settings)?;
         }
+        Ok(Some(saved))
     }
 
-    /// Writes the song. A crash leaves either the old file or the new one.
+    fn backup(&self, number: u32) -> PathBuf {
+        self.path.join(BACKUPS).join(format!("{number}.json"))
+    }
+
+    /// Keeps the file as it is now. 1 is the newest backup. The last file of an older
+    /// format stays for good, because a new one can't be turned back.
+    fn back_up(&self, json: &[u8], format: u32) -> Result<(), FolderError> {
+        fs::create_dir_all(self.path.join(BACKUPS))?;
+        if format < file::FORMAT {
+            write_safely(&self.path.join(BACKUPS).join(format!("format-{format}.json")), json)?;
+        }
+        if fs::read(self.backup(1)).is_ok_and(|newest| newest == json) {
+            return Ok(());
+        }
+        for number in (1..MOST_BACKUPS).rev() {
+            if self.backup(number).exists() {
+                fs::rename(self.backup(number), self.backup(number + 1))?;
+            }
+        }
+        write_safely(&self.backup(1), json)
+    }
+
+    /// Whether the song must not be changed, because a newer version made it.
+    #[must_use]
+    pub fn is_locked(&self) -> bool {
+        self.is_locked
+    }
+
+    /// Writes the song. A crash or a power cut leaves either the old file or the new one.
     ///
     /// # Errors
     ///
-    /// Fails if the disk is full or gone. The old file stays as it was.
+    /// Fails if the disk is full or gone, or if the song is locked. The old file stays as
+    /// it was.
     pub fn save(&self, song: &Song, settings: &BTreeMap<u32, Settings>) -> Result<(), FolderError> {
-        let file = SongFile { format: FORMAT, settings: settings.clone(), song: song.clone() };
-        let unfinished = self.path.join("project.json.new");
-        fs::write(&unfinished, serde_json::to_vec(&file)?)?;
-        Ok(fs::rename(unfinished, self.path.join(SONG_FILE))?)
+        self.can_change()?;
+        let json = file::write(song, settings, &self.leftovers)?;
+        write_safely(&self.path.join(SONG_FILE), &json)
+    }
+
+    /// Checks that the song isn't locked.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it is.
+    pub fn can_change(&self) -> Result<(), FolderError> {
+        if self.is_locked { Err(FolderError::Locked) } else { Ok(()) }
     }
 
     /// Starts a new recording. Returns its file name too.
@@ -222,6 +274,7 @@ impl Folder {
     ///
     /// Fails if the file can't be made.
     pub fn new_recording(&self, sample_rate: f64) -> Result<(String, RecordingFile), FolderError> {
+        self.can_change()?;
         let folder = self.path.join(RECORDINGS);
         fs::create_dir_all(&folder)?;
         let mut number = 1;
@@ -241,6 +294,7 @@ impl Folder {
     ///
     /// Fails if it isn't a WAV file or can't be copied.
     pub fn add_sample(&self, original: &Path) -> Result<String, FolderError> {
+        self.can_change()?;
         recording::read_any(original)?;
         let folder = self.path.join(SAMPLES);
         fs::create_dir_all(&folder)?;
@@ -274,6 +328,16 @@ impl Folder {
     }
 }
 
+/// Writes next to the old file first and then takes its place. The disk may keep things
+/// in its memory for a while, so this waits until they are really on it.
+fn write_safely(path: &Path, content: &[u8]) -> Result<(), FolderError> {
+    let unfinished = path.with_extension("new");
+    let mut file = fs::File::create(&unfinished)?;
+    file.write_all(content)?;
+    file.sync_all()?;
+    Ok(fs::rename(unfinished, path)?)
+}
+
 fn free_path(library: &Path, name: &str) -> PathBuf {
     let name = file_name(name);
     let mut path = library.join(&name);
@@ -304,6 +368,8 @@ pub enum FolderError {
     Recording(hound::Error),
     /// The song comes from a newer version of the app.
     NewerFormat,
+    /// The song can only be played.
+    Locked,
 }
 
 impl fmt::Display for FolderError {
@@ -313,6 +379,10 @@ impl fmt::Display for FolderError {
             Self::Damaged(error) => write!(f, "The song file is damaged: {error}."),
             Self::Recording(error) => write!(f, "A recording can't be used: {error}."),
             Self::NewerFormat => write!(f, "This song needs a newer version of the app."),
+            Self::Locked => write!(
+                f,
+                "A newer version of the app made this song, so you can only play it here."
+            ),
         }
     }
 }
@@ -340,13 +410,25 @@ impl From<hound::Error> for FolderError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Beats, Instrument, NewTake};
+    use crate::{Beats, Instrument, NewTake, Socket, Tempo};
+
+    fn newest(library: &Path) -> Folder {
+        Folder::by_newest(library).unwrap().remove(0)
+    }
+
+    /// A song that was opened once, so that it has a backup.
+    fn opened_song(library: &Path) -> Folder {
+        let mut folder = Folder::create(library).unwrap();
+        folder.save(&Song::default().with_tempo(Tempo(90.0)), &BTreeMap::new()).unwrap();
+        folder.load().unwrap();
+        folder
+    }
 
     #[test]
     fn a_saved_song_comes_back_with_its_recordings() {
         // arrange
         let library = tempfile::tempdir().unwrap();
-        let folder = Folder::open_latest(library.path()).unwrap();
+        let folder = Folder::create(library.path()).unwrap();
         let (recording, mut file) = folder.new_recording(48_000.0).unwrap();
         file.write(&[0.25, -0.5]).unwrap();
         file.write(&[1.0]).unwrap();
@@ -360,10 +442,11 @@ mod tests {
 
         // act
         folder.save(&song, &settings).unwrap();
-        let reopened = Folder::open_latest(library.path()).unwrap();
+        let mut reopened = newest(library.path());
 
         // assert
-        assert_eq!(reopened.load().unwrap(), Some((song, settings)));
+        let saved = SavedSong { song, settings, trouble: None };
+        assert_eq!(reopened.load().unwrap(), Some(saved));
         assert_eq!(reopened.read_recording(&recording).unwrap(), [0.25, -0.5, 1.0]);
     }
 
@@ -396,30 +479,6 @@ mod tests {
         // assert
         assert_eq!((first.name(), second.name()), ("Song 1".to_owned(), "Song 2".to_owned()));
         assert_ne!(one, two);
-    }
-
-    #[test]
-    fn a_song_from_before_there_were_tracks_opens_as_a_guitar_track() {
-        // arrange
-        let library = tempfile::tempdir().unwrap();
-        let folder = Folder::create(library.path()).unwrap();
-        let json = r#"{"format": 1, "sound": {"gain": 7.5, "volume": 2.0}, "song": {
-            "tempo": 90.0, "sample_rate": 44100.0, "last_id": 3, "clips": [{"id": 2,
-            "playing": 3, "takes": [
-                {"id": 1, "recording": "0001.wav", "first_frame": 5, "frames": 9, "start": 4.0},
-                {"id": 3, "recording": "0002.wav", "first_frame": 0, "frames": 9, "start": 4.0}
-            ]}]}}"#;
-        fs::write(folder.path.join(SONG_FILE), json).unwrap();
-
-        // act
-        let (song, settings) = folder.load().unwrap().unwrap();
-
-        // assert
-        let [track] = &song.tracks[..] else { panic!("one track expected") };
-        assert_eq!((track.name.as_str(), track.clips[0].takes.len()), ("Guitar", 2));
-        assert_eq!(track.clips[0].playing_take().unwrap().recording, "0002.wav");
-        assert_eq!((settings[&track.id].gain, settings[&track.id].volume), (7.5, 2.0));
-        assert_eq!(track.id, 4, "ids that are in use must not come again");
     }
 
     #[test]
@@ -481,13 +540,94 @@ mod tests {
     fn refuses_a_song_of_a_newer_version() {
         // arrange
         let library = tempfile::tempdir().unwrap();
-        let folder = Folder::create(library.path()).unwrap();
-        fs::write(folder.path.join(SONG_FILE), r#"{"format": 6, "new": true}"#).unwrap();
+        let mut folder = Folder::create(library.path()).unwrap();
+        fs::write(folder.path.join(SONG_FILE), r#"{"format": 7, "new": true}"#).unwrap();
 
         // act
         let result = folder.load();
 
         // assert
         assert!(matches!(result, Err(FolderError::NewerFormat)));
+    }
+
+    #[test]
+    fn a_damaged_song_comes_back_from_its_backup() {
+        for damage in ["", r#"{"format": 6, "tempo": ["#, "not a song"] {
+            // arrange
+            let library = tempfile::tempdir().unwrap();
+            let mut folder = opened_song(library.path());
+            fs::write(folder.path.join(SONG_FILE), damage).unwrap();
+
+            // act
+            let saved = folder.load().unwrap().unwrap();
+            let again = newest(library.path()).load().unwrap().unwrap();
+
+            // assert
+            assert_eq!((saved.song.tempo.0, saved.trouble), (90.0, Some(Trouble::Restored)));
+            assert_eq!((again.song.tempo.0, again.trouble), (90.0, None));
+            let kept = fs::read_to_string(folder.path.join("project.damaged.json")).unwrap();
+            assert_eq!(kept, damage);
+        }
+    }
+
+    #[test]
+    fn the_last_five_times_that_you_opened_a_song_are_kept() {
+        // arrange
+        let library = tempfile::tempdir().unwrap();
+        let mut folder = Folder::create(library.path()).unwrap();
+
+        // act
+        for tempo in 100..107 {
+            let song = Song::default().with_tempo(Tempo(f64::from(tempo)));
+            folder.save(&song, &BTreeMap::new()).unwrap();
+            folder.load().unwrap();
+            folder.load().unwrap();
+        }
+
+        // assert
+        let tempo =
+            |number| file::read(&fs::read(folder.backup(number)).unwrap()).unwrap().song.tempo;
+        let tempos: Vec<f64> = (1..=5).map(|number| tempo(number).0).collect();
+        assert_eq!(tempos, [106.0, 105.0, 104.0, 103.0, 102.0]);
+        assert_eq!(fs::read_dir(folder.path.join(BACKUPS)).unwrap().count(), 5);
+    }
+
+    #[test]
+    fn an_older_format_stays_in_the_backups_for_good() {
+        // arrange
+        let library = tempfile::tempdir().unwrap();
+        let mut folder = Folder::create(library.path()).unwrap();
+        let old = include_str!("file/songs/format-3.json");
+        fs::write(folder.path.join(SONG_FILE), old).unwrap();
+
+        // act
+        let saved = folder.load().unwrap().unwrap();
+        folder.save(&saved.song, &saved.settings).unwrap();
+
+        // assert
+        let kept = fs::read_to_string(folder.path.join(BACKUPS).join("format-3.json")).unwrap();
+        assert_eq!(kept, old);
+    }
+
+    #[test]
+    fn a_locked_song_is_never_written() {
+        // arrange
+        let library = tempfile::tempdir().unwrap();
+        let mut folder = opened_song(library.path());
+        let path = folder.path.join(SONG_FILE);
+        let json = fs::read_to_string(&path).unwrap();
+        let future = json.replace(r#""needs":[]"#, r#""needs":["time-travel"]"#);
+        assert_ne!(json, future);
+        fs::write(&path, &future).unwrap();
+
+        // act
+        let saved = folder.load().unwrap().unwrap();
+        let result = folder.save(&saved.song, &saved.settings);
+
+        // assert
+        assert_eq!(saved.trouble, Some(Trouble::Locked));
+        assert!(matches!(result, Err(FolderError::Locked)));
+        assert!(matches!(folder.new_recording(48_000.0), Err(FolderError::Locked)));
+        assert_eq!(fs::read_to_string(path).unwrap(), future);
     }
 }

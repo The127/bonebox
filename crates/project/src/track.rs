@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::{Clip, Drums, Note};
 
 /// Everything that one instrument plays in the song.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Track {
     /// Unique in the song.
     pub id: u32,
@@ -17,13 +17,10 @@ pub struct Track {
     pub clips: Vec<Clip>,
     /// What somebody should play, sorted by time. The app plays it where there is
     /// no recording.
-    #[serde(default, skip_serializing_if = "<[Note]>::is_empty")]
     pub notes: Arc<[Note]>,
     /// The sound of the notes, as a General MIDI number from 0 to 127.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub program: Option<u8>,
     /// Only a drum track has this.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drums: Option<Drums>,
 }
 
@@ -221,18 +218,5 @@ mod tests {
 
         // assert
         assert_eq!(strings, [38, 45, 50, 55, 59, 64]);
-    }
-
-    #[test]
-    fn settings_from_before_there_were_tunings_are_standard() {
-        // arrange
-        let json = r#"{"gain": 5.0, "volume": 3.0, "input": "one", "hear_yourself": true,
-            "muted": false, "solo": false}"#;
-
-        // act
-        let settings: Settings = serde_json::from_str(json).unwrap();
-
-        // assert
-        assert_eq!(settings.tuning, Tuning::Standard);
     }
 }

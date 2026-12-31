@@ -1,0 +1,116 @@
+{
+  "format": 4,
+  "settings": {
+    "4": {
+      "gain": 7.5,
+      "volume": 5.0,
+      "input": "two",
+      "hear_yourself": true,
+      "muted": false,
+      "solo": false,
+      "tuning": "drop_d",
+      "plays_notes": false
+    }
+  },
+  "song": {
+    "tempo": 90.0,
+    "sample_rate": 44100.0,
+    "tracks": [
+      {
+        "id": 4,
+        "name": "Guitar",
+        "instrument": "guitar",
+        "clips": [
+          {
+            "id": 2,
+            "takes": [
+              {
+                "id": 1,
+                "recording": "0001.wav",
+                "first_frame": 5,
+                "frames": 96000,
+                "start": 4.0
+              },
+              {
+                "id": 3,
+                "recording": "0002.wav",
+                "first_frame": 5,
+                "frames": 96000,
+                "start": 4.0
+              }
+            ],
+            "playing": 3
+          }
+        ]
+      },
+      {
+        "id": 5,
+        "name": "Singer",
+        "instrument": "voice",
+        "clips": []
+      },
+      {
+        "id": 6,
+        "name": "Drums",
+        "instrument": "drums",
+        "clips": [],
+        "drums": {
+          "kit": "ritual",
+          "own": {
+            "snare": "clap.wav"
+          },
+          "grooves": [
+            {
+              "id": 7,
+              "start": 0.0,
+              "bars": 4,
+              "pattern": {
+                "bars": 1,
+                "hits": [
+                  {
+                    "drum": "kick",
+                    "at": 0.0,
+                    "strength": 1.0
+                  },
+                  {
+                    "drum": "snare",
+                    "at": 1.0,
+                    "strength": 0.7
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": 8,
+        "name": "Church organ",
+        "instrument": "keys",
+        "clips": [],
+        "notes": [
+          {
+            "pitch": 60,
+            "at": 0.0,
+            "length": 4.0,
+            "strength": 0.8
+          },
+          {
+            "pitch": 64,
+            "at": 0.5,
+            "length": 3.5,
+            "strength": 0.8
+          }
+        ],
+        "program": 19
+      }
+    ],
+    "markers": [
+      {
+        "number": 1,
+        "start": 8.0
+      }
+    ],
+    "last_id": 8
+  }
+}
