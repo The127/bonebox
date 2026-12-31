@@ -13,15 +13,29 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Anyone can open a pull request, so this must never run on a machine of our own.
+#
+# GitHub has few Macs, and a job can wait for one until it's cancelled. So there is only one
+# Mac job, and everything that doesn't need macOS runs on Linux.
 jobs:
-  # Anyone can open a pull request, so this must never run on a machine of our own.
-  check:
-    strategy:
-      fail-fast: false
-      matrix:
-        task: [lint, test, deny secrets, package]
+  mac:
+    name: lint, test and package
+    # A release only adds the changelog to a commit that was checked on main.
+    if: "!startsWith(github.head_ref, 'release-please--')"
     runs-on: macos-26
     timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+      - run: just lint test package
+
+  linux:
+    name: licenses, secrets and docs
+    if: "!startsWith(github.head_ref, 'release-please--')"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -29,4 +43,6 @@ jobs:
           # The search for secrets looks at every commit.
           fetch-depth: 0
       - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
-      - run: just ${{ matrix.task }}
+        with:
+          install_args: rust just cargo-deny gitleaks uv pipx:zensical
+      - run: just deny secrets docs-build
