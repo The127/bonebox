@@ -30,7 +30,9 @@ private struct NotesRow: View {
                     model.toggleNotes()
                 } label: {
                     HStack(spacing: 8) {
-                        Text(track.canTune ? "Show tab" : "Show notes")
+                        Text(
+                            track.canTune && !model.readsSheet.contains(track.instrument)
+                                ? "Show tab" : "Show notes")
                         KeyHint(key: "N")
                     }
                 }

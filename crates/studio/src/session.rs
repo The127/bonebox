@@ -172,7 +172,8 @@ impl Session {
             let tracks = song.tracks.iter();
             tracks.map(|t| (t.id, t.instrument, Arc::clone(&t.notes))).collect::<Vec<_>>()
         };
-        if notes(before) != notes(self.song()) {
+        // The speed changes how the hand can move.
+        if notes(before) != notes(self.song()) || before.tempo != self.song().tempo {
             self.notes_revision += 1;
         }
     }
@@ -341,10 +342,13 @@ impl Session {
     }
 
     pub(crate) fn view_notes(&self) -> NotesView {
+        let sharps = bonebox_notes::key(self.song().tracks.iter().flat_map(|t| t.notes.iter()));
         let with_notes = self.song().tracks.iter().filter(|track| !track.notes.is_empty());
         let tracks = with_notes.map(|track| {
-            let strings = track.instrument.strings(self.settings(track.id).tuning);
-            let places = bonebox_notes::tab(&track.notes, &strings);
+            let tuning = self.settings(track.id).tuning;
+            let strings = track.instrument.strings(tuning);
+            let tempo = self.song().tempo;
+            let places = bonebox_notes::tab(&track.notes, track.instrument, tuning, tempo);
             let notes = track.notes.iter().zip(places).map(|(note, place)| NoteView {
                 pitch: note.pitch,
                 name: name_of(note.pitch),
@@ -353,11 +357,14 @@ impl Session {
                 string: place.map(|place| place.string),
                 fret: place.map(|place| place.fret),
                 octaves: place.map_or(0, |place| place.octaves),
+                hand: place.map(|place| place.hand),
             });
             TrackNotesView {
                 id: track.id,
                 strings: strings.iter().map(|pitch| name_of(*pitch)).collect(),
                 notes: notes.collect(),
+                better_tuning: bonebox_notes::better_tuning(&track.notes, track.instrument, tuning),
+                sheet: bonebox_notes::sheet(&track.notes, track.instrument, sharps),
             }
         });
         NotesView { tracks: tracks.collect() }

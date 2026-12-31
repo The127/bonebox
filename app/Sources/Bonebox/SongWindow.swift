@@ -111,7 +111,17 @@ private struct NotesHeader: View {
             InstrumentIcon(instrument: track.instrument, color: Look.color(of: track.instrument))
                 .frame(width: 24, height: 44)
             Text(track.name).font(.system(size: 18, weight: .semibold))
+            if let tuning = model.notes(of: track)?.betterTuning {
+                Text("Goes lower than your tuning.").foregroundStyle(Look.soft)
+                Button("Use \(tuning.name)") {
+                    model.send(.setTuning(track: track.id, tuning))
+                    model.send(.setTuner(true))
+                }
+                .buttonStyle(BigButton(fill: Look.bone, text: .black, height: 36))
+                .help("Changes the tab and opens the tuner")
+            }
             Spacer()
+            SheetSwitch(model: model, instrument: track.instrument)
             PlaysNotesToggle(model: model, track: track)
             Button {
                 model.toggleNotes()
@@ -125,5 +135,31 @@ private struct NotesHeader: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 10)
+    }
+}
+
+/// Switches between sheet music and the view that belongs to the instrument.
+struct SheetSwitch: View {
+    let model: AppModel
+    let instrument: Instrument
+
+    private var isSheet: Bool { model.readsSheet.contains(instrument) }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            choice(instrument.hasFrets ? "Tab" : "Names", isUsed: !isSheet)
+            choice("Sheet", isUsed: isSheet)
+        }
+    }
+
+    private func choice(_ name: String, isUsed: Bool) -> some View {
+        Button(name) {
+            if !isUsed { model.toggleSheet(for: instrument) }
+        }
+        .buttonStyle(
+            BigButton(
+                fill: isUsed ? Look.ink : Look.raised, text: isUsed ? .black : Look.ink, height: 36)
+        )
+        .accessibilityAddTraits(isUsed ? .isSelected : [])
     }
 }

@@ -1,6 +1,7 @@
 import AVFoundation
 import AppKit
 import Observation
+import SwiftUI
 
 /// What the window shows, and what you clicked. Everything about the song itself
 /// lives in the studio.
@@ -23,6 +24,13 @@ final class AppModel {
     var typedName = ""
     /// Whether the notes to play fill the window.
     var showsNotes = false
+    /// The instruments that show sheet music instead of a tab or names. Singers see
+    /// best there how a melody rises and how long a note is.
+    private(set) var readsSheet: Set<Instrument>
+    /// Where the timeline is scrolled to.
+    var scroll = ScrollPosition(edge: .leading)
+    /// Whether the timeline follows the song. It stops when you scroll yourself.
+    private(set) var follows = true
     var typedTempo = ""
     private(set) var taps = TapTempo()
     var pointsPerBeat = 28.0
@@ -30,10 +38,15 @@ final class AppModel {
     @ObservationIgnored private var studio: Studio?
     @ObservationIgnored private var quietRefreshes = 0
     @ObservationIgnored private var refreshed = Date.now
+    /// The part of the timeline that you see, in points.
+    @ObservationIgnored private var visible: ClosedRange<Double> = 0...1
+    private static let readsSheetKey = "readsSheet"
     @ObservationIgnored private var tapping: Task<Void, Never>?
     @ObservationIgnored private var pointsPerBeatBeforeZoom: Double?
 
     init(library: URL) {
+        let saved = UserDefaults.standard.stringArray(forKey: Self.readsSheetKey)
+        readsSheet = Set(saved?.compactMap(Instrument.init) ?? [.voice])
         do {
             studio = try Studio(library: library)
         } catch {
@@ -81,6 +94,13 @@ final class AppModel {
         return track.muted || (anySolo && !track.solo)
     }
 
+    /// How strongly a track is drawn, just like it sounds.
+    func presence(of track: Status.Track) -> Double {
+        if isSilent(track) { return 0.35 }
+        let highlighted = status?.highlightedTrack
+        return highlighted == nil || highlighted == track.id ? 1 : 0.55
+    }
+
     /// The other input, if only that one gets a signal.
     var betterInput: Socket? {
         quietRefreshes > 60 ? liveTrack?.input.other : nil
@@ -120,6 +140,7 @@ final class AppModel {
     // What the big keys do.
 
     func playOrStop() {
+        follows = true
         send(activity == .stopped ? .play : .stop)
     }
 
@@ -148,13 +169,78 @@ final class AppModel {
             if !event.isARepeat { tapTempo() }
             return true
         }
+        let escape: UInt16 = 53
+        if event.keyCode == escape { return stepBack() }
         if Typing.take(event) { return true }
         if let marker = MarkerKeys.marker(for: event) {
             // Also without a marker, because the answer says how to set one.
+            follows = true
             send(.goToMarker(marker))
             return true
         }
         return false
+    }
+
+    func toggleSheet(for instrument: Instrument) {
+        readsSheet.formSymmetricDifference([instrument])
+        UserDefaults.standard.set(readsSheet.map(\.rawValue), forKey: Self.readsSheetKey)
+    }
+
+    func toggleHighlight(_ track: Int?) {
+        send(.highlight(status?.highlightedTrack == track ? nil : track))
+    }
+
+    // Following the song.
+
+    func followAgain() {
+        follows = true
+        followPlayhead()
+    }
+
+    func scrolledByHand() {
+        follows = false
+    }
+
+    func sees(_ part: ClosedRange<Double>) {
+        visible = part
+    }
+
+    /// Turns the page shortly before the playhead gets to the edge.
+    private func followPlayhead() {
+        guard follows, let beat = status?.beat else { return }
+        let place = max(beat, 0) * pointsPerBeat
+        let width = visible.upperBound - visible.lowerBound
+        let isSeen = place >= visible.lowerBound && place <= visible.lowerBound + width * 0.85
+        guard width > 1, !isSeen else { return }
+        withAnimation(.easeInOut(duration: 0.35)) {
+            scroll.scrollTo(x: max(place - width * 0.12, 0))
+        }
+    }
+
+    /// Esc always goes one step back: first out of what lies on top, then out of a
+    /// view, and in the end it stops the song. Nothing gets lost by it.
+    private func stepBack() -> Bool {
+        if showsTempo || showsRename || asksForInstrument {
+            (showsTempo, showsRename, asksForInstrument) = (false, false, false)
+        } else if tunerIsOn {
+            send(.setTuner(false))
+        } else if isRecording {
+            recordOrStop()
+        } else if showsNotes {
+            showsNotes = false
+        } else if problem != nil || status?.problem != nil, status?.connected != nil {
+            // Any command clears an old problem.
+            send(.connect)
+        } else if status?.highlightedTrack != nil {
+            send(.highlight(nil))
+        } else if selectedClip != nil {
+            selectedClip = nil
+        } else if activity != .stopped {
+            send(.stop)
+        } else {
+            return false
+        }
+        return true
     }
 
     func toggleNotes() {
@@ -233,6 +319,7 @@ final class AppModel {
     }
 
     func movePlayhead(by bars: Int) {
+        follows = true
         send(.setPlayhead(bar: max(0, (status?.playheadBar ?? 0) + bars)))
     }
 
@@ -348,6 +435,7 @@ final class AppModel {
                 livePeaks.append(current.connected?.inputLevels[inputIndex(in: current)] ?? 0)
             }
             if current != status { status = current }
+            followPlayhead()
         } catch {
             problem = error.localizedDescription
         }

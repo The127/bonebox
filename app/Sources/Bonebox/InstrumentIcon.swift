@@ -99,6 +99,7 @@ struct InstrumentIcon: View {
 
 extension Instrument {
     var name: String { rawValue.capitalized }
+    var hasFrets: Bool { [.guitar, .bass, .violin].contains(self) }
 
     /// What you need for it, for someone who adds a track.
     var hint: String {

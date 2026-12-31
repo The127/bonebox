@@ -1,4 +1,5 @@
-use bonebox_project::{Drums, Instrument, Settings};
+use bonebox_notes::Sheet;
+use bonebox_project::{Drums, Instrument, Settings, Tuning};
 use serde::Serialize;
 
 use crate::TunerStatus;
@@ -39,6 +40,8 @@ pub struct Status {
     /// The id of the track that you hear yourself on and that records. It's
     /// another one than the active track while you work on drums.
     pub live_track: u32,
+    /// The id of the track that is louder than the others.
+    pub highlighted_track: Option<u32>,
     /// The clip that got a take last.
     pub newest_clip: Option<u32>,
     /// Set while the tuner is on.
@@ -181,6 +184,10 @@ pub struct TrackNotesView {
     pub strings: Vec<&'static str>,
     /// Sorted by time.
     pub notes: Vec<NoteView>,
+    /// A tuning that fits better, because some notes are too low for this one.
+    pub better_tuning: Option<Tuning>,
+    /// The same as sheet music.
+    pub sheet: Sheet,
 }
 
 /// A note to play.
@@ -202,4 +209,6 @@ pub struct NoteView {
     /// How many octaves higher than written it's played, because the instrument
     /// doesn't go that low. Negative if it doesn't go that high.
     pub octaves: i8,
+    /// The fret where the first finger is.
+    pub hand: Option<u8>,
 }

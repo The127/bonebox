@@ -30,6 +30,7 @@ enum Command: Encodable {
     case setHearYourself(track: Int, Bool)
     case setMuted(track: Int, Bool)
     case setSolo(track: Int, Bool)
+    case highlight(Int?)
     case addGroove(track: Int, bar: Int, bars: Int, like: Int?)
     case setGrooveBars(groove: Int, Int)
     case setPatternBars(groove: Int, Int)
@@ -150,6 +151,9 @@ enum Command: Encodable {
             try name("set_solo")
             try json.encode(track, forKey: .track)
             try json.encode(on, forKey: .on)
+        case .highlight(let track):
+            try name("highlight")
+            try json.encode(track, forKey: .track)
         case .addGroove(let track, let bar, let bars, let like):
             try name("add_groove")
             try json.encode(track, forKey: .track)
@@ -225,6 +229,7 @@ enum Tuning: String, Codable {
     case halfStepDown = "half_step_down"
     case wholeStepDown = "whole_step_down"
     case dropD = "drop_d"
+    case dropC = "drop_c"
 }
 
 enum Socket: String, Codable {
@@ -251,6 +256,7 @@ struct Status: Decodable, Equatable {
     var tracks: [Track]
     var activeTrack: Int
     var liveTrack: Int
+    var highlightedTrack: Int?
     var newestClip: Int?
     var tuner: Tuner?
     var connected: Connected?
@@ -322,6 +328,9 @@ struct Notes: Decodable, Equatable {
         /// From the lowest to the highest. Empty if there is no tab.
         var strings: [String]
         var notes: [Note]
+        /// Set if some notes are too low for the current tuning.
+        var betterTuning: Tuning?
+        var sheet: Sheet
     }
 
     struct Note: Decodable, Equatable {
@@ -332,6 +341,47 @@ struct Notes: Decodable, Equatable {
         var string: Int?
         var fret: Int?
         var octaves: Int
+        var hand: Int?
+    }
+}
+
+/// The same as sheet music. `crates/notes` decides what is written.
+struct Sheet: Decodable, Equatable {
+    /// Negative for flats.
+    var sharps: Int
+    var staves: [Staff]
+
+    struct Staff: Decodable, Equatable {
+        var clef: Clef
+        var symbols: [Symbol]
+    }
+
+    enum Clef: String, Decodable {
+        case treble, bass
+        case trebleLow = "treble_low"
+        case bassLow = "bass_low"
+    }
+
+    struct Symbol: Decodable, Equatable {
+        var beat: Double
+        /// 1 is a whole note and 16 a sixteenth.
+        var value: Int
+        var dotted: Bool
+        var tied: Bool
+        /// From low to high. Empty for a rest.
+        var heads: [Head]
+    }
+
+    struct Head: Decodable, Equatable {
+        var letter: String
+        var change: Int
+        /// Steps above the middle line.
+        var line: Int
+        var sign: Sign?
+    }
+
+    enum Sign: String, Decodable {
+        case sharp, flat, natural
     }
 }
 

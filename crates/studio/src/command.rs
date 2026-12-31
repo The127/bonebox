@@ -190,6 +190,11 @@ pub enum Command {
         /// Whether they are silent.
         on: bool,
     },
+    /// Makes one track stand out. The others stay audible but step back.
+    Highlight {
+        /// The id of the track, or nothing to make all equal again.
+        track: Option<u32>,
+    },
     /// Lets only this track play, together with others that have this on.
     SetSolo {
         /// The id of the track.

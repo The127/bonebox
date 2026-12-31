@@ -4,10 +4,10 @@ import SwiftUI
 /// numbers to move the playhead, click a recording to see its takes, and pinch to
 /// zoom.
 struct Timeline: View {
-    let model: AppModel
+    @Bindable var model: AppModel
 
     static let rulerHeight = 58.0
-    private static let headerWidth = 236.0
+    private static let headerWidth = 262.0
     private static let beatsPerBar = 4.0
 
     private var pointsPerBar: Double { model.pointsPerBeat * Self.beatsPerBar }
@@ -33,22 +33,54 @@ struct Timeline: View {
             let row = rowHeight(in: space.size.height)
             let height = max(
                 Self.rulerHeight + row * Double(tracks.count), space.size.height)
-            ScrollView(.vertical) {
-                HStack(alignment: .top, spacing: 0) {
-                    headers(row: row)
-                    ScrollView(.horizontal) { lanes(row: row, height: height) }
-                        .overlay {
-                            if model.clips.isEmpty, model.grooves.isEmpty,
-                                model.notes.tracks.isEmpty
-                            {
-                                FirstSteps()
+            ScrollViewReader { list in
+                ScrollView(.vertical) {
+                    HStack(alignment: .top, spacing: 0) {
+                        headers(row: row)
+                        ScrollView(.horizontal) { lanes(row: row, height: height) }
+                            .scrollPosition($model.scroll)
+                            .onScrollPhaseChange { _, phase in
+                                if phase == .interacting { model.scrolledByHand() }
                             }
-                        }
+                            .onScrollGeometryChange(for: ClosedRange<Double>.self) { scrolled in
+                                let start = scrolled.contentOffset.x
+                                return start...max(start + scrolled.containerSize.width, start)
+                            } action: { _, part in
+                                model.sees(part)
+                            }
+                            .overlay {
+                                if model.clips.isEmpty, model.grooves.isEmpty,
+                                    model.notes.tracks.isEmpty
+                                {
+                                    FirstSteps()
+                                }
+                            }
+                    }
+                    .frame(height: height, alignment: .top)
                 }
-                .frame(height: height, alignment: .top)
+                .onChange(of: model.status?.activeTrack) { _, track in
+                    withAnimation { list.scrollTo(track) }
+                }
             }
         }
         .frame(minHeight: 200)
+        .overlay(alignment: .bottom) {
+            if !model.follows {
+                Button {
+                    model.followAgain()
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "arrow.right.to.line")
+                        Text("Follow the song")
+                        KeyHint(key: "F")
+                    }
+                }
+                .buttonStyle(BigButton(fill: Look.bone, text: .black))
+                .shadow(radius: 8)
+                .padding(.bottom, 12)
+                .padding(.leading, Self.headerWidth)
+            }
+        }
         .gesture(
             MagnifyGesture()
                 .onChanged { model.zoom(by: $0.magnification) }
@@ -64,7 +96,7 @@ struct Timeline: View {
                 .modifier(StaysAtTheTop())
                 .zIndex(1)
             ForEach(tracks) { track in
-                TrackHeader(model: model, track: track).frame(height: row)
+                TrackHeader(model: model, track: track).frame(height: row).id(track.id as Int?)
             }
             Spacer(minLength: 0)
         }
@@ -84,7 +116,7 @@ struct Timeline: View {
                         width: Double(bars) * pointsPerBar, pointsPerBeat: model.pointsPerBeat
                     )
                     .equatable()
-                    .opacity(model.isSilent(track) || !track.playsNotes ? 0.25 : 0.6)
+                    .opacity((track.playsNotes ? 0.6 : 0.25) * model.presence(of: track))
                     .frame(height: row - 14)
                     .offset(y: Self.rulerHeight + row * Double(index) + 7)
                     .allowsHitTesting(false)
@@ -100,7 +132,7 @@ struct Timeline: View {
                         model.choose(track: track.id)
                         model.selectedClip = clip.id
                     }
-                    .opacity(model.isSilent(track) ? 0.35 : 1)
+                    .opacity(model.presence(of: track))
                     .frame(
                         width: max((clip.playingTake?.beats ?? 0) * model.pointsPerBeat, 8),
                         height: row - 10
@@ -117,7 +149,7 @@ struct Timeline: View {
                         model.choose(track: track.id)
                         model.selectedClip = groove.id
                     }
-                    .opacity(model.isSilent(track) ? 0.35 : 1)
+                    .opacity(model.presence(of: track))
                     .frame(width: Double(groove.bars) * pointsPerBar - 2, height: row - 10)
                     .offset(
                         x: groove.start * model.pointsPerBeat,
@@ -271,6 +303,10 @@ private struct TrackHeader: View {
                 symbol: track.muted ? "speaker.slash.fill" : "speaker.wave.2.fill",
                 isOn: track.muted, help: track.muted ? "Let it play" : "Silence this track"
             ) { model.send(.setMuted(track: track.id, !track.muted)) }
+            RowButton(
+                symbol: "flashlight.on.fill", isOn: track.id == model.status?.highlightedTrack,
+                help: "Make this track stand out (H)"
+            ) { model.toggleHighlight(track.id) }
             RowButton(
                 symbol: "headphones", isOn: track.solo,
                 help: track.solo ? "Hear all tracks" : "Hear only this track"

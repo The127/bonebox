@@ -11,7 +11,7 @@ out. Read it first.
 - `crates/project` has the song with its tracks, the undo tree and the files on disk.
 - `crates/drums` has the drum kits. It turns a drum track into one recording
   before it plays, so the audio thread has nothing more to do.
-- `crates/notes` reads MIDI files and finds the frets for a tab.
+- `crates/notes` reads MIDI files, finds the frets for a tab and writes sheet music.
 - `crates/synth` plays notes with the synthesizer of macOS, like the drums before
   the song starts and never on the audio thread.
 - `crates/studio` has every command the app knows. A command can be refused.
@@ -49,6 +49,9 @@ People use it on a trackpad with an instrument in their hands. Every action that
 belongs to playing has a single key, and its button is at least 44 points high.
 Show only what belongs to what the user is doing or clicked, at most one click
 deep. A problem is always visible.
+
+Esc always goes one step back. `stepBack` in `AppModel.swift` knows the order, so add
+new views and popovers there.
 
 All single keys rest while the cursor is in a text field. `Typing.swift` does that for
 every field, so a new one needs nothing.

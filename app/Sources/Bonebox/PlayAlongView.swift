@@ -9,19 +9,32 @@ struct PlayAlongView: View {
     let part: Notes.Track
 
     /// Where "now" is, from the left.
-    private static let now = 0.2
-    private static let pointsPerBeat = 130.0
+    private static let now = 0.25
     private static let topMargin = 34.0
 
     private var color: Color { Look.color(of: track.instrument) }
     private var isTab: Bool { !part.strings.isEmpty }
+    private var isSheet: Bool { model.readsSheet.contains(track.instrument) }
+
+    /// Fast parts get more room, so that the numbers don't lie on each other.
+    private var pointsPerBeat: Double {
+        let starts = part.notes.map(\.beat)
+        let gaps = zip(starts, starts.dropFirst()).map { $1 - $0 }.filter { $0 > 0.05 }.sorted()
+        guard !gaps.isEmpty else { return 130 }
+        return min(max(48 / gaps[gaps.count / 10], 110), 230)
+    }
 
     var body: some View {
         TimelineView(.animation(paused: model.activity == .stopped)) { time in
             Canvas { context, size in
                 let beat = model.beat(at: time.date)
                 drawBars(in: context, size: size, beat: beat)
-                if isTab {
+                if isSheet {
+                    let music = SheetMusic(
+                        sheet: part.sheet, color: color, pointsPerBeat: pointsPerBeat,
+                        now: Self.now, topMargin: Self.topMargin)
+                    music.draw(in: context, size: size, beat: beat)
+                } else if isTab {
                     drawTab(in: context, size: size, beat: beat)
                 } else {
                     drawNames(in: context, size: size, beat: beat)
@@ -32,8 +45,8 @@ struct PlayAlongView: View {
             }
         }
         .overlay(alignment: .bottomTrailing) {
-            if part.notes.contains(where: { $0.octaves > 0 }) {
-                Text("↑ is written an octave lower than your tuning goes")
+            if !isSheet, part.notes.contains(where: { $0.octaves > 0 }) {
+                Text("Some of this is too low for your tuning, so you see it an octave higher")
                     .font(.system(size: 13)).foregroundStyle(Look.soft).padding(12)
             }
         }
@@ -41,18 +54,18 @@ struct PlayAlongView: View {
     }
 
     private func x(_ beat: Double, now: Double, _ size: CGSize) -> Double {
-        size.width * Self.now + (beat - now) * Self.pointsPerBeat
+        size.width * Self.now + (beat - now) * pointsPerBeat
     }
 
     /// The notes that are on the screen.
     private func visible(at beat: Double, _ size: CGSize) -> [Notes.Note] {
-        let ahead = size.width / Self.pointsPerBeat
+        let ahead = size.width / pointsPerBeat
         return part.notes.filter { $0.beat + $0.beats > beat - ahead && $0.beat < beat + ahead }
     }
 
     /// Says when it goes on, if there is nothing to play for a while.
     private func drawRest(in context: GraphicsContext, size: CGSize, beat: Double) {
-        let ahead = size.width * (1 - Self.now) / Self.pointsPerBeat
+        let ahead = size.width * (1 - Self.now) / pointsPerBeat
         let isPlaying = part.notes.contains { $0.beat <= beat && beat < $0.beat + $0.beats }
         let next = part.notes.first { $0.beat > beat }
         guard !isPlaying, next.map({ $0.beat > beat + ahead }) ?? true else { return }
@@ -62,8 +75,8 @@ struct PlayAlongView: View {
     }
 
     private func drawBars(in context: GraphicsContext, size: CGSize, beat: Double) {
-        let first = Int((beat - size.width / Self.pointsPerBeat).rounded(.down))
-        for line in max(first, 0)...(max(first, 0) + Int(2 * size.width / Self.pointsPerBeat)) {
+        let first = Int((beat - size.width / pointsPerBeat).rounded(.down))
+        for line in max(first, 0)...(max(first, 0) + Int(2 * size.width / pointsPerBeat)) {
             let isBar = line % 4 == 0
             let place = x(Double(line), now: beat, size)
             let mark = CGRect(
@@ -90,11 +103,12 @@ struct PlayAlongView: View {
                 x: 0, y: y(string) - thickness / 2, width: size.width, height: thickness)
             context.fill(Path(line), with: .color(Look.line))
         }
+        drawShapes(in: context, size: size, beat: beat, y: y)
         for note in visible(at: beat, size) {
             guard let string = note.string, let fret = note.fret else { continue }
             let text = track.instrument == .violin ? Self.finger(for: fret) : "\(fret)"
             draw(
-                note, text: text + (note.octaves > 0 ? "↑" : ""),
+                note, text: text,
                 y: y(string), height: min(space - 8, 50), beat: beat, in: context, size: size)
         }
         // Over the notes, which slide away below.
@@ -104,6 +118,44 @@ struct PlayAlongView: View {
             let label = Text(name).font(.system(size: 22, weight: .bold, design: .rounded))
                 .foregroundStyle(Look.soft)
             context.draw(label, at: CGPoint(x: 26, y: y(string)))
+        }
+    }
+
+    /// Joins the notes of a chord to one shape, and says early where the hand goes.
+    private func drawShapes(
+        in context: GraphicsContext, size: CGSize, beat: Double, y: (Int) -> Double
+    ) {
+        var hand: Int?
+        for chord in chords(in: visible(at: beat, size)) {
+            let place = x(chord[0].beat, now: beat, size)
+            let strings = chord.compactMap(\.string)
+            if let low = strings.min(), let high = strings.max(), high > low {
+                let shape = CGRect(x: place + 14, y: y(high), width: 12, height: y(low) - y(high))
+                let isOver = beat >= chord[0].beat + chord[0].beats
+                context.fill(Path(shape), with: .color(color.opacity(isOver ? 0.15 : 0.45)))
+            }
+            // Open strings leave the hand where it is.
+            guard chord.contains(where: { ($0.fret ?? 0) > 0 }), let next = chord[0].hand else {
+                continue
+            }
+            if let last = hand, abs(next - last) >= 3, chord[0].beat > beat {
+                let hint = Text("Hand to fret \(next)")
+                    .font(.system(size: 15, weight: .semibold)).foregroundStyle(Look.bone)
+                context.draw(
+                    hint, at: CGPoint(x: place, y: y(part.strings.count - 1) - 42), anchor: .leading
+                )
+            }
+            hand = next
+        }
+    }
+
+    private func chords(in notes: [Notes.Note]) -> [[Notes.Note]] {
+        notes.reduce(into: []) { chords, note in
+            if let last = chords.last?.first, note.beat - last.beat < 0.03 {
+                chords[chords.count - 1].append(note)
+            } else {
+                chords.append([note])
+            }
         }
     }
 
@@ -134,7 +186,7 @@ struct PlayAlongView: View {
         let width = max(label.measure(in: size).width + 14, height * 0.8)
 
         let tail = CGRect(
-            x: start, y: y - height * 0.16, width: max(note.beats * Self.pointsPerBeat - 6, width),
+            x: start, y: y - height * 0.16, width: max(note.beats * pointsPerBeat - 6, width),
             height: height * 0.32)
         context.fill(
             Path(roundedRect: tail, cornerRadius: height * 0.16), with: .color(fill.opacity(0.45)))

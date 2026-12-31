@@ -679,6 +679,34 @@ fn the_app_plays_the_notes_until_there_is_a_recording() {
 }
 
 #[test]
+fn a_highlighted_track_stands_out_but_the_others_stay() {
+    // arrange
+    let mut room = with_band();
+    let [guitar, choir] = [0, 1].map(|index| room.studio.status().tracks[index].id);
+    room.run(&[Command::SetMuted { track: choir, on: true }]);
+    room.run(&[Command::SetVolume { track: guitar, value: 10.0 }]);
+    room.run(&[Command::SetLoop { bars: Some(1) }, Command::Play]);
+    room.wait_until(|status| status.beat > 1.0);
+    let loudest = |room: &mut Room| {
+        std::thread::sleep(Duration::from_millis(60));
+        let _ = room.studio.status();
+        std::thread::sleep(Duration::from_millis(150));
+        output_level(&room.studio.status())
+    };
+    let equal = loudest(&mut room);
+
+    // act
+    room.run(&[Command::Highlight { track: Some(choir) }]);
+    let behind = loudest(&mut room);
+    room.run(&[Command::Highlight { track: None }]);
+    let again = loudest(&mut room);
+
+    // assert
+    assert!(behind > 0.01 && behind < equal * 0.6, "equal {equal}, behind {behind}");
+    assert!(again > behind * 1.5, "again {again}, behind {behind}");
+}
+
+#[test]
 fn notes_for_one_track_come_from_the_instrument_that_fits() {
     // arrange
     let mut room = Room::new(Plays::Nothing);

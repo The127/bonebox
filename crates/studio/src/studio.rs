@@ -18,6 +18,8 @@ use crate::{
 };
 
 const SAVE_SETTINGS_AFTER: Duration = Duration::from_secs(1);
+/// How loud the other tracks are while one is highlighted. It's about 12 dB less.
+const STEP_BACK: f32 = 0.4;
 const START_PATIENCE: Duration = Duration::from_millis(500);
 /// A pass shorter than this is only the moment until you hit the key.
 const SHORTEST_PASS: Beats = Beats(1.0);
@@ -34,6 +36,7 @@ pub struct Studio {
     /// Where you hear yourself and record. It's the active track, except while
     /// that is a drum track.
     live_track: u32,
+    highlighted: Option<u32>,
     newest_clip: Option<u32>,
     /// What was played on a track before you went to another one.
     earlier_phrase: Option<Phrase>,
@@ -89,6 +92,7 @@ impl Studio {
             start_player,
             player: None,
             running: None,
+            highlighted: None,
             newest_clip: None,
             earlier_phrase: None,
             click: true,
@@ -211,6 +215,12 @@ impl Studio {
             Command::SetMuted { track, on } => {
                 self.change_settings(track, |settings| settings.muted = on)
             }
+            Command::Highlight { track } => {
+                track.map_or(Ok(()), |track| self.find_track(track))?;
+                self.highlighted = track;
+                self.apply_settings();
+                Ok(())
+            }
             Command::SetSolo { track, on } => {
                 self.change_settings(track, |settings| settings.solo = on)
             }
@@ -275,6 +285,7 @@ impl Studio {
             tracks: self.track_statuses(),
             active_track: self.active_track,
             live_track: self.live_track,
+            highlighted_track: self.highlighted,
             newest_clip: self.newest_clip,
             tuner: self.tuner.as_ref().map(Tuner::status),
             connected: self.player.as_ref().map(|player| player.describe()),
@@ -306,6 +317,7 @@ impl Studio {
         go(&mut self.session).map_err(Refused::because)?;
         self.playhead = 0;
         self.loop_bars = None;
+        self.highlighted = None;
         self.newest_clip = None;
         self.live_track = first_recorded(self.session.song());
         self.active_track = self.live_track;
@@ -684,7 +696,11 @@ impl Studio {
         let any_solo = tracks.iter().any(|track| track.settings.solo);
         for (index, TrackStatus { id, instrument, settings, .. }) in tracks.iter().enumerate() {
             let is_heard = !settings.muted && (settings.solo || !any_solo);
-            deck.set_track(index, player::amp(*instrument, settings, is_heard));
+            let mut amp = player::amp(*instrument, settings, is_heard);
+            if self.highlighted.is_some_and(|highlighted| highlighted != *id) {
+                amp.volume *= STEP_BACK;
+            }
+            deck.set_track(index, amp);
             if *id == self.live_track {
                 let hears_yourself = settings.hear_yourself && self.tuner.is_none();
                 deck.set_live(player::amp(*instrument, settings, hears_yourself));
@@ -709,6 +725,7 @@ impl Studio {
     /// Undo can take away the track that you are on.
     fn after_song_changed(&mut self) {
         let song = self.session.song();
+        self.highlighted = self.highlighted.filter(|track| song.track(*track).is_some());
         if song.track(self.live_track).is_none() {
             self.live_track = first_recorded(song);
         }

@@ -12,7 +12,7 @@ struct TunerView: View {
     private var isDone: Bool { tuner.strings.allSatisfy(\.inTune) }
 
     var body: some View {
-        HStack(spacing: 90) {
+        HStack(spacing: 60) {
             TunerHead(tuner: tuner) { model.send(.holdString($0)) }
             VStack(spacing: 24) {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -39,7 +39,7 @@ struct TunerView: View {
                 .font(.system(size: 14))
                 .foregroundStyle(Look.soft)
             }
-            .frame(width: 520)
+            .frame(width: 640)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -71,7 +71,8 @@ struct TunerView: View {
                 }
                 .buttonStyle(
                     BigButton(
-                        fill: isUsed ? Look.bone : Look.raised, text: isUsed ? .black : Look.ink)
+                        fill: isUsed ? Look.bone : Look.raised, text: isUsed ? .black : Look.ink,
+                        height: 40)
                 )
                 .accessibilityAddTraits(isUsed ? .isSelected : [])
             }
@@ -95,6 +96,7 @@ extension Tuning {
         case .halfStepDown: "Half step down"
         case .wholeStepDown: "Whole step down"
         case .dropD: "Drop D"
+        case .dropC: "Drop C"
         }
     }
 }

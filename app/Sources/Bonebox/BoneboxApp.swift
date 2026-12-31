@@ -54,6 +54,12 @@ struct SongCommands: Commands {
             Button(model.showsNotes ? "Hide Notes" : "Show Notes") { model.toggleNotes() }
                 .keyboardShortcut("n", modifiers: [])
                 .disabled(model.isRecording)
+            Button("Highlight Track") { model.toggleHighlight(model.track?.id) }
+                .keyboardShortcut("h", modifiers: [])
+                .disabled(model.isRecording)
+            Button("Follow the Song") { model.followAgain() }
+                .keyboardShortcut("f", modifiers: [])
+                .disabled(model.isRecording || model.follows)
             Button("Add Track…") { model.asksForInstrument = true }
                 .keyboardShortcut("a", modifiers: [])
                 .disabled(model.isRecording)

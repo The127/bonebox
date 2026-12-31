@@ -47,6 +47,9 @@ You hear the guitar as soon as the app is open. These keys do the rest:
 | K | Keeps what you just played, even if you didn't record |
 | A | Adds a track and asks what it's for |
 | T | Opens the tuner, if the track has strings |
+| H | Highlights the track. The others stay audible but step back. |
+| F | Follows the song again, after you scrolled away |
+| Esc | Goes one step back, out of whatever is open |
 | N | Shows the notes of the track, to play along |
 | L | Repeats four bars from the playhead on. Every pass becomes a take. |
 | B | Tap it with the beat to set the speed |
@@ -96,9 +99,13 @@ instrument gets its own track. The app plays the notes until you record the part
 yourself. From then on you hear your recording there.
 
 Press N to play along. The notes move towards you, as a tab for guitar, bass and
-violin and with their names for everything else. You see them while you record too.
-The tab follows your tuning. If a note is too low for it, you see it an octave
-higher with an arrow. For a violin the numbers are the fingers of the first position.
+violin and with their names for everything else. Every instrument can show sheet music
+instead, and a voice starts with it. You see the notes while you record too.
+
+The tab looks for the easiest way to play: it knows where your hand just was, how much
+time there is to move, how far fingers reach on each fret and that a riff should be
+played the same way every time. If a part goes lower than your tuning, the app
+suggests one that fits, like Drop C. For a violin the numbers are the fingers of the first position.
 
 To type a speed, click the BPM at the top. Tapping needs three taps or more, and the
 speed changes when you stop.
@@ -145,7 +152,7 @@ a single callback gets the guitar and fills the speakers.
 5. Drums in a step grid. This works, and sections will bring their own pattern.
 6. Notes to play along to, from MIDI files. This works.
 7. Notes from a MIDI keyboard, and a small piano roll to change them.
-8. Sheet music to print.
+8. Sheet music to print. The app can show it already.
 9. E-drums.
 10. A second view for a desk, next to the one for playing.
 

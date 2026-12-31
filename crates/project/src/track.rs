@@ -92,6 +92,9 @@ pub enum Tuning {
     WholeStepDown,
     /// Only the lowest string a whole step lower.
     DropD,
+    /// Everything a whole step lower, and the lowest string two. A power chord needs
+    /// only one finger, which is why heavy bands like it.
+    DropC,
 }
 
 impl Instrument {
@@ -108,7 +111,8 @@ impl Instrument {
         for (index, string) in strings.iter_mut().enumerate() {
             *string -= match tuning {
                 Tuning::HalfStepDown => 1,
-                Tuning::WholeStepDown => 2,
+                Tuning::DropC if index == 0 => 4,
+                Tuning::WholeStepDown | Tuning::DropC => 2,
                 Tuning::DropD if index == 0 => 2,
                 Tuning::Standard | Tuning::DropD => 0,
             };
@@ -120,9 +124,13 @@ impl Instrument {
     #[must_use]
     pub fn tunings(self) -> &'static [Tuning] {
         match self {
-            Self::Guitar | Self::Bass => {
-                &[Tuning::Standard, Tuning::HalfStepDown, Tuning::WholeStepDown, Tuning::DropD]
-            }
+            Self::Guitar | Self::Bass => &[
+                Tuning::Standard,
+                Tuning::HalfStepDown,
+                Tuning::WholeStepDown,
+                Tuning::DropD,
+                Tuning::DropC,
+            ],
             Self::Violin => &[Tuning::Standard],
             Self::Voice | Self::Drums | Self::Keys => &[],
         }
