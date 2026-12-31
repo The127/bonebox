@@ -12,6 +12,13 @@ enum Command: Encodable {
     case setTuner(Bool)
     case chooseTake(clip: Int, take: Int)
     case removeClip(Int)
+    case openSong(String)
+    case renameSong(String)
+    case importSong(path: String, name: String)
+    case importNotes(track: Int, path: String)
+    case setPlaysNotes(track: Int, Bool)
+    case setProgram(track: Int, Int)
+    case setInstrument(track: Int, Instrument)
     case holdString(Int?)
     case setTuning(track: Int, Tuning)
     case addTrack(Instrument)
@@ -36,7 +43,7 @@ enum Command: Encodable {
     private enum Key: String, CodingKey {
         case command, value, input, number, bar, bars, on, clip, take, track, instrument, string,
             tuning
-        case like, groove, style, drum, beat, strength, kit, path
+        case like, groove, style, drum, beat, strength, kit, path, name, program
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -77,6 +84,32 @@ enum Command: Encodable {
         case .removeClip(let clip):
             try name("remove_clip")
             try json.encode(clip, forKey: .clip)
+        case .openSong(let song):
+            try name("open_song")
+            try json.encode(song, forKey: .name)
+        case .renameSong(let song):
+            try name("rename_song")
+            try json.encode(song, forKey: .name)
+        case .importSong(let path, let song):
+            try name("import_song")
+            try json.encode(path, forKey: .path)
+            try json.encode(song, forKey: .name)
+        case .importNotes(let track, let path):
+            try name("import_notes")
+            try json.encode(track, forKey: .track)
+            try json.encode(path, forKey: .path)
+        case .setPlaysNotes(let track, let on):
+            try name("set_plays_notes")
+            try json.encode(track, forKey: .track)
+            try json.encode(on, forKey: .on)
+        case .setProgram(let track, let program):
+            try name("set_program")
+            try json.encode(track, forKey: .track)
+            try json.encode(program, forKey: .program)
+        case .setInstrument(let track, let instrument):
+            try name("set_instrument")
+            try json.encode(track, forKey: .track)
+            try json.encode(instrument, forKey: .instrument)
         case .holdString(let string):
             try name("hold_string")
             try json.encode(string, forKey: .string)
@@ -164,7 +197,7 @@ enum Command: Encodable {
 }
 
 enum Instrument: String, Codable, CaseIterable {
-    case guitar, bass, violin, voice, drums
+    case guitar, bass, violin, voice, drums, keys
 }
 
 /// From the top row of the grid to the bottom one.
@@ -203,7 +236,9 @@ enum Socket: String, Codable {
 
 struct Status: Decodable, Equatable {
     var song: String
+    var songs: [String]
     var revision: Int
+    var notesRevision: Int
     var activity: Activity
     var beat: Double
     var playheadBar: Int
@@ -226,12 +261,15 @@ struct Status: Decodable, Equatable {
         var name: String
         var instrument: Instrument
         var canTune: Bool
+        var hasNotes: Bool
+        var program: Int
         var gain: Float
         var volume: Float
         var input: Socket
         var hearYourself: Bool
         var muted: Bool
         var solo: Bool
+        var playsNotes: Bool
     }
 
     enum Activity: String, Decodable {
@@ -272,6 +310,28 @@ struct Status: Decodable, Equatable {
 
     struct Delay: Decodable, Equatable {
         var totalMs: Double
+    }
+}
+
+/// What there is to play.
+struct Notes: Decodable, Equatable {
+    var tracks: [Track] = []
+
+    struct Track: Decodable, Equatable, Identifiable {
+        var id: Int
+        /// From the lowest to the highest. Empty if there is no tab.
+        var strings: [String]
+        var notes: [Note]
+    }
+
+    struct Note: Decodable, Equatable {
+        var pitch: Int
+        var name: String
+        var beat: Double
+        var beats: Double
+        var string: Int?
+        var fret: Int?
+        var octaves: Int
     }
 }
 
@@ -380,6 +440,11 @@ final class Studio {
     func song() throws -> Song {
         guard let studio else { return Song() }
         return try decode(bonebox_song(studio))
+    }
+
+    func notes() throws -> Notes {
+        guard let studio else { return Notes() }
+        return try decode(bonebox_notes(studio))
     }
 
     private func decode<Value: Decodable>(_ json: UnsafeMutablePointer<CChar>) throws -> Value {

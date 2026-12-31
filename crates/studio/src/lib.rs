@@ -5,6 +5,8 @@
 
 mod command;
 mod drummer;
+mod guide;
+mod import;
 mod passes;
 mod player;
 mod session;
@@ -17,8 +19,8 @@ pub use bonebox_drums::Style;
 pub use bonebox_project::{Drum, Instrument, KitName, Settings, Socket, Tuning};
 pub use command::{Command, Refused};
 pub use status::{
-    Activity, ClipView, Connected, Delay, MarkerView, SongView, Status, TakeView, TrackStatus,
-    TrackView,
+    Activity, ClipView, Connected, Delay, MarkerView, NoteView, NotesView, SongView, Status,
+    TakeView, TrackNotesView, TrackStatus, TrackView,
 };
 pub use studio::Studio;
 pub use tuner::{Heard, StringStatus, TunerStatus};

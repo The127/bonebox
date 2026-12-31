@@ -13,6 +13,9 @@ struct SongWindow: View {
                 TunerView(model: model, tuner: tuner)
             } else if model.isRecording {
                 StageView(model: model)
+            } else if model.showsNotes, let track = model.track, let part = model.notes(of: track) {
+                NotesHeader(model: model, track: track)
+                PlayAlongView(model: model, track: track, part: part)
             } else {
                 Timeline(model: model)
                 panel
@@ -23,6 +26,13 @@ struct SongWindow: View {
         .ignoresSafeArea()
         .frame(minWidth: 960, minHeight: 620)
         .preferredColorScheme(.dark)
+        .dropDestination(for: URL.self) { files, _ in
+            guard let file = files.first(where: Midi.isMidi), !model.isRecording else {
+                return false
+            }
+            model.importSong(file)
+            return true
+        }
     }
 
     /// One click deep and never deeper: either the takes of what you clicked, or
@@ -35,8 +45,12 @@ struct SongWindow: View {
                 DrumsPanel(model: model, track: track, drums: drums)
             } else if let clip = model.clip {
                 TakesPanel(model: model, clip: clip)
-            } else if let track = model.liveTrack {
-                SoundPanel(model: model, track: track)
+            } else if let track = model.track {
+                if track.instrument == .keys {
+                    KeysPanel(model: model, track: track)
+                } else {
+                    SoundPanel(model: model, track: track)
+                }
             }
         }
         .padding(.horizontal, 20)
@@ -62,7 +76,7 @@ struct SongWindow: View {
                     "The sound comes from input \(input.index + 1), but this track listens to input \(input.other.index + 1)."
             ) {
                 Button("Use input \(input.index + 1)") {
-                    if let track = model.track { model.send(.setInput(track: track.id, input)) }
+                    if let track = model.liveTrack { model.send(.setInput(track: track.id, input)) }
                 }
                 .buttonStyle(BigButton(fill: Look.bone, text: .black))
             }
@@ -84,5 +98,32 @@ private struct Notice<Action: View>: View {
         .padding(.horizontal, 20)
         .padding(.vertical, 10)
         .background(Look.raised)
+    }
+}
+
+/// Says whose notes these are, and lets you choose who plays them.
+private struct NotesHeader: View {
+    let model: AppModel
+    let track: Status.Track
+
+    var body: some View {
+        HStack(spacing: 14) {
+            InstrumentIcon(instrument: track.instrument, color: Look.color(of: track.instrument))
+                .frame(width: 24, height: 44)
+            Text(track.name).font(.system(size: 18, weight: .semibold))
+            Spacer()
+            PlaysNotesToggle(model: model, track: track)
+            Button {
+                model.toggleNotes()
+            } label: {
+                HStack(spacing: 8) {
+                    Text("Back to the song")
+                    KeyHint(key: "N")
+                }
+            }
+            .buttonStyle(BigButton())
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 10)
     }
 }

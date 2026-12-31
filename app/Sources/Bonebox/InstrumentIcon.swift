@@ -86,6 +86,11 @@ struct InstrumentIcon: View {
             ellipse(15, 59, 20, 20)
             context.blendMode = .normal
             ellipse(20, 64, 10, 10)
+        case .keys:
+            box(4, 30, 42, 44, round: 3)
+            context.blendMode = .destinationOut
+            for x in [13.5, 24, 34.5] { box(x, 32, 2, 40) }
+            for x in [11.0, 21.5, 32] { box(x, 32, 7, 24, round: 1) }
         case .voice:
             break
         }
@@ -102,6 +107,7 @@ extension Instrument {
         case .bass, .violin: "4 strings"
         case .voice: "Microphone"
         case .drums: "The app plays"
+        case .keys: "Plays notes"
         }
     }
 }

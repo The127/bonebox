@@ -1,6 +1,8 @@
+use std::sync::Arc;
+
 use serde::{Deserialize, Serialize};
 
-use crate::{Clip, Drums};
+use crate::{Clip, Drums, Note};
 
 /// Everything that one instrument plays in the song.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -13,6 +15,13 @@ pub struct Track {
     pub instrument: Instrument,
     /// The places where something was recorded.
     pub clips: Vec<Clip>,
+    /// What somebody should play, sorted by time. The app plays it where there is
+    /// no recording.
+    #[serde(default, skip_serializing_if = "<[Note]>::is_empty")]
+    pub notes: Arc<[Note]>,
+    /// The sound of the notes, as a General MIDI number from 0 to 127.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub program: Option<u8>,
     /// Only a drum track has this.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drums: Option<Drums>,
@@ -32,22 +41,40 @@ pub enum Instrument {
     Voice,
     /// Drums that the app plays.
     Drums,
+    /// A piano, an organ, a choir or anything else that the app plays from notes.
+    Keys,
 }
 
 impl Instrument {
-    /// Whether you record it, unlike drums that the app plays.
+    /// Whether you record it, unlike drums and keys that the app plays.
     #[must_use]
     pub fn is_recorded(self) -> bool {
-        self != Self::Drums
+        !matches!(self, Self::Drums | Self::Keys)
     }
 
-    pub(crate) fn name(self) -> &'static str {
+    /// The usual sound for its notes, as a General MIDI number.
+    #[must_use]
+    pub fn program(self) -> u8 {
+        match self {
+            // Clean, because the amp of the track does the rest.
+            Self::Guitar => 27,
+            Self::Bass => 33,
+            Self::Violin => 40,
+            Self::Voice => 53,
+            Self::Drums | Self::Keys => 0,
+        }
+    }
+
+    /// Its name.
+    #[must_use]
+    pub fn name(self) -> &'static str {
         match self {
             Self::Guitar => "Guitar",
             Self::Bass => "Bass",
             Self::Violin => "Violin",
             Self::Voice => "Voice",
             Self::Drums => "Drums",
+            Self::Keys => "Keys",
         }
     }
 }
@@ -76,7 +103,7 @@ impl Instrument {
             Self::Guitar => vec![40, 45, 50, 55, 59, 64],
             Self::Bass => vec![28, 33, 38, 43],
             Self::Violin => vec![55, 62, 69, 76],
-            Self::Voice | Self::Drums => vec![],
+            Self::Voice | Self::Drums | Self::Keys => vec![],
         };
         for (index, string) in strings.iter_mut().enumerate() {
             *string -= match tuning {
@@ -97,13 +124,14 @@ impl Instrument {
                 &[Tuning::Standard, Tuning::HalfStepDown, Tuning::WholeStepDown, Tuning::DropD]
             }
             Self::Violin => &[Tuning::Standard],
-            Self::Voice | Self::Drums => &[],
+            Self::Voice | Self::Drums | Self::Keys => &[],
         }
     }
 }
 
 /// How a track sounds and what it listens to. Undo leaves this alone, so that it
 /// never turns a knob behind your back.
+#[expect(clippy::struct_excessive_bools, reason = "they don't depend on each other")]
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Settings {
     /// The distortion, or how loud a voice goes in. From 0 to 10.
@@ -121,6 +149,13 @@ pub struct Settings {
     /// How the strings are tuned.
     #[serde(default)]
     pub tuning: Tuning,
+    /// Whether the app plays the notes where there is no recording.
+    #[serde(default = "yes")]
+    pub plays_notes: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// A socket on the audio interface.
@@ -151,7 +186,7 @@ impl Settings {
         let gain = match instrument {
             Instrument::Guitar => 5.0,
             Instrument::Bass | Instrument::Violin | Instrument::Voice => 3.0,
-            Instrument::Drums => 0.0,
+            Instrument::Drums | Instrument::Keys => 0.0,
         };
         Self {
             gain,
@@ -162,6 +197,7 @@ impl Settings {
             muted: false,
             solo: false,
             tuning: Tuning::Standard,
+            plays_notes: true,
         }
     }
 }

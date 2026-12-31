@@ -7,7 +7,7 @@ struct Timeline: View {
     let model: AppModel
 
     static let rulerHeight = 58.0
-    private static let headerWidth = 220.0
+    private static let headerWidth = 236.0
     private static let beatsPerBar = 4.0
 
     private var pointsPerBar: Double { model.pointsPerBeat * Self.beatsPerBar }
@@ -18,13 +18,14 @@ struct Timeline: View {
         let ends =
             model.clips.flatMap(\.takes).map { $0.startBeat + $0.beats }
             + model.grooves.map { $0.start + Double($0.bars) * Self.beatsPerBar }
+            + model.notes.tracks.compactMap(\.notes.last).map { $0.beat + $0.beats }
         return max(32, Int((ends.max() ?? 0) / Self.beatsPerBar) + 16)
     }
 
     /// The rows share the space, but stay big enough to click.
     private func rowHeight(in height: Double) -> Double {
         let space = height - Self.rulerHeight
-        return min(max(space / Double(max(tracks.count, 1)), 76), 150)
+        return min(max(space / Double(max(tracks.count, 1)), 54), 150)
     }
 
     var body: some View {
@@ -36,7 +37,13 @@ struct Timeline: View {
                 HStack(alignment: .top, spacing: 0) {
                     headers(row: row)
                     ScrollView(.horizontal) { lanes(row: row, height: height) }
-                        .overlay { if model.clips.isEmpty, model.grooves.isEmpty { FirstSteps() } }
+                        .overlay {
+                            if model.clips.isEmpty, model.grooves.isEmpty,
+                                model.notes.tracks.isEmpty
+                            {
+                                FirstSteps()
+                            }
+                        }
                 }
                 .frame(height: height, alignment: .top)
             }
@@ -50,7 +57,12 @@ struct Timeline: View {
 
     private func headers(row: Double) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            AddTrack(model: model).frame(height: Self.rulerHeight).padding(.leading, 12)
+            AddTrack(model: model)
+                .frame(maxWidth: .infinity, minHeight: Self.rulerHeight, alignment: .leading)
+                .padding(.leading, 12)
+                .background(Look.panel)
+                .modifier(StaysAtTheTop())
+                .zIndex(1)
             ForEach(tracks) { track in
                 TrackHeader(model: model, track: track).frame(height: row)
             }
@@ -65,6 +77,19 @@ struct Timeline: View {
         ZStack(alignment: .topLeading) {
             grid(row: row)
             loopRegion(height: height)
+            ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
+                if let part = model.notes(of: track) {
+                    NotesStrip(
+                        notes: part.notes, color: Look.color(of: track.instrument),
+                        width: Double(bars) * pointsPerBar, pointsPerBeat: model.pointsPerBeat
+                    )
+                    .equatable()
+                    .opacity(model.isSilent(track) || !track.playsNotes ? 0.25 : 0.6)
+                    .frame(height: row - 14)
+                    .offset(y: Self.rulerHeight + row * Double(index) + 7)
+                    .allowsHitTesting(false)
+                }
+            }
             ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
                 let clips = model.song.tracks.first { $0.id == track.id }?.clips ?? []
                 ForEach(clips) { clip in
@@ -100,19 +125,20 @@ struct Timeline: View {
                 }
             }
             ForEach(model.song.markers) { marker in
-                MarkerFlag(number: marker.number, height: height) {
-                    model.send(.goToMarker(marker.number))
-                }
-                .offset(x: marker.beat * model.pointsPerBeat, y: 28)
+                Look.bone.opacity(0.6)
+                    .frame(width: 1, height: height)
+                    .offset(x: marker.beat * model.pointsPerBeat)
+                    .allowsHitTesting(false)
             }
             playhead(height: height)
+            ruler.modifier(StaysAtTheTop())
         }
         .frame(width: Double(bars) * pointsPerBar, height: height, alignment: .topLeading)
     }
 
     private func grid(row: Double) -> some View {
         let active = tracks.firstIndex { $0.id == model.status?.activeTrack } ?? 0
-        return Canvas { context, size in
+        return TiledCanvas(width: Double(bars) * pointsPerBar) { context, size, part in
             let activeRow = CGRect(
                 x: 0, y: Self.rulerHeight + row * Double(active), width: size.width, height: row)
             context.fill(Path(activeRow), with: .color(Look.raised.opacity(0.45)))
@@ -121,16 +147,10 @@ struct Timeline: View {
                 let line = CGRect(x: 0, y: y, width: size.width, height: 1)
                 context.fill(Path(line), with: .color(Look.raised))
             }
-            let labelEvery = pointsPerBar < 40 ? 4 : 1
-            for bar in 0..<bars {
-                let x = Double(bar) * pointsPerBar
-                let line = CGRect(x: x, y: 0, width: 1, height: size.height)
+            for bar in barNumbers(in: part) {
+                let line = CGRect(
+                    x: Double(bar) * pointsPerBar, y: 0, width: 1, height: size.height)
                 context.fill(Path(line), with: .color(bar % 4 == 0 ? Look.line : Look.raised))
-                if bar % labelEvery == 0 {
-                    let number = Text("\(bar + 1)").font(.system(size: 12)).foregroundStyle(
-                        Look.soft)
-                    context.draw(number, at: CGPoint(x: x + 6, y: 17), anchor: .leading)
-                }
             }
         }
         .contentShape(.rect)
@@ -140,11 +160,49 @@ struct Timeline: View {
                 if tap.location.y > Self.rulerHeight, tracks.indices.contains(row) {
                     model.choose(track: tracks[row].id)
                 }
-                model.selectedClip = nil
-                model.send(.setPlayhead(bar: Int(tap.location.x / pointsPerBar)))
+                movePlayhead(to: tap.location.x)
             }
         )
         .accessibilityLabel("Bars")
+    }
+
+    /// The bar numbers and the markers. They stay visible while you scroll down.
+    private var ruler: some View {
+        ZStack(alignment: .topLeading) {
+            TiledCanvas(width: Double(bars) * pointsPerBar) { context, size, part in
+                let labelEvery = pointsPerBar < 40 ? 4 : 1
+                for bar in barNumbers(in: part) {
+                    let x = Double(bar) * pointsPerBar
+                    let line = CGRect(x: x, y: 0, width: 1, height: size.height)
+                    context.fill(Path(line), with: .color(bar % 4 == 0 ? Look.line : Look.raised))
+                    if bar % labelEvery == 0 {
+                        let number = Text("\(bar + 1)").font(.system(size: 12))
+                            .foregroundStyle(Look.soft)
+                        context.draw(number, at: CGPoint(x: x + 6, y: 17), anchor: .leading)
+                    }
+                }
+            }
+            .background(Look.ground)
+            .contentShape(.rect)
+            .gesture(SpatialTapGesture().onEnded { movePlayhead(to: $0.location.x) })
+            loopRegion(height: Self.rulerHeight)
+            ForEach(model.song.markers) { marker in
+                MarkerFlag(number: marker.number) { model.send(.goToMarker(marker.number)) }
+                    .offset(x: marker.beat * model.pointsPerBeat, y: 28)
+            }
+            playhead(height: Self.rulerHeight)
+        }
+        .frame(height: Self.rulerHeight)
+    }
+
+    private func barNumbers(in part: ClosedRange<Double>) -> Range<Int> {
+        let first = max(Int(part.lowerBound / pointsPerBar), 0)
+        return first..<max(min(Int(part.upperBound / pointsPerBar) + 1, bars), first)
+    }
+
+    private func movePlayhead(to x: Double) {
+        model.selectedClip = nil
+        model.send(.setPlayhead(bar: Int(x / pointsPerBar)))
     }
 
     @ViewBuilder private func loopRegion(height: Double) -> some View {
@@ -181,13 +239,18 @@ private struct TrackHeader: View {
                 model.choose(track: track.id)
                 if track.instrument == .drums { model.selectNearestGroove() }
             } label: {
-                HStack(spacing: 12) {
+                HStack(spacing: 10) {
                     InstrumentIcon(
                         instrument: track.instrument, color: Look.color(of: track.instrument)
                     )
-                    .frame(width: 28, height: 54)
+                    .frame(width: 28)
+                    .frame(maxHeight: 54)
+                    .padding(.vertical, 5)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(track.name).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                        Text(track.name)
+                            .font(.system(size: track.name.count > 8 ? 13 : 15, weight: .semibold))
+                            .lineLimit(isLive ? 1 : 2)
+                            .help(track.name)
                         if isLive {
                             Label("Ready", systemImage: "circle.fill")
                                 .font(.system(size: 12))
@@ -240,7 +303,7 @@ private struct RowButton: View {
             Image(systemName: symbol)
                 .font(.system(size: 14))
                 .foregroundStyle(isOn ? .black : Look.soft)
-                .frame(width: 36, height: 36)
+                .frame(width: 32, height: 36)
                 .background(isOn ? Look.bone : .clear, in: .rect(cornerRadius: 9))
                 .contentShape(.rect)
         }
@@ -273,7 +336,6 @@ private struct AddTrack: View {
 
 private struct MarkerFlag: View {
     let number: Int
-    let height: Double
     let goThere: () -> Void
 
     var body: some View {
@@ -290,13 +352,43 @@ private struct MarkerFlag: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .background(alignment: .topLeading) {
-            Look.bone.opacity(0.6)
-                .frame(width: 1, height: max(height - 28, 0))
-                .allowsHitTesting(false)
-        }
         .help("Go to marker \(number). With the playhead here, M removes it.")
         .accessibilityLabel("Go to marker \(number)")
+    }
+}
+
+/// Keeps a view at the top edge while everything else scrolls down.
+private struct StaysAtTheTop: ViewModifier {
+    func body(content: Content) -> some View {
+        content.visualEffect { content, place in
+            content.offset(y: max(-place.frame(in: .scrollView(axis: .vertical)).minY, 0))
+        }
+    }
+}
+
+/// The notes of a track, high ones at the top. Recordings lie over them.
+private struct NotesStrip: View, Equatable {
+    let notes: [Notes.Note]
+    let color: Color
+    let width: Double
+    let pointsPerBeat: Double
+
+    var body: some View {
+        let lowest = notes.map(\.pitch).min() ?? 0
+        let highest = notes.map(\.pitch).max() ?? 0
+        let steps = Double(max(highest - lowest, 8) + 1)
+        TiledCanvas(width: width) { context, size, part in
+            let height = max(size.height / steps, 2)
+            var path = Path()
+            for note in notes {
+                let x = note.beat * pointsPerBeat
+                let length = max(note.beats * pointsPerBeat - 1, 2)
+                guard x < part.upperBound, x + length > part.lowerBound else { continue }
+                let y = Double(highest - note.pitch) / steps * (size.height - height)
+                path.addRect(CGRect(x: x, y: y, width: length, height: height))
+            }
+            context.fill(path, with: .color(color))
+        }
     }
 }
 
@@ -310,19 +402,9 @@ private struct GrooveBox: View {
 
     var body: some View {
         Button(action: select) {
-            Canvas { context, size in
-                let beats = Double(groove.bars * 4)
-                let length = Double(groove.pattern.bars * 4)
-                let row = size.height / Double(Drum.allCases.count)
-                for start in stride(from: 0, to: beats, by: length) {
-                    for hit in groove.pattern.hits where start + hit.at < beats {
-                        let index = Double(Drum.allCases.firstIndex(of: hit.drum) ?? 0)
-                        let mark = CGRect(
-                            x: (start + hit.at) / beats * size.width + 1, y: index * row + 1,
-                            width: 3, height: max(row - 2, 2))
-                        context.fill(
-                            Path(mark), with: .color(color.opacity(0.35 + hit.strength * 0.65)))
-                    }
+            GeometryReader { space in
+                TiledCanvas(width: space.size.width) { context, size, part in
+                    draw(in: context, size: size, part: part)
                 }
             }
             .padding(5)
@@ -336,6 +418,21 @@ private struct GrooveBox: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Beat, \(groove.bars) bars")
+    }
+
+    private func draw(in context: GraphicsContext, size: CGSize, part: ClosedRange<Double>) {
+        let beats = Double(groove.bars * 4)
+        let length = Double(groove.pattern.bars * 4)
+        let row = size.height / Double(Drum.allCases.count)
+        for start in stride(from: 0, to: beats, by: length) {
+            for hit in groove.pattern.hits where start + hit.at < beats {
+                let x = (start + hit.at) / beats * size.width + 1
+                guard part.contains(x) else { continue }
+                let index = Double(Drum.allCases.firstIndex(of: hit.drum) ?? 0)
+                let mark = CGRect(x: x, y: index * row + 1, width: 3, height: max(row - 2, 2))
+                context.fill(Path(mark), with: .color(color.opacity(0.35 + hit.strength * 0.65)))
+            }
+        }
     }
 }
 

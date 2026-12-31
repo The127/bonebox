@@ -9,9 +9,13 @@ use bonebox_project::{
 };
 
 use crate::drummer::Drummer;
+use crate::guide::{Guide, Guides};
 use crate::passes::{Pass, best};
+use crate::tuner::NAMES;
 use crate::writer::Written;
-use crate::{ClipView, MarkerView, SongView, TakeView, TrackView};
+use crate::{
+    ClipView, MarkerView, NoteView, NotesView, SongView, TakeView, TrackNotesView, TrackView,
+};
 
 const PEAKS_PER_SECOND: f64 = 40.0;
 
@@ -22,6 +26,10 @@ pub(crate) struct Session {
     history: History,
     recordings: HashMap<String, Arc<[f32]>>,
     drummer: Drummer,
+    guides: Guides,
+    /// The names of all songs in the library.
+    names: Vec<String>,
+    notes_revision: u64,
     /// By the id of the track. Removed tracks keep theirs for undo.
     settings: BTreeMap<u32, Settings>,
     saved_settings: BTreeMap<u32, Settings>,
@@ -36,10 +44,44 @@ impl Session {
 
     /// Saves this song and starts an empty one.
     pub(crate) fn start_new_song(&mut self) -> Result<(), FolderError> {
+        self.go_to(Folder::create)
+    }
+
+    /// Saves this song and opens another one.
+    pub(crate) fn open_song(&mut self, name: &str) -> Result<(), FolderError> {
+        self.go_to(|library| Folder::open(library, name))
+    }
+
+    /// Saves this song and starts one that is already written.
+    pub(crate) fn start_song(
+        &mut self,
+        name: &str,
+        song: &Song,
+        settings: &BTreeMap<u32, Settings>,
+    ) -> Result<(), FolderError> {
+        self.go_to(|library| {
+            let folder = Folder::create_named(library, name)?;
+            folder.save(song, settings)?;
+            Ok(folder)
+        })
+    }
+
+    pub(crate) fn rename(&mut self, name: &str) -> Result<(), FolderError> {
+        self.folder.rename(name)?;
+        self.names = Folder::names(&self.library)?;
+        Ok(())
+    }
+
+    fn go_to(
+        &mut self,
+        find: impl FnOnce(&Path) -> Result<Folder, FolderError>,
+    ) -> Result<(), FolderError> {
         self.save()?;
-        let folder = Folder::create(&self.library)?;
+        let folder = find(&self.library)?;
         let next = Self::with_folder(self.library.clone(), folder)?;
-        *self = Self { revision: self.revision + 1, ..next };
+        *self =
+            Self { revision: self.revision + 1, notes_revision: self.notes_revision + 1, ..next };
+        // The song that was changed last opens at the next start.
         self.save()
     }
 
@@ -60,6 +102,7 @@ impl Session {
             }
         }
         let history = History::new(song);
+        let names = Folder::names(&library)?;
         let saved_settings = settings.clone();
         Ok(Self {
             library,
@@ -67,6 +110,9 @@ impl Session {
             history,
             recordings,
             drummer: Drummer::default(),
+            guides: Guides::default(),
+            names,
+            notes_revision: 1,
             settings,
             saved_settings,
             revision: 1,
@@ -81,6 +127,19 @@ impl Session {
         self.history.song()
     }
 
+    pub(crate) fn names(&self) -> &[String] {
+        &self.names
+    }
+
+    pub(crate) fn notes_revision(&self) -> u64 {
+        self.notes_revision
+    }
+
+    /// The tuning changes the tabs.
+    pub(crate) fn notes_changed(&mut self) {
+        self.notes_revision += 1;
+    }
+
     pub(crate) fn history(&self) -> &History {
         &self.history
     }
@@ -90,19 +149,32 @@ impl Session {
     }
 
     pub(crate) fn change(&mut self, song: Song) -> Result<(), FolderError> {
+        let before = Arc::clone(self.song());
         self.history.change(song);
-        self.revision += 1;
+        self.changed_from(&before);
         self.save()
     }
 
     /// Returns `false` if there was nothing to undo or redo.
     pub(crate) fn step(&mut self, step: fn(&mut History) -> bool) -> Result<bool, FolderError> {
+        let before = Arc::clone(self.song());
         let moved = step(&mut self.history);
         if moved {
-            self.revision += 1;
+            self.changed_from(&before);
             self.save()?;
         }
         Ok(moved)
+    }
+
+    fn changed_from(&mut self, before: &Song) {
+        self.revision += 1;
+        let notes = |song: &Song| {
+            let tracks = song.tracks.iter();
+            tracks.map(|t| (t.id, t.instrument, Arc::clone(&t.notes))).collect::<Vec<_>>()
+        };
+        if notes(before) != notes(self.song()) {
+            self.notes_revision += 1;
+        }
     }
 
     pub(crate) fn save(&mut self) -> Result<(), FolderError> {
@@ -172,6 +244,29 @@ impl Session {
     /// track that is being recorded.
     pub(crate) fn parts(&mut self, sample_rate: f64, without: Option<u32>) -> Vec<Vec<Part>> {
         let song = Arc::clone(self.song());
+        let wanted = song.tracks.iter().filter(|track| {
+            !track.notes.is_empty()
+                && without != Some(track.id)
+                && self.settings(track.id).plays_notes
+        });
+        let guides: Vec<_> = wanted
+            .map(|track| {
+                let recorded = track.clips.iter().filter_map(Clip::playing_take).map(|take| {
+                    let start = song.tempo.to_frames(take.start, sample_rate);
+                    start..start + take.frames.cast_signed()
+                });
+                let guide = Guide {
+                    notes: Arc::clone(&track.notes),
+                    program: track.program.unwrap_or(track.instrument.program()),
+                    tempo: song.tempo,
+                    recorded: recorded.collect(),
+                };
+                (track.id, guide)
+            })
+            .collect();
+        let with_guide: Vec<u32> = guides.iter().map(|(track, _)| *track).collect();
+        self.guides.prepare(guides, sample_rate);
+
         let part = |take: &Take| {
             Some(Part {
                 start: song.tempo.to_frames(take.start, sample_rate),
@@ -187,7 +282,12 @@ impl Session {
                 return vec![Part { start: 0, source, frames }];
             }
             let clips = track.clips.iter().filter(|_| without != Some(track.id));
-            clips.filter_map(Clip::playing_take).filter_map(part).collect()
+            let takes = clips.filter_map(Clip::playing_take).filter_map(part);
+            // The guide comes first, so that a recording plays over it.
+            let guide =
+                with_guide.contains(&track.id).then(|| self.guides.sound(track.id)).flatten();
+            let guide = guide.map(|source| Part { start: 0, frames: 0..source.len(), source });
+            guide.into_iter().chain(takes).collect()
         });
         tracks.collect()
     }
@@ -218,7 +318,12 @@ impl Session {
         });
         let grooves = song.tracks.iter().filter_map(|track| track.drums.as_ref());
         let grooves = grooves.flat_map(|drums| &drums.grooves).map(bonebox_project::Groove::end);
-        takes.chain(grooves).fold(Beats(0.0), |last, end| if end > last { end } else { last })
+        let notes = song.tracks.iter().flat_map(|track| track.notes.iter());
+        let notes = notes.map(|note| note.at + note.length);
+        takes
+            .chain(grooves)
+            .chain(notes)
+            .fold(Beats(0.0), |last, end| if end > last { end } else { last })
     }
 
     pub(crate) fn view(&self) -> SongView {
@@ -233,6 +338,29 @@ impl Session {
             tracks: tracks.collect(),
             markers: markers.map(|m| MarkerView { number: m.number, beat: m.start.0 }).collect(),
         }
+    }
+
+    pub(crate) fn view_notes(&self) -> NotesView {
+        let with_notes = self.song().tracks.iter().filter(|track| !track.notes.is_empty());
+        let tracks = with_notes.map(|track| {
+            let strings = track.instrument.strings(self.settings(track.id).tuning);
+            let places = bonebox_notes::tab(&track.notes, &strings);
+            let notes = track.notes.iter().zip(places).map(|(note, place)| NoteView {
+                pitch: note.pitch,
+                name: name_of(note.pitch),
+                beat: note.at.0,
+                beats: note.length.0,
+                string: place.map(|place| place.string),
+                fret: place.map(|place| place.fret),
+                octaves: place.map_or(0, |place| place.octaves),
+            });
+            TrackNotesView {
+                id: track.id,
+                strings: strings.iter().map(|pitch| name_of(*pitch)).collect(),
+                notes: notes.collect(),
+            }
+        });
+        NotesView { tracks: tracks.collect() }
     }
 
     fn view_clip(&self, clip: &Clip) -> ClipView {
@@ -256,6 +384,10 @@ impl Session {
             missing: samples.is_none(),
         }
     }
+}
+
+fn name_of(pitch: u8) -> &'static str {
+    NAMES[usize::from(pitch % 12)]
 }
 
 fn clips(song: &Song) -> impl Iterator<Item = &Clip> {

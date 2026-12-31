@@ -52,6 +52,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "bonebox-notes"
+version = "0.1.0"
+dependencies = [
+ "bonebox-project",
+ "midly",
+]
+
+[[package]]
 name = "bonebox-project"
 version = "0.1.0"
 dependencies = [
@@ -67,10 +75,20 @@ version = "0.1.0"
 dependencies = [
  "bonebox-drums",
  "bonebox-engine",
+ "bonebox-notes",
  "bonebox-project",
+ "bonebox-synth",
  "serde",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "bonebox-synth"
+version = "0.1.0"
+dependencies = [
+ "objc2-audio-toolbox",
+ "objc2-core-audio-types",
 ]
 
 [[package]]
@@ -147,12 +165,35 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
+name = "midly"
+version = "0.5.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "207d755f4cb882d20c4da58d707ca9130a0c9bc5061f657a4f299b8e36362b7a"
+
+[[package]]
 name = "objc2"
 version = "0.6.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "08849bbd4767dfae9457696856ae1c84fe4e0281bbe4a7abff2d0e06fb7981f8"
 dependencies = [
  "objc2-encode",
+]
+
+[[package]]
+name = "objc2-audio-toolbox"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6948501a91121d6399b79abaa33a8aa4ea7857fe019f341b8c23ad6e81b79b08"
+dependencies = [
+ "bitflags",
+ "block2",
+ "dispatch2",
+ "libc",
+ "objc2",
+ "objc2-core-audio",
+ "objc2-core-audio-types",
+ "objc2-core-foundation",
+ "objc2-foundation",
 ]
 
 [[package]]

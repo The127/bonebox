@@ -13,6 +13,46 @@ struct StageView: View {
     private var bar: Int { Int((beat / 4).rounded(.down)) }
 
     var body: some View {
+        if let track = model.liveTrack, let part = model.notes(of: track) {
+            VStack(spacing: 0) {
+                overview
+                PlayAlongView(model: model, track: track, part: part)
+            }
+        } else {
+            big
+        }
+    }
+
+    /// One line, so that the notes get all the room.
+    private var overview: some View {
+        HStack(spacing: 24) {
+            Text(isCountingIn ? "\(beatInBar)" : "\(bar + 1)")
+                .font(.system(size: 54, weight: .heavy, design: .rounded))
+                .monospacedDigit()
+                .frame(minWidth: 80)
+            beats
+            Text(isCountingIn ? "Get ready" : "Recording")
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(isCountingIn ? Look.soft : Look.record)
+            Spacer()
+            LevelMeter(level: model.inputMeter, hasScale: true).frame(width: 320)
+        }
+        .padding(.horizontal, 28)
+        .padding(.vertical, 12)
+    }
+
+    private var beats: some View {
+        HStack(spacing: 16) {
+            ForEach(1..<5) { number in
+                Circle()
+                    .fill(number == beatInBar ? Look.ink : Look.raised)
+                    .frame(width: 26, height: 26)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private var big: some View {
         VStack(spacing: 24) {
             Spacer()
             Text(isCountingIn ? "Get ready, \(model.liveTrack?.name ?? "")" : headline)
@@ -22,14 +62,7 @@ struct StageView: View {
                 .font(.system(size: 190, weight: .heavy, design: .rounded))
                 .monospacedDigit()
                 .frame(height: 180)
-            HStack(spacing: 16) {
-                ForEach(1..<5) { number in
-                    Circle()
-                        .fill(number == beatInBar ? Look.ink : Look.raised)
-                        .frame(width: 26, height: 26)
-                }
-            }
-            .accessibilityHidden(true)
+            beats
             HStack(alignment: .top, spacing: 16) {
                 LevelMeter(level: model.inputMeter, hasScale: true)
                 PeakReadout(level: model.inputMeter) { model.resetMeters() }

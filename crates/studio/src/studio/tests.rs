@@ -598,6 +598,123 @@ fn a_sample_of_your_own_replaces_a_drum_and_stays_after_a_restart() {
     assert!((sound[100] - 0.8).abs() < 0.01, "it's as loud as the kit");
 }
 
+/// A MIDI file at 240 beats per minute. Each instrument has a channel, a name, a
+/// sound and one note for eight beats.
+fn midi_file(folder: &std::path::Path, instruments: &[(u8, &str, u8, u8)]) -> PathBuf {
+    let chunk = |kind: &[u8], body: &[u8]| {
+        [kind, &u32::try_from(body.len()).unwrap().to_be_bytes(), body].concat()
+    };
+    // Twelve ticks to a beat keep every time in one byte.
+    let tracks = u8::try_from(instruments.len() + 1).unwrap();
+    let mut file = chunk(b"MThd", &[0, 1, 0, tracks, 0, 12]);
+    file.extend(chunk(b"MTrk", &[0, 0xFF, 0x51, 3, 0x03, 0xD0, 0x90, 0, 0xFF, 0x2F, 0]));
+    for (channel, name, program, pitch) in instruments {
+        let length = u8::try_from(name.len()).unwrap();
+        let mut body = [&[0, 0xFF, 3, length], name.as_bytes()].concat();
+        body.extend([0, 0xC0 | channel, *program, 0, 0x90 | channel, *pitch, 100]);
+        body.extend([96, 0x80 | channel, *pitch, 0, 0, 0xFF, 0x2F, 0]);
+        file.extend(chunk(b"MTrk", &body));
+    }
+    let path = folder.join("band.mid");
+    std::fs::write(&path, file).unwrap();
+    path
+}
+
+fn with_band() -> Room {
+    let mut room = Room::new(Plays::Nothing);
+    let band = [(0, "Rhythm guitar", 29, 40), (1, "Choir", 52, 60), (9, "Drums", 0, 36)];
+    let path = midi_file(room.library.path(), &band);
+    room.run(&[Command::ImportSong { path, name: "Let Go".to_owned() }]);
+    room.run(&[Command::SetClick { on: false }]);
+    room
+}
+
+#[test]
+fn a_midi_file_becomes_a_song_with_all_instruments() {
+    // act
+    let mut room = with_band();
+
+    // assert
+    let status = room.studio.status();
+    let tracks: Vec<_> =
+        status.tracks.iter().map(|t| (t.name.as_str(), t.instrument, t.has_notes)).collect();
+    assert_eq!(
+        tracks,
+        [
+            ("Rhythm guitar", Instrument::Guitar, true),
+            ("Choir", Instrument::Keys, true),
+            ("Drums", Instrument::Drums, false),
+        ]
+    );
+    assert_eq!((status.song.as_str(), status.tempo), ("Let Go", 240.0));
+    let notes = room.studio.notes();
+    assert_eq!(
+        (notes.tracks[0].notes[0].string, notes.tracks[0].notes[0].fret),
+        (Some(0), Some(0))
+    );
+    assert_eq!(notes.tracks[1].strings, Vec::<&str>::new());
+}
+
+#[test]
+fn the_app_plays_the_notes_until_there_is_a_recording() {
+    // arrange
+    let mut room = with_band();
+    let guitar = room.studio.active_track;
+    room.run(&[Command::SetSolo { track: guitar, on: true }]);
+    room.run(&[Command::SetVolume { track: guitar, value: 10.0 }]);
+
+    // act
+    room.run(&[Command::Play]);
+    room.wait_until(|status| status.beat > 0.5 && output_level(status) > 0.1);
+    room.run(&[Command::Record]);
+    room.wait_until(|status| status.beat > 7.0);
+    room.run(&[Command::Stop, Command::Play]);
+    room.wait_until(|status| status.beat > 1.0);
+    let _ = room.studio.status();
+    room.wait_until(|status| status.beat > 4.0);
+
+    // assert
+    let covered = output_level(&room.studio.status());
+    assert!(covered < 0.01, "the silent recording doesn't take over: {covered}");
+}
+
+#[test]
+fn notes_for_one_track_come_from_the_instrument_that_fits() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    let path = midi_file(room.library.path(), &[(0, "Piano", 0, 60), (1, "Lead guitar", 30, 64)]);
+    let track = room.studio.active_track;
+
+    // act
+    room.run(&[Command::ImportNotes { track, path: path.clone() }]);
+    room.run(&[Command::AddTrack { instrument: Instrument::Violin }]);
+    let track = room.studio.active_track;
+    let refused = room.studio.execute(Command::ImportNotes { track, path });
+
+    // assert
+    assert_eq!(room.studio.notes().tracks[0].notes[0].pitch, 64);
+    let expected = "Nothing in this file fits Violin. It has Piano, Lead guitar.";
+    assert_eq!(refused, Err(Refused(expected.to_owned())));
+}
+
+#[test]
+fn goes_back_to_an_earlier_song() {
+    // arrange
+    let mut room = with_band();
+
+    // act
+    room.run(&[Command::OpenSong { name: "Song 1".to_owned() }]);
+    room.run(&[Command::RenameSong { name: "Stein".to_owned() }]);
+    let status = room.studio.status();
+    let missing = room.studio.execute(Command::OpenSong { name: "Song 1".to_owned() });
+
+    // assert
+    assert_eq!((status.song.as_str(), status.tracks.len()), ("Stein", 1));
+    assert_eq!(status.songs, ["Let Go", "Stein"]);
+    assert!(missing.is_err());
+    assert_eq!(room.studio.status().song, "Stein");
+}
+
 #[test]
 fn undoing_a_new_track_goes_back_to_one_that_exists() {
     // arrange

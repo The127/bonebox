@@ -96,6 +96,19 @@ pub unsafe extern "C" fn bonebox_song(studio: *const Studio) -> *mut c_char {
     text(serde_json::to_string(&song).unwrap_or_default())
 }
 
+/// Returns what there is to play as JSON. It goes back with `bonebox_free_text`.
+///
+/// # Safety
+///
+/// `studio` comes from `bonebox_open`, and no other thread uses it at the same
+/// time.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bonebox_notes(studio: *const Studio) -> *mut c_char {
+    // SAFETY: The caller promises it.
+    let notes = unsafe { &*studio }.notes();
+    text(serde_json::to_string(&notes).unwrap_or_default())
+}
+
 /// Frees a text that one of the other functions returned.
 ///
 /// # Safety

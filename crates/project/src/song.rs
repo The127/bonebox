@@ -1,6 +1,8 @@
+use std::sync::Arc;
+
 use serde::{Deserialize, Serialize};
 
-use crate::{Beats, Drums, Groove, Instrument, Pattern, Tempo, Track};
+use crate::{Beats, Drums, Groove, Instrument, Note, Pattern, Tempo, Track};
 
 /// One state of the song. An edit makes a new one and leaves the old one as it
 /// is, so undo only has to go back to it.
@@ -103,6 +105,8 @@ impl Song {
             instrument,
             clips,
             drums: None,
+            notes: Arc::default(),
+            program: None,
         });
         song
     }
@@ -114,7 +118,15 @@ impl Song {
         let id = song.next_id();
         let name = song.free_name(instrument.name());
         let drums = (instrument == Instrument::Drums).then(Drums::default);
-        song.tracks.push(Track { id, name, instrument, clips: Vec::new(), drums });
+        song.tracks.push(Track {
+            id,
+            name,
+            instrument,
+            clips: Vec::new(),
+            notes: Arc::default(),
+            program: None,
+            drums,
+        });
         (song, id)
     }
 
@@ -126,6 +138,57 @@ impl Song {
         song.tracks.retain(|other| other.id != track);
         let can_record = song.tracks.iter().any(|track| track.instrument.is_recorded());
         (song.tracks.len() < self.tracks.len() && can_record).then_some(song)
+    }
+
+    /// Gives a track a name of its own. Returns `None` if it doesn't exist.
+    #[must_use]
+    pub fn with_track_name(&self, track: u32, name: &str) -> Option<Self> {
+        let mut song = self.clone();
+        let index = song.tracks.iter().position(|other| other.id == track)?;
+        // It may keep the name that it has.
+        song.tracks[index].name.clear();
+        let name = song.free_name(name);
+        song.tracks[index].name = name;
+        Some(song)
+    }
+
+    /// Changes what a track is for. Returns `None` if it doesn't exist, or if it
+    /// would become the only track that can't be recorded or if it's a drum track.
+    #[must_use]
+    pub fn with_instrument(&self, track: u32, instrument: Instrument) -> Option<Self> {
+        let mut song = self.clone();
+        let track = song.tracks.iter_mut().find(|other| other.id == track)?;
+        let is_drums = |instrument| instrument == Instrument::Drums;
+        // Recordings would have nowhere to go.
+        let loses_clips = !track.clips.is_empty() && !instrument.is_recorded();
+        if is_drums(track.instrument) || is_drums(instrument) || loses_clips {
+            return None;
+        }
+        track.instrument = instrument;
+        song.tracks.iter().any(|track| track.instrument.is_recorded()).then_some(song)
+    }
+
+    /// Replaces the notes of a track, and their sound. Returns `None` if the track
+    /// doesn't exist.
+    #[must_use]
+    pub fn with_notes(&self, track: u32, notes: Vec<Note>, program: Option<u8>) -> Option<Self> {
+        let mut song = self.clone();
+        let track = song.tracks.iter_mut().find(|other| other.id == track)?;
+        track.notes = notes.into();
+        track.program = program;
+        Some(song)
+    }
+
+    /// Replaces all grooves of a drum track, and gives them ids. Returns `None` if
+    /// it isn't a drum track.
+    #[must_use]
+    pub fn with_grooves(&self, track: u32, mut grooves: Vec<Groove>) -> Option<Self> {
+        let mut song = self.clone();
+        for groove in &mut grooves {
+            groove.id = song.next_id();
+        }
+        song.drums_mut(track)?.grooves = grooves;
+        Some(song)
     }
 
     /// Finds a track.

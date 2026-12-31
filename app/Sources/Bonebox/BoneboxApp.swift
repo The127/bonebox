@@ -27,6 +27,11 @@ struct SongCommands: Commands {
                 .keyboardShortcut("n")
                 .disabled(model.isRecording)
         }
+        CommandGroup(after: .newItem) {
+            Button("New Song from MIDI…") { model.chooseMidiSong() }
+                .keyboardShortcut("i")
+                .disabled(model.isRecording)
+        }
         CommandGroup(replacing: .undoRedo) {
             Button("Undo") { model.send(.undo) }
                 .keyboardShortcut("z")
@@ -46,6 +51,9 @@ struct SongCommands: Commands {
             Button("Tuner") { model.send(.setTuner(!model.tunerIsOn)) }
                 .keyboardShortcut("t", modifiers: [])
                 .disabled(model.isRecording || !(model.track?.canTune ?? false))
+            Button(model.showsNotes ? "Hide Notes" : "Show Notes") { model.toggleNotes() }
+                .keyboardShortcut("n", modifiers: [])
+                .disabled(model.isRecording)
             Button("Add Track…") { model.asksForInstrument = true }
                 .keyboardShortcut("a", modifiers: [])
                 .disabled(model.isRecording)

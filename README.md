@@ -10,7 +10,8 @@ tracks to another program.
 
 Right now it records takes on tracks for guitar, bass, violin and voice, and it
 tunes your instrument. The guitar and the bass each go through a simple amp.
-Drums play from a step grid.
+Drums play from a step grid, and
+every instrument can have notes that you play along to.
 
 ## Run it
 
@@ -46,6 +47,7 @@ You hear the guitar as soon as the app is open. These keys do the rest:
 | K | Keeps what you just played, even if you didn't record |
 | A | Adds a track and asks what it's for |
 | T | Opens the tuner, if the track has strings |
+| N | Shows the notes of the track, to play along |
 | L | Repeats four bars from the playhead on. Every pass becomes a take. |
 | B | Tap it with the beat to set the speed |
 | C | Turns the click on or off |
@@ -88,6 +90,16 @@ There are two drum kits. Rusty is a big rock kit, and Ritual is played with mall
 To use a sound of your own, drop a sound file on the name of a drum. The song keeps
 a copy of it.
 
+Every track can have notes, which come from a MIDI file. Click the name of the song
+at the top and choose "New Song from MIDI…", or drop the file on the window. Each
+instrument gets its own track. The app plays the notes until you record the part
+yourself. From then on you hear your recording there.
+
+Press N to play along. The notes move towards you, as a tab for guitar, bass and
+violin and with their names for everything else. You see them while you record too.
+The tab follows your tuning. If a note is too low for it, you see it an octave
+higher with an arrow. For a violin the numbers are the fingers of the first position.
+
 To type a speed, click the BPM at the top. Tapping needs three taps or more, and the
 speed changes when you stop.
 
@@ -113,6 +125,8 @@ flowchart LR
     studio[studio: every command] --> engine[engine: devices and amp]
     studio --> project[project: takes, undo and files]
     studio --> drums[drums: kits and beats]
+    studio --> notes[notes: MIDI files and tabs]
+    studio --> synth[synth: plays notes]
 ```
 
 Everything except the window is written in Rust. The window only draws and sends
@@ -129,9 +143,11 @@ a single callback gets the guitar and fills the speakers.
 3. Several tracks, each with its own sound. This works.
 4. Arrange the song in sections, like verse and chorus. Import audio files.
 5. Drums in a step grid. This works, and sections will bring their own pattern.
-6. Notes from a MIDI keyboard, a few instruments and a small piano roll.
-7. E-drums.
-8. A second view for a desk, next to the one for playing.
+6. Notes to play along to, from MIDI files. This works.
+7. Notes from a MIDI keyboard, and a small piano roll to change them.
+8. Sheet music to print.
+9. E-drums.
+10. A second view for a desk, next to the one for playing.
 
 AI tools get each feature when it's built.
 

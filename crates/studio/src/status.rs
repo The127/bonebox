@@ -8,6 +8,10 @@ use crate::TunerStatus;
 pub struct Status {
     /// The name of the song.
     pub song: String,
+    /// The names of all songs.
+    pub songs: Vec<String>,
+    /// Changes whenever the [`NotesView`] does.
+    pub notes_revision: u64,
     /// Changes whenever the [`SongView`] does.
     pub revision: u64,
     /// What the song is doing.
@@ -54,6 +58,10 @@ pub struct TrackStatus {
     pub name: String,
     /// What is played on it.
     pub instrument: Instrument,
+    /// Whether it has notes to play.
+    pub has_notes: bool,
+    /// The sound of its notes, as a General MIDI number.
+    pub program: u8,
     /// Whether it has strings to tune.
     pub can_tune: bool,
     /// Its sound and its input.
@@ -154,4 +162,44 @@ pub struct TakeView {
     pub peaks: Vec<f32>,
     /// Whether its recording is missing on disk.
     pub missing: bool,
+}
+
+/// What there is to play. It can be long, so only ask when its revision changed.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct NotesView {
+    /// Only the tracks that have notes.
+    pub tracks: Vec<TrackNotesView>,
+}
+
+/// What there is to play on a track.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct TrackNotesView {
+    /// The id of the track.
+    pub id: u32,
+    /// The names of the open strings from the lowest to the highest. Empty if it
+    /// has none, and then there is no tab either.
+    pub strings: Vec<&'static str>,
+    /// Sorted by time.
+    pub notes: Vec<NoteView>,
+}
+
+/// A note to play.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct NoteView {
+    /// As a MIDI number.
+    pub pitch: u8,
+    /// Its name, like "F#".
+    pub name: &'static str,
+    /// Where it starts in the song, in beats.
+    pub beat: f64,
+    /// How long it is, in beats.
+    pub beats: f64,
+    /// The string to play it on, counted from the lowest one, which is 0. Missing if
+    /// there are no strings, or if a chord has more notes than strings.
+    pub string: Option<usize>,
+    /// The fret, where 0 is the open string.
+    pub fret: Option<u8>,
+    /// How many octaves higher than written it's played, because the instrument
+    /// doesn't go that low. Negative if it doesn't go that high.
+    pub octaves: i8,
 }

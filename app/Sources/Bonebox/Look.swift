@@ -21,6 +21,7 @@ enum Look {
         case .violin: Color(red: 0.776, green: 0.627, blue: 1.0)
         case .voice: Color(red: 0.455, green: 0.725, blue: 1.0)
         case .drums: Color(red: 1.0, green: 0.580, blue: 0.722)
+        case .keys: Color(red: 0.455, green: 0.831, blue: 0.812)
         case .guitar, nil: Color(red: 1.0, green: 0.624, blue: 0.388)
         }
     }

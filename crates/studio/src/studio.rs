@@ -4,15 +4,17 @@ use std::time::{Duration, Instant};
 
 use bonebox_drums::Style;
 use bonebox_engine::{Connection, Engine, MAX_TRACKS, Part, Roll};
-use bonebox_project::{Beats, Drum, Groove, History, Hit, Pattern, Song, Tempo};
+use bonebox_project::{Beats, Drum, FolderError, Groove, History, Hit, Pattern, Song, Tempo};
 
+use crate::import;
 use crate::passes::{Pass, RollMap};
 use crate::player::{self, Player};
 use crate::session::Session;
 use crate::tuner::Tuner;
 use crate::writer::Writer;
 use crate::{
-    Activity, Command, Instrument, Refused, Settings, SongView, Status, TrackStatus, Tuning,
+    Activity, Command, Instrument, NotesView, Refused, Settings, SongView, Status, TrackStatus,
+    Tuning,
 };
 
 const SAVE_SETTINGS_AFTER: Duration = Duration::from_secs(1);
@@ -112,6 +114,7 @@ impl Studio {
         result
     }
 
+    #[expect(clippy::too_many_lines, reason = "it's a list of all commands")]
     fn run(&mut self, command: Command) -> Result<(), Refused> {
         match command {
             Command::Connect => self.connect(),
@@ -152,14 +155,41 @@ impl Studio {
             }
             Command::Undo => self.step(History::undo, "There is nothing to undo."),
             Command::Redo => self.step(History::redo, "There is nothing to redo."),
-            Command::NewSong => {
-                self.stop()?;
-                self.playhead = 0;
-                self.keep_nothing_else();
-                self.session.start_new_song().map_err(Refused::because)?;
-                self.after_song_changed();
-                Ok(())
+            Command::OpenSong { name } => self.go_to_song(|session| session.open_song(&name)),
+            Command::RenameSong { name } => {
+                self.not_while_recording()?;
+                self.session.rename(&name).map_err(Refused::because)
             }
+            Command::ImportSong { path, name } => {
+                let (song, settings) = import::song(&path)?;
+                self.go_to_song(|session| session.start_song(&name, &song, &settings))
+            }
+            Command::ImportNotes { track, path } => {
+                self.not_while_recording()?;
+                let song = import::notes(self.session.song(), track, &path)?;
+                self.change_song(song)
+            }
+            Command::SetPlaysNotes { track, on } => {
+                self.not_while_recording()?;
+                self.change_settings(track, |settings| settings.plays_notes = on)?;
+                self.go_on_playing(self.session.song().tempo)
+            }
+            Command::SetProgram { track, program } => {
+                self.not_while_recording()?;
+                self.find_track(track)?;
+                let song = self.session.song();
+                let notes = song.track(track).map_or(Vec::new(), |track| track.notes.to_vec());
+                let song = song.with_notes(track, notes, Some(program.min(127)));
+                self.change_song(song.ok_or_else(|| Refused("This track doesn't exist.".into()))?)
+            }
+            Command::SetInstrument { track, instrument } => {
+                self.not_while_recording()?;
+                let song = self.session.song().with_instrument(track, instrument);
+                let refused = || Refused("This track can't become that.".into());
+                self.change_song(song.ok_or_else(refused)?)?;
+                self.choose_track(self.active_track)
+            }
+            Command::NewSong => self.go_to_song(Session::start_new_song),
             Command::AddTrack { instrument } => self.add_track(instrument),
             Command::RemoveTrack { track } => self.remove_track(track),
             Command::ChooseTrack { track } => self.choose_track(track),
@@ -230,6 +260,8 @@ impl Studio {
         };
         Status {
             song: self.session.name(),
+            songs: self.session.names().to_vec(),
+            notes_revision: self.session.notes_revision(),
             revision: self.session.revision(),
             activity: self.activity(position),
             beat,
@@ -255,6 +287,30 @@ impl Studio {
     #[must_use]
     pub fn song(&self) -> SongView {
         self.session.view()
+    }
+
+    /// What there is to play on each track. Only ask when its revision changed.
+    #[must_use]
+    pub fn notes(&self) -> NotesView {
+        self.session.view_notes()
+    }
+
+    fn go_to_song(
+        &mut self,
+        go: impl FnOnce(&mut Session) -> Result<(), FolderError>,
+    ) -> Result<(), Refused> {
+        self.not_while_recording()?;
+        self.stop()?;
+        self.set_tuner(false)?;
+        self.keep_nothing_else();
+        go(&mut self.session).map_err(Refused::because)?;
+        self.playhead = 0;
+        self.loop_bars = None;
+        self.newest_clip = None;
+        self.live_track = first_recorded(self.session.song());
+        self.active_track = self.live_track;
+        self.apply_settings();
+        Ok(())
     }
 
     fn activity(&self, position: Option<i64>) -> Activity {
@@ -642,6 +698,8 @@ impl Studio {
             id: track.id,
             name: track.name.clone(),
             instrument: track.instrument,
+            has_notes: !track.notes.is_empty(),
+            program: track.program.unwrap_or(track.instrument.program()),
             can_tune: !track.instrument.tunings().is_empty(),
             settings: self.session.settings(track.id),
         });
@@ -718,6 +776,7 @@ impl Studio {
             return Err(Refused("This instrument isn't tuned like that.".into()));
         }
         self.change_settings(track, |settings| settings.tuning = tuning)?;
+        self.session.notes_changed();
         if self.tuner.is_some() {
             self.tuner = Some(self.new_tuner()?);
         }

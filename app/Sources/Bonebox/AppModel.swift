@@ -9,6 +9,7 @@ import Observation
 final class AppModel {
     private(set) var status: Status?
     private(set) var song = Song()
+    private(set) var notes = Notes()
     private(set) var problem: String?
     private(set) var inputMeters = [MeterLevel(), MeterLevel()]
     /// The take that is being recorded, for drawing.
@@ -18,12 +19,17 @@ final class AppModel {
     var selectedClip: Int?
     var showsTempo = false
     var asksForInstrument = false
+    var showsRename = false
+    var typedName = ""
+    /// Whether the notes to play fill the window.
+    var showsNotes = false
     var typedTempo = ""
     private(set) var taps = TapTempo()
     var pointsPerBeat = 28.0
 
     @ObservationIgnored private var studio: Studio?
     @ObservationIgnored private var quietRefreshes = 0
+    @ObservationIgnored private var refreshed = Date.now
     @ObservationIgnored private var tapping: Task<Void, Never>?
     @ObservationIgnored private var pointsPerBeatBeforeZoom: Double?
 
@@ -53,6 +59,19 @@ final class AppModel {
     /// Where you hear yourself and record.
     var liveTrack: Status.Track? { status?.tracks.first { $0.id == status?.liveTrack } }
     var grooves: [Song.Groove] { song.tracks.flatMap { $0.drums?.grooves ?? [] } }
+    func notes(of track: Status.Track?) -> Notes.Track? {
+        notes.tracks.first { $0.id == track?.id }
+    }
+
+    /// The studio tells the beat about 30 times a second. This goes on smoothly in
+    /// between.
+    func beat(at date: Date) -> Double {
+        guard let status else { return 0 }
+        guard status.activity != .stopped else { return status.beat }
+        let since = min(max(date.timeIntervalSince(refreshed), 0), 0.1)
+        return status.beat + since * status.tempo / 60
+    }
+
     var clips: [Song.Clip] { song.tracks.flatMap(\.clips) }
     var clip: Song.Clip? { clips.first { $0.id == selectedClip } }
 
@@ -136,6 +155,44 @@ final class AppModel {
             return true
         }
         return false
+    }
+
+    func toggleNotes() {
+        if showsNotes {
+            showsNotes = false
+        } else if track?.hasNotes ?? false {
+            showsNotes = true
+        } else {
+            problem = "This track has no notes yet. Import them from a MIDI file below."
+        }
+    }
+
+    func chooseMidiSong() {
+        if let file = Midi.choose(message: "Choose a MIDI file. Each instrument gets a track.") {
+            importSong(file)
+        }
+    }
+
+    func importSong(_ file: URL) {
+        selectedClip = nil
+        send(
+            .importSong(path: file.path(percentEncoded: false), name: Midi.songName(for: file)))
+    }
+
+    func chooseNotes(for track: Status.Track) {
+        if let file = Midi.choose(message: "Choose a MIDI file with the notes for \(track.name).") {
+            send(.importNotes(track: track.id, path: file.path(percentEncoded: false)))
+        }
+    }
+
+    func openRename() {
+        typedName = status?.song ?? ""
+        showsRename = true
+    }
+
+    func rename() {
+        send(.renameSong(typedName))
+        showsRename = false
     }
 
     func openTempo() {
@@ -279,6 +336,10 @@ final class AppModel {
             if current.revision != status?.revision {
                 song = try studio?.song() ?? Song()
             }
+            if current.notesRevision != status?.notesRevision {
+                notes = try studio?.notes() ?? Notes()
+            }
+            refreshed = .now
             if current.activity == .recording {
                 if let before = status, before.activity == .recording, current.beat < before.beat {
                     livePeaks = []

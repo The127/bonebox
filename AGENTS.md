@@ -11,6 +11,9 @@ out. Read it first.
 - `crates/project` has the song with its tracks, the undo tree and the files on disk.
 - `crates/drums` has the drum kits. It turns a drum track into one recording
   before it plays, so the audio thread has nothing more to do.
+- `crates/notes` reads MIDI files and finds the frets for a tab.
+- `crates/synth` plays notes with the synthesizer of macOS, like the drums before
+  the song starts and never on the audio thread.
 - `crates/studio` has every command the app knows. A command can be refused.
 - `crates/ffi` passes commands, the status and the song to Swift as JSON.
 - `app` is the SwiftUI window. It draws the status and sends commands. Every
@@ -50,7 +53,7 @@ deep. A problem is always visible.
 All single keys rest while the cursor is in a text field. `Typing.swift` does that for
 every field, so a new one needs nothing.
 
-`unsafe` is only allowed in `coreaudio` and `ffi`, and every use says why it is
+`unsafe` is only allowed in `coreaudio`, `synth` and `ffi`, and every use says why it is
 safe.
 
 ## Tests

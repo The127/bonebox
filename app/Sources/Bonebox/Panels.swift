@@ -1,5 +1,122 @@
 import SwiftUI
 
+/// Chooses who plays the notes.
+struct PlaysNotesToggle: View {
+    let model: AppModel
+    let track: Status.Track
+
+    var body: some View {
+        Toggle(
+            "App plays the notes",
+            isOn: Binding(
+                get: { track.playsNotes },
+                set: { model.send(.setPlaysNotes(track: track.id, $0)) })
+        )
+        .toggleStyle(.switch)
+        .font(.system(size: 14))
+        .help("Where you recorded something, you hear your recording.")
+    }
+}
+
+/// What a track has to play, and what it's for.
+private struct NotesRow: View {
+    let model: AppModel
+    let track: Status.Track
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if track.hasNotes {
+                Button {
+                    model.toggleNotes()
+                } label: {
+                    HStack(spacing: 8) {
+                        Text(track.canTune ? "Show tab" : "Show notes")
+                        KeyHint(key: "N")
+                    }
+                }
+                .buttonStyle(BigButton(fill: Look.bone, text: .black, height: 36))
+                PlaysNotesToggle(model: model, track: track)
+            }
+            Spacer(minLength: 0)
+            Button(track.hasNotes ? "Other notes…" : "Notes from MIDI…") {
+                model.chooseNotes(for: track)
+            }
+            .buttonStyle(BigButton(height: 36))
+        }
+        .dropDestination(for: URL.self) { files, _ in
+            guard let file = files.first(where: Midi.isMidi) else { return false }
+            model.send(.importNotes(track: track.id, path: file.path(percentEncoded: false)))
+            return true
+        }
+    }
+}
+
+/// The name of a track. A click changes what it's for.
+private struct InstrumentMenu: View {
+    let model: AppModel
+    let track: Status.Track
+
+    var body: some View {
+        Menu {
+            Section("This track is for") {
+                ForEach(Instrument.allCases.filter { $0 != .drums }, id: \.self) { instrument in
+                    Button(instrument.name) {
+                        model.send(.setInstrument(track: track.id, instrument))
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Text(track.name).font(.system(size: 16, weight: .semibold))
+                Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
+            }
+            .foregroundStyle(Look.color(of: track.instrument))
+            .contentShape(.rect)
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
+        .fixedSize()
+    }
+}
+
+/// An instrument that the app plays from notes.
+struct KeysPanel: View {
+    let model: AppModel
+    let track: Status.Track
+
+    private static let sounds: [(name: String, program: Int)] = [
+        ("Piano", 0), ("Music box", 10), ("Bell", 14), ("Organ", 19), ("Harpsichord", 6),
+        ("Strings", 48), ("Choir", 52), ("Brass", 61), ("Synth", 81), ("Pad", 89),
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                InstrumentMenu(model: model, track: track)
+                Spacer()
+                Button("Remove track") { model.send(.removeTrack(track.id)) }
+                    .buttonStyle(BigButton())
+            }
+            HStack(spacing: 8) {
+                ForEach(Self.sounds, id: \.program) { sound in
+                    let isUsed = sound.program == track.program
+                    Button(sound.name) { model.send(.setProgram(track: track.id, sound.program)) }
+                        .buttonStyle(
+                            BigButton(
+                                fill: isUsed ? Look.bone : Look.raised,
+                                text: isUsed ? .black : Look.ink, height: 40))
+                }
+            }
+            AmpSlider(name: "Volume", value: track.volume, color: Look.color(of: .keys)) {
+                model.send(.setVolume(track: track.id, $0))
+            }
+            .frame(maxWidth: 560)
+            NotesRow(model: model, track: track).frame(maxWidth: 560)
+        }
+    }
+}
+
 /// The sound of the active track. You see it when no recording is selected.
 struct SoundPanel: View {
     let model: AppModel
@@ -11,8 +128,7 @@ struct SoundPanel: View {
         HStack(alignment: .top, spacing: 48) {
             VStack(alignment: .leading, spacing: 16) {
                 HStack {
-                    Text("\(track.name) sound").font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(color)
+                    InstrumentMenu(model: model, track: track)
                     Spacer()
                     if (model.status?.tracks.count ?? 0) > 1 {
                         Button("Remove track") { model.send(.removeTrack(track.id)) }
@@ -27,9 +143,7 @@ struct SoundPanel: View {
                 AmpSlider(name: "Volume", value: track.volume, color: color) {
                     model.send(.setVolume(track: track.id, $0))
                 }
-                Text("Too quiet? Turn the volume up here, not at the interface.")
-                    .font(.system(size: 13))
-                    .foregroundStyle(Look.soft)
+                NotesRow(model: model, track: track)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 

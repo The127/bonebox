@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::recording::{self, RecordingFile};
 use crate::{Clip, Marker, Settings, Socket, Song, Tempo};
 
-const FORMAT: u32 = 3;
+const FORMAT: u32 = 4;
 const SONG_FILE: &str = "project.json";
 const RECORDINGS: &str = "takes";
 const SAMPLES: &str = "samples";
@@ -98,6 +98,62 @@ impl Folder {
         }
     }
 
+    /// Opens the song with this name.
+    ///
+    /// # Errors
+    ///
+    /// Fails if there is none.
+    pub fn open(library: &Path, name: &str) -> Result<Self, FolderError> {
+        let path = library.join(file_name(name));
+        fs::metadata(path.join(SONG_FILE))?;
+        Ok(Self { path })
+    }
+
+    /// The names of all songs, sorted.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the library can't be read.
+    pub fn names(library: &Path) -> Result<Vec<String>, FolderError> {
+        let mut names = Vec::new();
+        for entry in fs::read_dir(library)? {
+            let entry = entry?;
+            if entry.path().join(SONG_FILE).exists() {
+                names.push(entry.file_name().to_string_lossy().into_owned());
+            }
+        }
+        names.sort_by_key(|name| name.to_lowercase());
+        Ok(names)
+    }
+
+    /// Makes a folder for a new song with a name. It gets a number if there is one
+    /// with this name already.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the folder can't be made.
+    pub fn create_named(library: &Path, name: &str) -> Result<Self, FolderError> {
+        let path = free_path(library, name);
+        fs::create_dir(&path)?;
+        fs::create_dir(path.join(RECORDINGS))?;
+        Ok(Self { path })
+    }
+
+    /// Gives the song another name, which gets a number if it's taken.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the folder can't be renamed.
+    pub fn rename(&mut self, name: &str) -> Result<(), FolderError> {
+        if file_name(name) == self.name() {
+            return Ok(());
+        }
+        let path = free_path(self.path.parent().unwrap_or(Path::new("")), name);
+        fs::rename(&self.path, &path)?;
+        self.path = path;
+        Ok(())
+    }
+
     /// Makes a folder for a new song, called "Song 1", "Song 2" and so on.
     ///
     /// # Errors
@@ -138,8 +194,8 @@ impl Folder {
         let FormatOnly { format } = serde_json::from_slice(&json)?;
         match format {
             1 => Ok(Some(serde_json::from_slice::<SongFile1>(&json)?.into())),
-            // The second format is the same without drums.
-            2 | FORMAT => {
+            // The second format had no drums and the third one no keys.
+            2 | 3 | FORMAT => {
                 let file: SongFile = serde_json::from_slice(&json)?;
                 Ok(Some((file.song, file.settings)))
             }
@@ -155,7 +211,7 @@ impl Folder {
     pub fn save(&self, song: &Song, settings: &BTreeMap<u32, Settings>) -> Result<(), FolderError> {
         let file = SongFile { format: FORMAT, settings: settings.clone(), song: song.clone() };
         let unfinished = self.path.join("project.json.new");
-        fs::write(&unfinished, serde_json::to_vec_pretty(&file)?)?;
+        fs::write(&unfinished, serde_json::to_vec(&file)?)?;
         Ok(fs::rename(unfinished, self.path.join(SONG_FILE))?)
     }
 
@@ -215,6 +271,25 @@ impl Folder {
     pub fn read_recording(&self, name: &str) -> Result<Vec<f32>, FolderError> {
         recording::read(&self.path.join(RECORDINGS).join(name))
     }
+}
+
+fn free_path(library: &Path, name: &str) -> PathBuf {
+    let name = file_name(name);
+    let mut path = library.join(&name);
+    let mut number = 2;
+    while path.exists() {
+        path = library.join(format!("{name} {number}"));
+        number += 1;
+    }
+    path
+}
+
+/// A name must not lead out of the library or hide the folder.
+fn file_name(name: &str) -> String {
+    let name: String =
+        name.chars().map(|c| if matches!(c, '/' | ':' | '\0') { '-' } else { c }).collect();
+    let name = name.trim().trim_start_matches('.');
+    if name.is_empty() { "Song".to_owned() } else { name.to_owned() }
 }
 
 /// Why a song couldn't be read or written.
@@ -375,11 +450,38 @@ mod tests {
     }
 
     #[test]
+    fn songs_can_be_named_and_found_again() {
+        // arrange
+        let library = tempfile::tempdir().unwrap();
+        let mut folder = Folder::create(library.path()).unwrap();
+        folder.save(&Song::default(), &BTreeMap::new()).unwrap();
+        let other = Folder::create_named(library.path(), "Let Go").unwrap();
+        other.save(&Song::default(), &BTreeMap::new()).unwrap();
+
+        // act
+        folder.rename("Let Go").unwrap();
+
+        // assert
+        assert_eq!(Folder::names(library.path()).unwrap(), ["Let Go", "Let Go 2"]);
+        assert!(Folder::open(library.path(), "Let Go 2").unwrap().load().unwrap().is_some());
+        assert!(Folder::open(library.path(), "X").is_err());
+    }
+
+    #[test]
+    fn a_name_never_leads_out_of_the_library() {
+        // act
+        let names = ["../../secret", "AC/DC", " . ", "Stein"].map(file_name);
+
+        // assert
+        assert_eq!(names, ["-..-secret", "AC-DC", "Song", "Stein"]);
+    }
+
+    #[test]
     fn refuses_a_song_of_a_newer_version() {
         // arrange
         let library = tempfile::tempdir().unwrap();
         let folder = Folder::create(library.path()).unwrap();
-        fs::write(folder.path.join(SONG_FILE), r#"{"format": 4, "new": true}"#).unwrap();
+        fs::write(folder.path.join(SONG_FILE), r#"{"format": 5, "new": true}"#).unwrap();
 
         // act
         let result = folder.load();

@@ -89,6 +89,54 @@ pub enum Command {
     Redo,
     /// Starts an empty song in a folder of its own.
     NewSong,
+    /// Opens another song.
+    OpenSong {
+        /// Its name.
+        name: String,
+    },
+    /// Gives the song another name.
+    RenameSong {
+        /// The new name.
+        name: String,
+    },
+    /// Makes a new song from a MIDI file, with a track for each instrument.
+    ImportSong {
+        /// The MIDI file.
+        path: PathBuf,
+        /// The name of the new song.
+        name: String,
+    },
+    /// Takes the notes for a track from a MIDI file. If several instruments are in
+    /// it, it takes the one that fits the track.
+    ImportNotes {
+        /// The id of the track.
+        track: u32,
+        /// The MIDI file.
+        path: PathBuf,
+    },
+    /// Sets whether the app plays the notes of a track where there is no recording.
+    SetPlaysNotes {
+        /// The id of the track.
+        track: u32,
+        /// Whether it plays them.
+        on: bool,
+    },
+    /// Sets the sound of the notes.
+    SetProgram {
+        /// The id of the track.
+        track: u32,
+        /// A General MIDI number from 0 to 127. 0 is a piano, 19 a church organ, 52
+        /// a choir.
+        program: u8,
+    },
+    /// Changes what a track is for, like when an import guessed wrong. Drums can't
+    /// be changed.
+    SetInstrument {
+        /// The id of the track.
+        track: u32,
+        /// What is played on it.
+        instrument: Instrument,
+    },
     /// Adds a track and makes it the active one. A drum track starts with a beat
     /// under everything that is recorded.
     AddTrack {

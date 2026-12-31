@@ -6,6 +6,7 @@
 mod drums;
 mod folder;
 mod history;
+mod notes;
 mod recording;
 mod song;
 mod time;
@@ -14,6 +15,7 @@ mod track;
 pub use drums::{Drum, Drums, Groove, Hit, KitName, Pattern};
 pub use folder::{Folder, FolderError, SavedSong};
 pub use history::History;
+pub use notes::Note;
 pub use recording::RecordingFile;
 pub use song::{Clip, Marker, NewTake, Song, Take};
 pub use time::{Beats, Tempo};

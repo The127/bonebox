@@ -4,7 +4,8 @@ use serde::Serialize;
 
 use crate::{Instrument, Refused, Tuning};
 
-const NAMES: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+pub(crate) const NAMES: [&str; 12] =
+    ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 /// Nobody hears a smaller difference, and a string never stands quite still.
 const IN_TUNE_CENTS: f64 = 5.0;
 /// A string only counts as out of tune again when it's clearly off.

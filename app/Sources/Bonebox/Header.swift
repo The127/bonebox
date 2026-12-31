@@ -8,9 +8,7 @@ struct Header: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Text(status?.song ?? "")
-                .font(.system(size: 15, weight: .semibold))
-                .lineLimit(1)
+            SongMenu(model: model)
                 .frame(minWidth: 90, maxWidth: .infinity, alignment: .leading)
 
             Button {

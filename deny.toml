@@ -2,7 +2,7 @@
 targets = ["aarch64-apple-darwin"]
 
 [licenses]
-allow = ["Apache-2.0", "MIT", "Unicode-3.0", "Zlib"]
+allow = ["Apache-2.0", "MIT", "Unicode-3.0", "Unlicense", "Zlib"]
 private = { ignore = true }
 
 [bans]
