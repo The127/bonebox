@@ -20,12 +20,15 @@ mod writer;
 
 pub use bonebox_drums::Style;
 pub use bonebox_export::Format;
-pub use bonebox_project::{Drum, Instrument, KitName, Settings, Socket, Tuning};
+pub use bonebox_project::{
+    AmpModel, Drum, EffectKind, Instrument, KitName, Settings, Socket, Tuning,
+};
 pub use clock::{Clock, SystemClock};
 pub use command::{Command, ExportWhat, Refused};
 pub use status::{
-    Activity, ClipView, Connected, Delay, ExportStatus, MarkerView, NoteView, NotesView,
-    SnapshotView, SongView, Status, TakeView, TrackNotesView, TrackStatus, TrackView,
+    Activity, ClipView, Connected, Delay, EffectStatus, ExportStatus, KnobStatus, MarkerView,
+    NoteView, NotesView, SnapshotView, SongView, Status, TakeView, TrackNotesView, TrackStatus,
+    TrackView,
 };
 pub use studio::Studio;
 pub use tuner::{Heard, StringStatus, TunerStatus};

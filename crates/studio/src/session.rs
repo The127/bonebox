@@ -37,6 +37,8 @@ pub(crate) struct Session {
     /// By the id of the track. Removed tracks keep theirs for undo.
     settings: BTreeMap<u32, Settings>,
     saved_settings: BTreeMap<u32, Settings>,
+    /// Whether a knob of an effect was turned since the song was saved.
+    has_turned_knobs: bool,
     revision: u64,
     /// What somebody should know about the song.
     note: Option<String>,
@@ -133,6 +135,7 @@ impl Session {
             notes_revision: 1,
             settings,
             saved_settings,
+            has_turned_knobs: false,
             revision: 1,
             note,
             snapshots,
@@ -222,6 +225,12 @@ impl Session {
         self.save()
     }
 
+    /// Changes the knobs of an effect, which is no step to undo.
+    pub(crate) fn turn_knobs(&mut self, song: Song) {
+        self.history.amend(song);
+        self.has_turned_knobs = true;
+    }
+
     /// Returns `false` if there was nothing to undo or redo.
     pub(crate) fn step(&mut self, step: fn(&mut History) -> bool) -> Result<bool, FolderError> {
         let before = Arc::clone(self.song());
@@ -251,11 +260,12 @@ impl Session {
             self.folder.save(self.history.song(), &self.settings)?;
         }
         self.saved_settings.clone_from(&self.settings);
+        self.has_turned_knobs = false;
         Ok(())
     }
 
     pub(crate) fn settings_are_saved(&self) -> bool {
-        self.settings == self.saved_settings
+        self.settings == self.saved_settings && !self.has_turned_knobs
     }
 
     pub(crate) fn settings(&self, track: u32) -> Settings {

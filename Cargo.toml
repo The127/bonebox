@@ -23,3 +23,9 @@ unwrap_used = "deny"
 [profile.release]
 lto = true
 codegen-units = 1
+
+# The tests play a lot of sound, which takes far too long without this.
+[profile.dev.package]
+bonebox-engine = { opt-level = 2 }
+fundsp = { opt-level = 3 }
+nam-rs = { opt-level = 3 }

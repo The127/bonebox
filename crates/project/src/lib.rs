@@ -4,6 +4,7 @@
 //! recording plays, and where.
 
 mod drums;
+mod effect;
 mod file;
 mod folder;
 mod history;
@@ -15,6 +16,7 @@ mod time;
 mod track;
 
 pub use drums::{Drum, Drums, Groove, Hit, KitName, Pattern};
+pub use effect::{Effect, EffectKind};
 pub use folder::{Folder, FolderError, SavedSong, Trouble};
 pub use history::History;
 pub use notes::Note;

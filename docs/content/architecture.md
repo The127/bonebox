@@ -31,6 +31,16 @@ Your input always goes to a tape that holds the last five minutes. A recording i
 but a range on that tape. That's why Capture works: the tape was running anyway,
 and the app only has to decide later that a piece of it matters.
 
+## Effects
+
+Every track has a chain of its own, and so does the guitar that you hear while you play. If you
+add or move an effect, bonebox builds a new chain next to the old one and fades over to it, so
+nothing cracks. A slider only changes a number that the function above reads.
+
+The Boneshaker is a small neural network that learned the sound of a real amp. One of them
+takes about 6% of the time on an M5, and more on older Macs. That's why only 3 tracks can use
+it, and why it rests while a track is silent.
+
 ## Nothing gets lost
 
 A recording is written once and never changed. Every edit only says which part of it plays

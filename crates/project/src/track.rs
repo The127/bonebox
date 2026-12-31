@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Clip, Drums, Note};
+use crate::{Clip, Drums, Effect, Note};
 
 /// Everything that one instrument plays in the song.
 #[derive(Clone, Debug, PartialEq)]
@@ -15,6 +15,8 @@ pub struct Track {
     pub instrument: Instrument,
     /// The amp that it goes through.
     pub amp: AmpModel,
+    /// What the sound goes through, in this order. The amp is one of them.
+    pub effects: Vec<Effect>,
     /// The places where something was recorded.
     pub clips: Vec<Clip>,
     /// What somebody should play, sorted by time. The app plays it where there is
@@ -46,7 +48,7 @@ pub enum Instrument {
 
 /// An amp whose sound never changes, because people keep their songs for years. A better
 /// one gets a new name, and only new tracks use it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AmpModel {
     /// The first guitar amp. More distortion also makes it louder.
     #[serde(rename = "guitar-1")]
@@ -60,6 +62,9 @@ pub enum AmpModel {
     /// A bass amp that is equally loud with any distortion.
     #[serde(rename = "bass-2")]
     Bass2,
+    /// A high gain amp, captured from a real one.
+    #[serde(rename = "boneshaker-1")]
+    Boneshaker1,
     /// For voices, violins and keys.
     #[serde(rename = "clean-1")]
     Clean1,
@@ -89,10 +94,22 @@ impl AmpModel {
         }
     }
 
+    /// The amps that somebody can choose for an instrument.
+    #[must_use]
+    pub fn choices(instrument: Instrument) -> Vec<Self> {
+        let newest = Self::newest(instrument);
+        match instrument {
+            Instrument::Guitar | Instrument::Bass | Instrument::Violin => {
+                vec![newest, Self::Boneshaker1]
+            }
+            Instrument::Voice | Instrument::Drums | Instrument::Keys => vec![newest],
+        }
+    }
+
     /// The amp with this name, if this instrument can use it.
     pub(crate) fn named(name: &str, instrument: Instrument) -> Option<Self> {
-        let models = [Self::first(instrument), Self::newest(instrument)];
-        models.into_iter().find(|model| model.name() == name)
+        let mut models = Self::choices(instrument).into_iter().chain([Self::first(instrument)]);
+        models.find(|model| model.name() == name)
     }
 
     /// Its name in the song file.
@@ -102,6 +119,7 @@ impl AmpModel {
             Self::Guitar2 => "guitar-2",
             Self::Bass1 => "bass-1",
             Self::Bass2 => "bass-2",
+            Self::Boneshaker1 => "boneshaker-1",
             Self::Clean1 => "clean-1",
             Self::Drums1 => "drums-1",
         }

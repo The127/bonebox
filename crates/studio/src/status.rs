@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use bonebox_notes::Sheet;
-use bonebox_project::{AmpModel, Drums, Instrument, Settings, Tuning};
+use bonebox_project::{AmpModel, Drums, EffectKind, Instrument, Settings, Tuning};
 use serde::Serialize;
 
 use crate::TunerStatus;
@@ -104,6 +104,10 @@ pub struct TrackStatus {
     pub instrument: Instrument,
     /// The amp that it goes through.
     pub amp: AmpModel,
+    /// The amps that it can use.
+    pub amps: Vec<AmpModel>,
+    /// What the sound goes through, in this order.
+    pub effects: Vec<EffectStatus>,
     /// Whether it has notes to play.
     pub has_notes: bool,
     /// The sound of its notes, as a General MIDI number.
@@ -113,6 +117,28 @@ pub struct TrackStatus {
     /// Its sound and its input.
     #[serde(flatten)]
     pub settings: Settings,
+}
+
+/// How an effect is set.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct EffectStatus {
+    /// The id for commands. The amp has 0.
+    pub id: u32,
+    /// What it does.
+    pub kind: EffectKind,
+    /// Whether the sound goes through it.
+    pub is_on: bool,
+    /// Its knobs. An amp only has those that change its sound, and never its gain.
+    pub knobs: Vec<KnobStatus>,
+}
+
+/// A knob of an effect.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct KnobStatus {
+    /// Its name for commands, like "mix".
+    pub name: &'static str,
+    /// From 0 to 10.
+    pub value: f32,
 }
 
 /// What the song is doing.

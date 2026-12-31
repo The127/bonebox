@@ -1,10 +1,14 @@
 use std::ops::Range;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use bonebox_drums::Style;
 use bonebox_engine::{Connection, Engine, MAX_TRACKS, Part, Roll};
-use bonebox_project::{Beats, Drum, FolderError, Groove, History, Hit, Pattern, Song, Tempo};
+use bonebox_project::{
+    AmpModel, Beats, Drum, Effect, EffectKind, FolderError, Groove, History, Hit, Pattern, Song,
+    Tempo, Track,
+};
 
 use crate::export::{Export, Source};
 use crate::import;
@@ -15,13 +19,17 @@ use crate::session::Session;
 use crate::tuner::Tuner;
 use crate::writer::Writer;
 use crate::{
-    Activity, Clock, Command, ExportWhat, Format, Instrument, NotesView, Refused, Settings,
-    SongView, Status, SystemClock, TrackStatus, Tuning,
+    Activity, Clock, Command, EffectStatus, ExportWhat, Format, Instrument, KnobStatus, NotesView,
+    Refused, Settings, SongView, Status, SystemClock, TrackStatus, Tuning,
 };
 
 const SAVE_SETTINGS_AFTER: Duration = Duration::from_secs(1);
 /// How loud the other tracks are while one is focused. It's about 12 dB less.
 const STEP_BACK: f32 = 0.4;
+/// How many effects a track can have, with its amp.
+const MOST_EFFECTS: usize = 8;
+/// One of them takes about a tenth of the time that there is for everything on a fast Mac.
+const MOST_BONESHAKERS: usize = 3;
 const START_PATIENCE: Duration = Duration::from_millis(500);
 /// A pass shorter than this is only the moment until you hit the key.
 const SHORTEST_PASS: Beats = Beats(1.0);
@@ -255,6 +263,44 @@ impl<C: Clock> Studio<C> {
             Command::SetGain { track, value } => {
                 let gain = in_range("Gain", value)?;
                 self.change_settings(track, |settings| settings.gain = gain)
+            }
+            Command::SetAmp { track, amp } => {
+                self.not_while_recording()?;
+                self.has_room_for(track, amp)?;
+                let song = self.session.song().with_amp(track, amp);
+                let refused = || Refused("This track can't use that amp.".into());
+                self.change_song(song.ok_or_else(refused)?)
+            }
+            Command::AddEffect { track, kind } => self.add_effect(track, kind),
+            Command::RemoveEffect { track, effect } => {
+                self.not_while_recording()?;
+                let song = self.session.song().without_effect(track, effect);
+                self.change_song(song.ok_or_else(no_such_effect)?)
+            }
+            Command::MoveEffect { track, effect, to } => {
+                self.not_while_recording()?;
+                let song = self.session.song().with_moved_effect(track, effect, to);
+                self.change_song(song.ok_or_else(no_such_effect)?)
+            }
+            Command::SetEffectOn { track, effect, on } => {
+                self.change_effect(track, effect, |effect| effect.is_on = on)
+            }
+            Command::SetKnob { track, effect, knob, value } => {
+                let value = in_range("A knob", value)?;
+                let has_knob = self
+                    .session
+                    .song()
+                    .track(track)
+                    .and_then(|track| track.effects.iter().find(|other| other.id == effect))
+                    .is_some_and(|effect| effect.named_knobs().any(|(name, _)| name == knob));
+                if !has_knob {
+                    return Err(Refused(format!("There is no knob called \"{knob}\".")));
+                }
+                self.change_effect(track, effect, |effect| {
+                    if let Some(knob) = effect.knob_mut(&knob) {
+                        *knob = value;
+                    }
+                })
             }
             Command::SetVolume { track, value } => {
                 let volume = in_range("Volume", value)?;
@@ -852,22 +898,70 @@ impl<C: Clock> Studio<C> {
         Ok(())
     }
 
+    fn add_effect(&mut self, track: u32, kind: EffectKind) -> Result<(), Refused> {
+        self.not_while_recording()?;
+        let now = self.session.song().track(track).ok_or_else(no_such_track)?;
+        if now.effects.len() >= MOST_EFFECTS {
+            return Err(Refused(format!("A track has room for {MOST_EFFECTS} effects.")));
+        }
+        if kind == EffectKind::Amp {
+            self.has_room_for(track, now.amp)?;
+        }
+        let song = self.session.song().with_effect(track, kind);
+        let (song, _) = song.ok_or_else(|| Refused("This track already has an amp.".into()))?;
+        self.change_song(song)
+    }
+
+    /// The Boneshaker takes so much time that the sound would crack with too many of them.
+    fn has_room_for(&self, track: u32, amp: AmpModel) -> Result<(), Refused> {
+        let others = self.session.song().tracks.iter().filter(|other| other.id != track);
+        if amp == AmpModel::Boneshaker1
+            && others.filter(|other| uses_boneshaker(other)).count() >= MOST_BONESHAKERS
+        {
+            return Err(Refused(format!(
+                "Only {MOST_BONESHAKERS} tracks can use the Boneshaker at once."
+            )));
+        }
+        Ok(())
+    }
+
+    fn change_effect(
+        &mut self,
+        track: u32,
+        effect: u32,
+        change: impl FnOnce(&mut Effect),
+    ) -> Result<(), Refused> {
+        let song = self.session.song().with_changed_effect(track, effect, change);
+        self.session.turn_knobs(song.ok_or_else(no_such_effect)?);
+        self.settings_changed = Some(self.clock.now());
+        self.apply_settings();
+        Ok(())
+    }
+
     /// Tells the engine how everything should sound now.
-    fn apply_settings(&self) {
-        let Some(player) = &self.player else { return };
-        let deck = player.deck();
-        let tracks = self.track_statuses();
-        let any_solo = tracks.iter().any(|track| track.settings.solo);
-        for (index, TrackStatus { id, amp: model, settings, .. }) in tracks.iter().enumerate() {
+    fn apply_settings(&mut self) {
+        let Some(player) = &mut self.player else { return };
+        let deck = player.deck_mut();
+        let song = Arc::clone(self.session.song());
+        let any_solo = song.tracks.iter().any(|track| self.session.settings(track.id).solo);
+        let mut boneshakers = 0;
+        for (index, track) in song.tracks.iter().enumerate() {
+            let settings = self.session.settings(track.id);
             let is_heard = !settings.muted && (settings.solo || !any_solo);
-            let mut amp = player::amp(*model, settings, is_heard);
-            if self.focused.is_some_and(|focused| focused != *id) {
-                amp.volume *= STEP_BACK;
+            let mut chain = player::chain(track, &settings, is_heard);
+            if self.focused.is_some_and(|focused| focused != track.id) {
+                chain.volume *= STEP_BACK;
             }
-            deck.set_track(index, amp);
-            if *id == self.live_track {
+            boneshakers += usize::from(uses_boneshaker(track));
+            if uses_boneshaker(track) && boneshakers > MOST_BONESHAKERS {
+                // Only a song that was changed outside of the app gets here.
+                let simple = Track { amp: AmpModel::Guitar2, ..track.clone() };
+                chain.devices = player::chain(&simple, &settings, is_heard).devices;
+            }
+            deck.set_track(index, &chain);
+            if track.id == self.live_track {
                 let hears_yourself = settings.monitoring && self.tuner.is_none();
-                deck.set_live(player::amp(*model, settings, hears_yourself));
+                deck.set_live(&player::chain(track, &settings, hears_yourself));
                 deck.set_input(player::input(settings.input));
             }
         }
@@ -890,15 +984,19 @@ impl<C: Clock> Studio<C> {
         let parts = self.session.parts(rate, None);
         let tracks = self.track_statuses();
         let any_solo = tracks.iter().any(|track| track.settings.solo);
-        let source = |(TrackStatus { id, name, amp, settings, .. }, parts)| Source {
-            id,
-            name,
-            parts,
-            // Muted tracks aren't in the song, but on their own they have to sound.
-            amp: player::amp(amp, &settings, true),
-            is_in_song: !settings.muted && (settings.solo || !any_solo),
+        let song = Arc::clone(self.session.song());
+        let source = |(track, parts): (&Track, _)| {
+            let settings = self.session.settings(track.id);
+            Source {
+                id: track.id,
+                name: track.name.clone(),
+                parts,
+                // Muted tracks aren't in the song, but on their own they have to sound.
+                chain: player::chain(track, &settings, true),
+                is_in_song: !settings.muted && (settings.solo || !any_solo),
+            }
         };
-        let sources: Vec<Source> = tracks.into_iter().zip(parts).map(source).collect();
+        let sources: Vec<Source> = song.tracks.iter().zip(parts).map(source).collect();
         self.export = Some(Export::start(self.session.name(), sources, rate, what, format, path)?);
         Ok(())
     }
@@ -909,6 +1007,8 @@ impl<C: Clock> Studio<C> {
             name: track.name.clone(),
             instrument: track.instrument,
             amp: track.amp,
+            amps: amps_for(track),
+            effects: track.effects.iter().map(|effect| view_effect(track, effect)).collect(),
             has_notes: !track.notes.is_empty(),
             program: track.program.unwrap_or(track.instrument.program()),
             can_tune: !track.instrument.tunings().is_empty(),
@@ -1155,6 +1255,35 @@ impl<C: Clock> Drop for Studio<C> {
         let _ = self.stop();
         let _ = self.session.save();
     }
+}
+
+fn uses_boneshaker(track: &Track) -> bool {
+    track.amp == AmpModel::Boneshaker1 && track.effects.iter().any(|e| e.kind == EffectKind::Amp)
+}
+
+/// The amps to choose from, with the old one that a track may still have.
+fn amps_for(track: &Track) -> Vec<AmpModel> {
+    let mut amps = AmpModel::choices(track.instrument);
+    if !amps.contains(&track.amp) {
+        amps.insert(0, track.amp);
+    }
+    amps
+}
+
+fn view_effect(track: &Track, effect: &Effect) -> EffectStatus {
+    // The other amps have no knobs for the tone.
+    let has_knobs = effect.kind != EffectKind::Amp || track.amp == AmpModel::Boneshaker1;
+    let knobs = effect.named_knobs().filter(|_| has_knobs);
+    EffectStatus {
+        id: effect.id,
+        kind: effect.kind,
+        is_on: effect.is_on,
+        knobs: knobs.map(|(name, value)| KnobStatus { name, value }).collect(),
+    }
+}
+
+fn no_such_effect() -> Refused {
+    Refused("This effect doesn't exist.".into())
 }
 
 fn no_such_track() -> Refused {

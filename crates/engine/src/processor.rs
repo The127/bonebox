@@ -2,9 +2,9 @@ use std::sync::Arc;
 
 use rtrb::{Consumer, Producer};
 
-use crate::amp::Amp;
+use crate::chain::{BLOCK, Place};
 use crate::controls::{Controls, Input, Levels, MAX_TRACKS};
-use crate::deck::{OneShot, Order, Used};
+use crate::deck::{LIVE, OneShot, Order, PLACES, Used};
 use crate::tape::Tape;
 use crate::transport::Transport;
 use crate::voices::Voices;
@@ -14,10 +14,10 @@ pub struct Processor {
     pub(crate) sample_rate: f64,
     pub(crate) controls: Arc<Controls>,
     pub(crate) tape: Arc<Tape>,
-    pub(crate) live_amp: Amp,
-    /// Recordings are stored without the amp, so each track needs its own.
-    pub(crate) track_amps: [Amp; MAX_TRACKS],
-    /// How loud each track is after its amp.
+    /// The chain of each track and the one that you hear yourself through. Recordings are
+    /// stored without it, so each track needs its own.
+    pub(crate) places: [Place; PLACES],
+    /// How loud each track is after its chain.
     pub(crate) track_levels: [f32; MAX_TRACKS],
     pub(crate) transport: Option<Transport>,
     pub(crate) orders: Consumer<Order>,
@@ -36,37 +36,50 @@ impl Processor {
         mut write: impl FnMut(usize, f32),
     ) {
         self.follow_orders();
-        self.live_amp.set(self.controls.live().get());
-        for (amp, settings) in self.track_amps.iter_mut().zip(self.controls.tracks()) {
-            amp.set(settings.get());
-        }
         let click_on = self.controls.click();
         let channel = self.controls.input().channel();
         let mut levels = Levels::default();
 
-        for frame in 0..frames {
-            let inputs: [f32; Input::COUNT] = std::array::from_fn(|c| read(frame, c));
-            self.tape.push(inputs[channel]);
+        for first in (0..frames).step_by(BLOCK) {
+            let frames = first..frames.min(first + BLOCK);
+            let count = frames.len();
+            let mut blocks = [[0.0; BLOCK]; PLACES];
+            let mut track_levels = [[0.0; BLOCK]; MAX_TRACKS];
+            let mut song = [0.0; BLOCK];
 
-            let mut recordings = [0.0; MAX_TRACKS];
-            let click = match &mut self.transport {
-                Some(transport) => {
-                    transport.next(click_on, &mut recordings, &mut self.track_levels)
+            for (frame, click) in frames.clone().zip(&mut song) {
+                let inputs: [f32; Input::COUNT] = std::array::from_fn(|c| read(frame, c));
+                self.tape.push(inputs[channel]);
+                for (peak, sample) in levels.inputs.iter_mut().zip(inputs) {
+                    *peak = peak.max(sample.abs());
                 }
-                None => 0.0,
-            };
-            self.add_hit(&mut recordings);
-            self.add_voices(&mut recordings);
-            let live = self.live_amp.process(inputs[channel]);
-            let amps = self.track_amps.iter_mut().zip(recordings).zip(self.track_levels);
-            let song: f32 = amps.map(|((amp, sample), level)| amp.process(sample) * level).sum();
-            let output = limit(live + song + click);
-            write(frame, output);
 
-            for (peak, sample) in levels.inputs.iter_mut().zip(inputs) {
-                *peak = peak.max(sample.abs());
+                let mut recordings = [0.0; MAX_TRACKS];
+                if let Some(transport) = &mut self.transport {
+                    *click = transport.next(click_on, &mut recordings, &mut self.track_levels);
+                }
+                self.add_hit(&mut recordings);
+                self.add_voices(&mut recordings);
+                let at = frame - first;
+                blocks[LIVE][at] = inputs[channel];
+                for (track, recording) in recordings.into_iter().enumerate() {
+                    blocks[track][at] = recording;
+                    track_levels[track][at] = self.track_levels[track];
+                }
             }
-            levels.output = levels.output.max(output.abs());
+
+            for (number, block) in blocks.iter_mut().enumerate() {
+                let old = self.places[number].process(&mut block[..count]);
+                self.give_back(old.map(Used::Chain));
+                for (at, sample) in block[..count].iter().enumerate() {
+                    song[at] += sample * track_levels.get(number).map_or(1.0, |levels| levels[at]);
+                }
+            }
+            for (frame, sample) in frames.zip(song) {
+                let output = limit(sample);
+                write(frame, output);
+                levels.output = levels.output.max(output.abs());
+            }
         }
 
         self.controls.report(levels);
@@ -105,6 +118,10 @@ impl Processor {
                     self.give_back(old.map(Used::Hit));
                 }
                 Order::Release(key) => self.voices.release(key),
+                Order::Chain(place, chain) => {
+                    let old = self.places[place].put(chain);
+                    self.give_back(old.map(Used::Chain));
+                }
             }
         }
     }
@@ -152,14 +169,18 @@ mod tests {
     use assert_no_alloc::{AllocDisabler, assert_no_alloc};
 
     use super::*;
-    use crate::amp::{AmpSettings, Voicing};
+    use crate::amp::Voicing;
+    use crate::chain::ChainSettings;
+    use crate::chain::tests::every_device;
     use crate::deck::Deck;
     use crate::transport::{Part, Roll};
 
     #[global_allocator]
     static ALLOCATOR: AllocDisabler = AllocDisabler;
 
-    const LOUD: AmpSettings = AmpSettings { voicing: Voicing::Guitar, gain: 0.5, volume: 1.0 };
+    fn loud() -> ChainSettings {
+        ChainSettings::amp(Voicing::Guitar, 0.5, 1.0)
+    }
 
     fn wave(frame: usize) -> f32 {
         if frame % 100 < 50 { 0.5 } else { -0.5 }
@@ -168,8 +189,8 @@ mod tests {
     #[test]
     fn plays_only_the_chosen_input() {
         // arrange
-        let (deck, mut processor) = Deck::new(48_000.0);
-        deck.set_live(LOUD);
+        let (mut deck, mut processor) = Deck::new(48_000.0);
+        deck.set_live(&loud());
         let second_only = |frame, channel| if channel == 1 { wave(frame) } else { 0.0 };
 
         // act
@@ -206,9 +227,9 @@ mod tests {
 
         // act
         let silent = loudest(&mut deck);
-        deck.set_track(3, AmpSettings { volume: 0.4, ..LOUD });
+        deck.set_track(3, &ChainSettings { volume: 0.4, ..loud() });
         let one = loudest(&mut deck);
-        (0..MAX_TRACKS).for_each(|track| deck.set_track(track, LOUD));
+        (0..MAX_TRACKS).for_each(|track| deck.set_track(track, &loud()));
         let all = loudest(&mut deck);
 
         // assert
@@ -235,7 +256,7 @@ mod tests {
     fn a_single_hit_plays_while_the_song_stands_still() {
         // arrange
         let (mut deck, mut processor) = Deck::new(48_000.0);
-        deck.set_track(2, LOUD);
+        deck.set_track(2, &loud());
         processor.process(4_800, |_, _| 0.0, |_, _| {});
         let _ = deck.take_levels();
 
@@ -252,7 +273,10 @@ mod tests {
     fn never_allocates_memory() {
         // arrange
         let (mut deck, mut processor) = Deck::new(48_000.0);
-        deck.set_live(LOUD);
+        deck.set_live(&loud());
+        processor.process(64, |f, _| wave(f), |_, _| {});
+        // The second chain takes over from the first one.
+        deck.set_live(&every_device());
         let part = Part { start: 0, source: vec![0.5; 64].into(), frames: 0..64, level: 1.0 };
         let roll = Roll { frames_per_beat: 100.0, tracks: vec![vec![part]], ..Roll::default() };
         let mut output = [0.0; 64];
@@ -264,7 +288,9 @@ mod tests {
 
         // act
         assert_no_alloc(|| {
-            processor.process(64, |f, _| wave(f), |f, sample| output[f] = sample);
+            for _ in 0..100 {
+                processor.process(64, |f, _| wave(f), |f, sample| output[f] = sample);
+            }
         });
 
         // assert

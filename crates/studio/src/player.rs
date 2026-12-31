@@ -1,6 +1,7 @@
-use bonebox_engine::{AmpSettings, Connection, Deck, Engine, Input, Voicing};
-
-use bonebox_project::AmpModel;
+use bonebox_engine::{
+    ChainSettings, Connection, Deck, DeviceKind, DeviceSettings, Engine, Input, KNOBS, Voicing,
+};
+use bonebox_project::{AmpModel, Effect, EffectKind, Track};
 
 use crate::{Connected, Delay, Settings, Socket};
 
@@ -59,15 +60,40 @@ pub(crate) fn input(socket: Socket) -> Input {
     }
 }
 
-pub(crate) fn amp(model: AmpModel, settings: &Settings, is_heard: bool) -> AmpSettings {
-    let voicing = match model {
+/// The chain of a track for the engine.
+pub(crate) fn chain(track: &Track, settings: &Settings, is_heard: bool) -> ChainSettings {
+    let device = |effect: &Effect| {
+        let (kind, first) = match effect.kind {
+            EffectKind::Amp => (amp(track.amp), Some(settings.gain)),
+            EffectKind::Gate => (DeviceKind::Gate, None),
+            EffectKind::Compressor => (DeviceKind::Compressor, None),
+            EffectKind::Overdrive => (DeviceKind::Overdrive, None),
+            EffectKind::Distortion => (DeviceKind::Distortion, None),
+            EffectKind::Chorus => (DeviceKind::Chorus, None),
+            EffectKind::Delay => (DeviceKind::Delay, None),
+            EffectKind::Reverb => (DeviceKind::Reverb, None),
+        };
+        let mut knobs = [0.0; KNOBS];
+        let values = first.into_iter().chain(effect.knobs.iter().copied());
+        for (knob, value) in knobs.iter_mut().zip(values) {
+            *knob = value / 10.0;
+        }
+        DeviceSettings { id: effect.id, kind, is_on: effect.is_on, knobs }
+    };
+    ChainSettings {
+        devices: track.effects.iter().map(device).collect(),
+        volume: if is_heard { settings.volume / 10.0 } else { 0.0 },
+    }
+}
+
+fn amp(model: AmpModel) -> DeviceKind {
+    DeviceKind::Amp(match model {
+        AmpModel::Boneshaker1 => return DeviceKind::Boneshaker,
         AmpModel::Guitar1 => Voicing::Guitar,
         AmpModel::Guitar2 => Voicing::EvenGuitar,
         AmpModel::Bass1 => Voicing::Bass,
         AmpModel::Bass2 => Voicing::EvenBass,
         AmpModel::Clean1 => Voicing::Clean,
         AmpModel::Drums1 => Voicing::Drums,
-    };
-    let volume = if is_heard { settings.volume / 10.0 } else { 0.0 };
-    AmpSettings { voicing, gain: settings.gain / 10.0, volume }
+    })
 }

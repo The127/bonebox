@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use bonebox_engine::{AmpSettings, Part, play_through_amp};
+use bonebox_engine::{ChainSettings, DeviceKind, Part, play_through};
 use bonebox_export::{Format, write};
 
 use crate::{ExportStatus, ExportWhat, Refused};
@@ -14,13 +14,15 @@ const PEAK: f32 = 0.891;
 const SILENCE: f32 = 0.0005;
 /// Amps go on for a moment after the last sound.
 const TAIL_SECONDS: f64 = 1.0;
+/// Echoes and rooms go on for longer. What is silent at the end gets cut off.
+const LONG_TAIL_SECONDS: f64 = 20.0;
 
 /// A track with everything that makes its sound.
 pub(crate) struct Source {
     pub(crate) id: u32,
     pub(crate) name: String,
     pub(crate) parts: Vec<Part>,
-    pub(crate) amp: AmpSettings,
+    pub(crate) chain: ChainSettings,
     /// Whether you hear it in the song, because it's neither muted nor next to a solo.
     pub(crate) is_in_song: bool,
 }
@@ -139,10 +141,18 @@ impl Work {
         }
     }
 
-    /// Plays all tracks through their amps, each on a processor of its own.
+    fn tail_seconds(&self) -> f64 {
+        let mut devices = self.sources.iter().flat_map(|source| &source.chain.devices);
+        let rings = devices.any(|device| {
+            device.is_on && matches!(device.kind, DeviceKind::Delay | DeviceKind::Reverb)
+        });
+        if rings { LONG_TAIL_SECONDS } else { TAIL_SECONDS }
+    }
+
+    /// Plays all tracks through their chains, each on a processor of its own.
     fn play(&self, shared: &Shared) -> Option<Vec<Vec<f32>>> {
         #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a second")]
-        let tail = (TAIL_SECONDS * self.sample_rate) as usize;
+        let tail = (self.tail_seconds() * self.sample_rate) as usize;
         let frames = self.sources.iter().map(end_of).max().unwrap_or(0) + tail;
         let tracks = std::thread::scope(|scope| {
             let play = |source: &Source| {
@@ -150,7 +160,7 @@ impl Work {
                     return Vec::new();
                 }
                 let parts = source.parts.clone();
-                let sound = play_through_amp(parts, source.amp, self.sample_rate, frames);
+                let sound = play_through(parts, &source.chain, self.sample_rate, frames);
                 shared.done.fetch_add(1, Relaxed);
                 sound
             };

@@ -2,8 +2,6 @@ use std::ops::Range;
 use std::sync::atomic::Ordering::{Acquire, Relaxed, Release};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64};
 
-use crate::amp::{AmpSettings, Voicing};
-
 /// How many tracks can play at the same time.
 pub const MAX_TRACKS: usize = 16;
 
@@ -45,8 +43,6 @@ pub struct Levels {
 /// What the audio thread and the rest of the app share. Everything is atomic,
 /// so neither side ever waits for the other.
 pub(crate) struct Controls {
-    live: AmpControls,
-    tracks: [AmpControls; MAX_TRACKS],
     input: AtomicU32,
     input_peaks: [AtomicF32; Input::COUNT],
     output_peak: AtomicF32,
@@ -61,8 +57,6 @@ pub(crate) struct Controls {
 impl Controls {
     pub(crate) fn new() -> Self {
         Self {
-            live: AmpControls::default(),
-            tracks: Default::default(),
             input: AtomicU32::default(),
             input_peaks: Default::default(),
             output_peak: AtomicF32::default(),
@@ -73,16 +67,6 @@ impl Controls {
             phrase_start: AtomicU64::new(NOTHING),
             phrase_end: AtomicU64::new(0),
         }
-    }
-
-    /// The amp that you hear yourself through.
-    pub(crate) fn live(&self) -> &AmpControls {
-        &self.live
-    }
-
-    /// The amps that recordings play through.
-    pub(crate) fn tracks(&self) -> &[AmpControls; MAX_TRACKS] {
-        &self.tracks
     }
 
     pub(crate) fn set_input(&self, input: Input) {
@@ -162,51 +146,15 @@ impl Controls {
     }
 }
 
-/// The settings of one amp.
 #[derive(Default)]
-pub(crate) struct AmpControls {
-    voicing: AtomicU32,
-    gain: AtomicF32,
-    volume: AtomicF32,
-}
-
-impl AmpControls {
-    pub(crate) fn set(&self, settings: AmpSettings) {
-        let voicing = match settings.voicing {
-            Voicing::Guitar => 0,
-            Voicing::Bass => 1,
-            Voicing::Clean => 2,
-            Voicing::Drums => 3,
-            Voicing::EvenGuitar => 4,
-            Voicing::EvenBass => 5,
-        };
-        self.voicing.store(voicing, Relaxed);
-        self.gain.set(settings.gain.clamp(0.0, 1.0));
-        self.volume.set(settings.volume.clamp(0.0, 1.0));
-    }
-
-    pub(crate) fn get(&self) -> AmpSettings {
-        let voicing = match self.voicing.load(Relaxed) {
-            0 => Voicing::Guitar,
-            1 => Voicing::Bass,
-            2 => Voicing::Clean,
-            4 => Voicing::EvenGuitar,
-            5 => Voicing::EvenBass,
-            _ => Voicing::Drums,
-        };
-        AmpSettings { voicing, gain: self.gain.get(), volume: self.volume.get() }
-    }
-}
-
-#[derive(Default)]
-struct AtomicF32(AtomicU32);
+pub(crate) struct AtomicF32(AtomicU32);
 
 impl AtomicF32 {
-    fn get(&self) -> f32 {
+    pub(crate) fn get(&self) -> f32 {
         f32::from_bits(self.0.load(Relaxed))
     }
 
-    fn set(&self, value: f32) {
+    pub(crate) fn set(&self, value: f32) {
         self.0.store(value.to_bits(), Relaxed);
     }
 
@@ -239,19 +187,6 @@ mod tests {
         // assert
         assert_eq!(first, Levels { inputs: [0.7, 0.0], output: 0.7 });
         assert_eq!(second, Levels::default());
-    }
-
-    #[test]
-    fn settings_stay_in_range() {
-        // arrange
-        let controls = Controls::new();
-
-        // act
-        controls.live().set(AmpSettings { voicing: Voicing::Bass, gain: 7.0, volume: -1.0 });
-
-        // assert
-        let expected = AmpSettings { voicing: Voicing::Bass, gain: 1.0, volume: 0.0 };
-        assert_eq!(controls.live().get(), expected);
     }
 
     #[test]

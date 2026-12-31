@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use bonebox_drums::Style;
 use bonebox_export::Format;
-use bonebox_project::{Drum, Instrument, KitName, Socket, Tuning};
+use bonebox_project::{AmpModel, Drum, EffectKind, Instrument, KitName, Socket, Tuning};
 use serde::Deserialize;
 
 /// Something the user or an AI asks the app to do. Places in the song are
@@ -220,6 +220,56 @@ pub enum Command {
         /// The id of the track.
         track: u32,
         /// From 0, which is clean, to 10.
+        value: f32,
+    },
+    /// Lets a track use another amp.
+    SetAmp {
+        /// The id of the track.
+        track: u32,
+        /// One of the amps in its status.
+        amp: AmpModel,
+    },
+    /// Adds an effect to a track, at its usual place in the chain.
+    AddEffect {
+        /// The id of the track.
+        track: u32,
+        /// What it does. A track has only one amp.
+        kind: EffectKind,
+    },
+    /// Takes an effect out of a track, or its amp.
+    RemoveEffect {
+        /// The id of the track.
+        track: u32,
+        /// The id of the effect. The amp has 0.
+        effect: u32,
+    },
+    /// Moves an effect to another place in the chain.
+    MoveEffect {
+        /// The id of the track.
+        track: u32,
+        /// The id of the effect. The amp has 0.
+        effect: u32,
+        /// Its new place, counted from 0.
+        to: usize,
+    },
+    /// Switches an effect on or off.
+    SetEffectOn {
+        /// The id of the track.
+        track: u32,
+        /// The id of the effect. The amp has 0.
+        effect: u32,
+        /// Whether the sound goes through it.
+        on: bool,
+    },
+    /// Turns a knob of an effect. The gain of an amp is `SetGain`.
+    SetKnob {
+        /// The id of the track.
+        track: u32,
+        /// The id of the effect. The amp has 0.
+        effect: u32,
+        /// Its name in the status, like "mix".
+        knob: String,
+        /// From 0 to 10.
         value: f32,
     },
     /// Sets the loudness of a track.

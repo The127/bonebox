@@ -56,10 +56,19 @@ A track has two lists. In both, `kind` says what a thing is:
 | List | What it holds | Kinds |
 | --- | --- | --- |
 | `items` | What is on the timeline | `audio`, `notes`, `beat` |
-| `chain` | What makes the sound, in order | `general_midi`, `drum_kit`, `amp` |
+| `chain` | What makes the sound, in order | `general_midi`, `drum_kit`, `amp`, `effect` |
 
 `mixer`, `input`, `tuning` and `plays_notes` are the settings of a track. They are missing
 until somebody changes one.
+
+An `effect` looks like this. Its `knobs` go from 0 to 10, and `on` is missing if it's on:
+
+```json
+{ "id": "7", "kind": "effect", "model": "delay-1", "on": false, "knobs": { "time": 6.0, "feedback": 4.0, "mix": 3.0 } }
+```
+
+An `amp` can have `on` and `knobs` too. If a song has an effect, or a track without an amp,
+`needs` has `effects`.
 
 ## What bonebox promises
 
@@ -67,7 +76,7 @@ until somebody changes one.
 - If bonebox finds a field or a kind that it doesn't know, it leaves it in the file. You
   see a note that something is missing on the screen.
 - If `needs` has something that it doesn't know, you can play the song but not change it.
-- The sound of an amp `model` stays the same. A better one gets a new name.
+- The sound of a `model` stays the same. A better one gets a new name.
 
 This also means that you can add fields of your own, and bonebox keeps them. Start their
 names with `x_`, so that they never clash with ours.

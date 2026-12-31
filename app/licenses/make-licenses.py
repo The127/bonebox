@@ -18,6 +18,8 @@ LIBRARY = "bonebox-ffi"
 TARGET = "aarch64-apple-darwin"
 # These crates come without their license file.
 OWN_FILES = {"https://github.com/madsmtm/objc2": HERE / "objc2.txt"}
+# Their license files are fine, but cargo-about doesn't find the authors in them.
+READ_DIRECTLY = {"libm"}
 # What the standard library of Rust brings along on a Mac.
 IN_RUST = [
     "adler2", "cfg-if", "gimli", "hashbrown", "libc", "memchr", "miniz_oxide", "object",
@@ -64,6 +66,8 @@ def crates(packages):
     for key, package in sorted(packages.items()):
         licenses = texts.pop(key, None) or sys.exit(f"{key[0]} has no license")
         own = OWN_FILES.get(package["repository"])
+        if key[0] in READ_DIRECTLY:
+            own = Path(package["manifest_path"]).parent / "LICENSE.txt"
         text = own.read_text() if own else "\n\n".join(text for _, text in licenses)
         authors = ", ".join(author.split(" <")[0] for author in package["authors"])
         names = " and ".join(sorted({name for name, _ in licenses}))
@@ -141,6 +145,10 @@ def main():
         entry("Big Rusty Drums", "", "Karoryfer Samples", "CC0-1.0",
               "https://github.com/sfzinstruments/karoryfer.big-rusty-drums",
               (HERE / "cc0.txt").read_text(), "The drum kits Rusty and Ritual are made of it."),
+        entry("Obsidian capture", "", "Steven Atkinson", "MIT",
+              "https://github.com/sdatkinson/NeuralAmpModelerPlugin",
+              Path("crates/engine/captures/LICENSE").read_text(),
+              "It's the sound of the Boneshaker."),
         rust(),
         *crates(found),
     ]

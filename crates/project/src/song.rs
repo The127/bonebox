@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use crate::{AmpModel, Beats, Drums, Groove, Instrument, Note, Pattern, Tempo, Track};
+use crate::{
+    AmpModel, Beats, Drums, Effect, EffectKind, Groove, Instrument, Note, Pattern, Tempo, Track,
+};
 
 /// One state of the song. An edit makes a new one and leaves the old one as it
 /// is, so undo only has to go back to it.
@@ -123,6 +125,7 @@ impl Song {
             name,
             instrument,
             amp: AmpModel::newest(instrument),
+            effects: vec![Effect::amp()],
             clips: Vec::new(),
             notes: Arc::default(),
             program: None,
@@ -170,6 +173,87 @@ impl Song {
         }
         track.instrument = instrument;
         song.tracks.iter().any(|track| track.instrument.is_recorded()).then_some(song)
+    }
+
+    /// Lets a track use another amp. Returns `None` if the instrument can't use it.
+    #[must_use]
+    pub fn with_amp(&self, track: u32, amp: AmpModel) -> Option<Self> {
+        let mut song = self.clone();
+        let track = song.tracks.iter_mut().find(|other| other.id == track)?;
+        if track.amp != amp && !AmpModel::choices(track.instrument).contains(&amp) {
+            return None;
+        }
+        track.amp = amp;
+        Some(song)
+    }
+
+    /// Adds an effect at its usual place in the chain. Returns its id too, or `None` if the
+    /// track doesn't exist or already has an amp.
+    #[must_use]
+    pub fn with_effect(&self, track: u32, kind: EffectKind) -> Option<(Self, u32)> {
+        let mut song = self.clone();
+        let id = if kind == EffectKind::Amp { Effect::AMP } else { song.next_id() };
+        let effects = song.effects_mut(track)?;
+        if effects.iter().any(|effect| effect.id == id) {
+            return None;
+        }
+        let place = effects.iter().position(|other| other.kind > kind).unwrap_or(effects.len());
+        effects.insert(place, Effect::new(id, kind));
+        Some((song, id))
+    }
+
+    /// Takes an effect out of the chain. Returns `None` if it doesn't exist.
+    #[must_use]
+    pub fn without_effect(&self, track: u32, effect: u32) -> Option<Self> {
+        let mut song = self.clone();
+        let effects = song.effects_mut(track)?;
+        let place = effects.iter().position(|other| other.id == effect)?;
+        effects.remove(place);
+        Some(song)
+    }
+
+    /// Moves an effect to a place in the chain, counted from 0. Returns `None` if it doesn't
+    /// exist.
+    #[must_use]
+    pub fn with_moved_effect(&self, track: u32, effect: u32, to: usize) -> Option<Self> {
+        let mut song = self.clone();
+        let effects = song.effects_mut(track)?;
+        let from = effects.iter().position(|other| other.id == effect)?;
+        let moved = effects.remove(from);
+        effects.insert(to.min(effects.len()), moved);
+        Some(song)
+    }
+
+    /// Changes the settings of an effect. Returns `None` if it doesn't exist.
+    #[must_use]
+    pub fn with_changed_effect(
+        &self,
+        track: u32,
+        effect: u32,
+        change: impl FnOnce(&mut Effect),
+    ) -> Option<Self> {
+        let mut song = self.clone();
+        change(song.effects_mut(track)?.iter_mut().find(|other| other.id == effect)?);
+        Some(song)
+    }
+
+    /// The same song, but with the knobs of another state of it.
+    #[must_use]
+    pub fn with_knobs_of(&self, other: &Self) -> Self {
+        let mut song = self.clone();
+        for track in &mut song.tracks {
+            let Some(others) = other.track(track.id).map(|other| &other.effects) else { continue };
+            for effect in &mut track.effects {
+                if let Some(other) = others.iter().find(|other| other.id == effect.id) {
+                    effect.clone_from(other);
+                }
+            }
+        }
+        song
+    }
+
+    fn effects_mut(&mut self, track: u32) -> Option<&mut Vec<Effect>> {
+        self.tracks.iter_mut().find(|other| other.id == track).map(|track| &mut track.effects)
     }
 
     /// Replaces the notes of a track, and their sound. Returns `None` if the track

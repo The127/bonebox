@@ -17,14 +17,16 @@ use serde_json::Value;
 pub(super) use super::leftovers::Extra;
 use super::{FORMAT, Leftovers, Read, app_version};
 use crate::{
-    AmpModel, Beats, Clip, Drum, Drums, Groove, Instrument, KitName, Marker, Settings, Socket,
-    Song, Tempo, Tuning,
+    AmpModel, Beats, Clip, Drum, Drums, Effect, EffectKind, Groove, Instrument, KitName, Marker,
+    Settings, Socket, Song, Tempo, Tuning,
 };
 
 const RECORDINGS: &str = "takes/";
 const SAMPLES: &str = "samples/";
 /// What this version can do beyond the format itself. Nothing yet.
-const ABILITIES: [&str; 0] = [];
+const ABILITIES: [&str; 1] = [EFFECTS];
+/// The song has effects, or an amp was removed or switched off.
+const EFFECTS: &str = "effects";
 
 #[derive(Debug, Deserialize, Serialize)]
 pub(super) struct File {
@@ -164,9 +166,34 @@ pub(super) enum Device {
         model: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         gain: Option<f32>,
+        #[serde(default = "yes", skip_serializing_if = "is_true")]
+        on: bool,
+        #[serde(default, skip_serializing_if = "Extra::is_empty")]
+        knobs: Extra,
         #[serde(flatten)]
         extra: Extra,
     },
+    /// A pedal. Like an amp, its model never changes its sound.
+    Effect {
+        id: String,
+        model: String,
+        #[serde(default = "yes", skip_serializing_if = "is_true")]
+        on: bool,
+        /// By their names, from 0 to 10.
+        #[serde(default)]
+        knobs: Extra,
+        #[serde(flatten)]
+        extra: Extra,
+    },
+}
+
+fn yes() -> bool {
+    true
+}
+
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde wants it like this")]
+fn is_true(value: &bool) -> bool {
+    *value
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -274,7 +301,14 @@ impl Device {
 
     pub(super) fn amp(instrument: Instrument, gain: Option<f32>) -> Self {
         let model = AmpModel::first(instrument).name().to_owned();
-        Self::Amp { id: "amp".to_owned(), model, gain, extra: Extra::new() }
+        Self::Amp {
+            id: AMP_ID.to_owned(),
+            model,
+            gain,
+            on: true,
+            knobs: Extra::new(),
+            extra: Extra::new(),
+        }
     }
 }
 
@@ -282,6 +316,34 @@ impl Item {
     pub(super) fn notes(notes: Vec<Note>) -> Self {
         Self::Notes { notes, extra: Extra::new() }
     }
+}
+
+const AMP_ID: &str = "amp";
+
+/// The knobs of an effect by their names. Those that nobody touched are missing in an amp,
+/// because most amps don't have them.
+fn knobs_of(effect: &Effect) -> Extra {
+    let is_untouched = *effect == Effect { is_on: effect.is_on, ..Effect::amp() };
+    let knobs = effect.named_knobs().filter(|_| !is_untouched);
+    knobs.map(|(name, value)| (name.to_owned(), Value::from(value))).collect()
+}
+
+/// Sets the knobs from a file. Returns those that this version doesn't know.
+fn turn_knobs(effect: &mut Effect, knobs: Extra) -> Extra {
+    let mut unknown = Extra::new();
+    for (name, value) in knobs {
+        match (effect.knob_mut(&name), value.as_f64()) {
+            #[expect(clippy::cast_possible_truncation, reason = "from 0 to 10")]
+            (Some(knob), Some(value)) => *knob = (value as f32).clamp(0.0, 10.0),
+            _ => drop(unknown.insert(name, value)),
+        }
+    }
+    unknown
+}
+
+/// Whether a chain is more than the amp that every track had before there were effects.
+fn needs_effects(track: &crate::Track) -> bool {
+    !matches!(&track.effects[..], [Effect { id: Effect::AMP, is_on: true, .. }])
 }
 
 /// Two notes are the same one if they start at the same time.
@@ -299,12 +361,15 @@ struct Opening {
     leftovers: Leftovers,
     is_locked: bool,
     last_id: u32,
+    /// Whether a track without an amp is meant like that.
+    knows_effects: bool,
 }
 
 impl File {
     /// Returns `None` if there is no track that this version knows.
     pub(super) fn open(self, format: u32) -> Option<Read> {
         let mut opening = Opening { last_id: self.last_id, ..Opening::default() };
+        opening.knows_effects = self.needs.iter().any(|need| need == EFFECTS);
         opening.is_locked = self.needs.iter().any(|need| !ABILITIES.contains(&need.as_str()));
 
         // This version only has one speed and four beats in a bar.
@@ -364,6 +429,7 @@ impl File {
         settings: &BTreeMap<u32, Settings>,
         leftovers: &Leftovers,
     ) -> Self {
+        let needs = song.tracks.iter().any(needs_effects).then_some(EFFECTS);
         let mut media = BTreeMap::new();
         for track in &song.tracks {
             for take in track.clips.iter().flat_map(|clip| &clip.takes) {
@@ -391,7 +457,7 @@ impl File {
         Self {
             format: FORMAT,
             app: app_version().to_owned(),
-            needs: Vec::new(),
+            needs: needs.map(str::to_owned).into_iter().collect(),
             last_id: song.last_id(),
             tempo: vec![Speed {
                 extra: leftovers.fields("tempo"),
@@ -406,6 +472,15 @@ impl File {
     }
 }
 
+/// What the chain of a track says.
+struct Sound {
+    drums: Option<Drums>,
+    program: Option<u8>,
+    gain: Option<f32>,
+    amp: AmpModel,
+    effects: Vec<Effect>,
+}
+
 impl Opening {
     fn uses(&mut self, id: u32) -> u32 {
         self.last_id = self.last_id.max(id);
@@ -417,39 +492,8 @@ impl Opening {
         let place = |part: &str| format!("track/{id}/{part}");
         self.leftovers.keep_fields(place(""), track.extra);
 
-        let mut drums = (track.instrument == Instrument::Drums).then(Drums::default);
-        let (mut program, mut gain) = (None, None);
-        let mut amp = AmpModel::first(track.instrument);
-        for (index, device) in track.chain.into_iter().enumerate() {
-            match device {
-                Or::Known(Device::GeneralMidi { program: number, extra, .. }) => {
-                    program = Some(number);
-                    self.leftovers.keep_fields(place("sound"), extra);
-                }
-                Or::Known(Device::DrumKit { kit, own, extra, .. }) => {
-                    let drums = drums.get_or_insert_default();
-                    drums.kit = kit;
-                    for (drum, path) in own {
-                        match name_in(SAMPLES, &path) {
-                            Some(name) => drop(drums.own.insert(drum, name)),
-                            None => self.is_locked = true,
-                        }
-                    }
-                    self.leftovers.keep_fields(place("kit"), extra);
-                }
-                Or::Known(Device::Amp { model: name, gain: value, extra, .. }) => {
-                    gain = value;
-                    match AmpModel::named(&name, track.instrument) {
-                        Some(model) => amp = model,
-                        None => self.is_locked = true,
-                    }
-                    self.leftovers.keep_fields(place("amp"), extra);
-                }
-                Or::Unknown(device) => {
-                    self.leftovers.keep_thing(&place("chain"), index, device);
-                }
-            }
-        }
+        let Sound { mut drums, program, gain, amp, effects } =
+            self.sound(id, track.instrument, track.chain);
 
         let (mut clips, mut notes, mut parts) = (Vec::new(), Vec::new(), 0);
         for (index, item) in track.items.into_iter().enumerate() {
@@ -510,12 +554,71 @@ impl Opening {
             name: track.name,
             instrument: track.instrument,
             amp,
+            effects,
             clips,
             notes: notes.into(),
             program,
             drums,
         };
         (track, settings)
+    }
+
+    fn sound(&mut self, id: u32, instrument: Instrument, chain: Vec<Or<Device>>) -> Sound {
+        let place = |part: &str| format!("track/{id}/{part}");
+        let mut drums = (instrument == Instrument::Drums).then(Drums::default);
+        let (mut program, mut gain) = (None, None);
+        let mut amp = AmpModel::first(instrument);
+        let mut effects = Vec::new();
+        for (index, device) in chain.into_iter().enumerate() {
+            match device {
+                Or::Known(Device::GeneralMidi { program: number, extra, .. }) => {
+                    program = Some(number);
+                    self.leftovers.keep_fields(place("sound"), extra);
+                }
+                Or::Known(Device::DrumKit { kit, own, extra, .. }) => {
+                    let drums = drums.get_or_insert_default();
+                    drums.kit = kit;
+                    for (drum, path) in own {
+                        match name_in(SAMPLES, &path) {
+                            Some(name) => drop(drums.own.insert(drum, name)),
+                            None => self.is_locked = true,
+                        }
+                    }
+                    self.leftovers.keep_fields(place("kit"), extra);
+                }
+                Or::Known(Device::Effect { id, model, on, knobs, extra }) => {
+                    let (Ok(id), Some(kind)) = (id.parse(), EffectKind::of_model(&model)) else {
+                        self.is_locked = true;
+                        continue;
+                    };
+                    let mut effect = Effect { is_on: on, ..Effect::new(self.uses(id), kind) };
+                    let unknown = turn_knobs(&mut effect, knobs);
+                    self.leftovers.keep_fields(place(&format!("effect/{id}/knobs")), unknown);
+                    self.leftovers.keep_fields(place(&format!("effect/{id}")), extra);
+                    effects.push(effect);
+                }
+                Or::Known(Device::Amp { model: name, gain: value, on, knobs, extra, .. }) => {
+                    let mut effect = Effect { is_on: on, ..Effect::amp() };
+                    let unknown = turn_knobs(&mut effect, knobs);
+                    self.leftovers.keep_fields(place("amp/knobs"), unknown);
+                    effects.push(effect);
+                    gain = value;
+                    match AmpModel::named(&name, instrument) {
+                        Some(model) => amp = model,
+                        None => self.is_locked = true,
+                    }
+                    self.leftovers.keep_fields(place("amp"), extra);
+                }
+                Or::Unknown(device) => {
+                    self.leftovers.keep_thing(&place("chain"), index, device);
+                }
+            }
+        }
+
+        if effects.is_empty() && !self.knows_effects {
+            effects.push(Effect::amp());
+        }
+        Sound { drums, program, gain, amp, effects }
     }
 
     fn take(&mut self, take: Take) -> Option<crate::Take> {
@@ -547,12 +650,28 @@ impl Track {
             let own = own.iter().map(|(drum, file)| (*drum, sample(file))).collect();
             chain.push(Device::DrumKit { id: "kit".into(), kit: *kit, own, extra: fields("kit") });
         }
-        chain.push(Device::Amp {
-            id: "amp".into(),
-            model: track.amp.name().to_owned(),
-            gain: settings.map(|settings| settings.gain),
-            extra: fields("amp"),
-        });
+        chain.extend(track.effects.iter().map(|effect| {
+            let mut knobs = knobs_of(effect);
+            if effect.kind == EffectKind::Amp {
+                knobs.extend(fields("amp/knobs"));
+                return Device::Amp {
+                    id: AMP_ID.into(),
+                    model: track.amp.name().to_owned(),
+                    gain: settings.map(|settings| settings.gain),
+                    on: effect.is_on,
+                    knobs,
+                    extra: fields("amp"),
+                };
+            }
+            knobs.extend(fields(&format!("effect/{}/knobs", effect.id)));
+            Device::Effect {
+                id: effect.id.to_string(),
+                model: effect.kind.model().to_owned(),
+                on: effect.is_on,
+                knobs,
+                extra: fields(&format!("effect/{}", effect.id)),
+            }
+        }));
         let mut chain = chain.into_iter().map(Or::Known).collect();
         leftovers.put_back(&format!("track/{id}/chain"), &mut chain, Or::Unknown);
 

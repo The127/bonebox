@@ -917,9 +917,8 @@ fn midi_loudness(instrument: Instrument) -> f64 {
     room.studio.change_song(song).unwrap();
     let parts = room.studio.session.parts(RATE, None).pop().unwrap();
     let settings = room.studio.session.settings(track);
-    let model = room.studio.session.song().track(track).unwrap().amp;
-    let amp = player::amp(model, &settings, true);
-    let sound = bonebox_engine::play_through_amp(parts, amp, RATE, 4 * 48_000);
+    let chain = player::chain(room.studio.session.song().track(track).unwrap(), &settings, true);
+    let sound = bonebox_engine::play_through(parts, &chain, RATE, 4 * 48_000);
     let power = sound.iter().map(|sample| f64::from(*sample).powi(2)).sum::<f64>();
     10.0 * (power / sound.len() as f64).log10()
 }
@@ -1165,4 +1164,107 @@ fn a_song_of_a_newer_version_plays_but_doesnt_change() {
     assert!(note.unwrap().contains("newer version"));
     let kept = std::fs::read_to_string(library.path().join("Other/project.json")).unwrap();
     assert_eq!(kept, file);
+}
+
+#[test]
+fn an_effect_goes_to_its_usual_place_and_can_be_moved_and_removed() {
+    use EffectKind::{Amp, Delay, Overdrive, Reverb};
+
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    let track = room.studio.active_track;
+    let kinds = |room: &mut Room| -> Vec<EffectKind> {
+        room.studio.status().tracks[0].effects.iter().map(|effect| effect.kind).collect()
+    };
+
+    // act
+    let add = |kind| Command::AddEffect { track, kind };
+    room.run(&[add(Reverb), add(Overdrive), add(Delay)]);
+    let added = kinds(&mut room);
+    let reverb = room.studio.status().tracks[0].effects[3].id;
+    room.run(&[Command::MoveEffect { track, effect: reverb, to: 0 }]);
+    let moved = kinds(&mut room);
+    room.run(&[Command::RemoveEffect { track, effect: Effect::AMP }]);
+    let removed = kinds(&mut room);
+    room.run(&[Command::Undo]);
+
+    // assert
+    assert_eq!(added, [Overdrive, Amp, Delay, Reverb]);
+    assert_eq!(moved, [Reverb, Overdrive, Amp, Delay]);
+    assert_eq!(removed, [Reverb, Overdrive, Delay]);
+    assert_eq!(kinds(&mut room), moved);
+}
+
+#[test]
+fn a_turned_knob_is_saved_and_is_no_step_to_undo() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    let track = room.studio.active_track;
+    room.run(&[Command::AddEffect { track, kind: EffectKind::Reverb }]);
+    let effect = room.studio.status().tracks[0].effects[1].id;
+    let knob = || "mix".to_owned();
+
+    // act
+    room.run(&[
+        Command::SetKnob { track, effect, knob: knob(), value: 8.0 },
+        Command::SetEffectOn { track, effect, on: false },
+    ]);
+    room.listen_for(3.0);
+    let _ = room.studio.status();
+    let again = open(room.library.path().to_owned(), &room.plays).status();
+    let unknown = Command::SetKnob { track, effect, knob: "sparkle".to_owned(), value: 1.0 };
+    let refused = room.studio.execute(unknown).is_err();
+    room.run(&[Command::Undo]);
+
+    // assert
+    let saved = &again.tracks[0].effects[1];
+    assert_eq!((saved.is_on, saved.knobs[2].name, saved.knobs[2].value), (false, "mix", 8.0));
+    assert!(refused);
+    assert_eq!(room.studio.status().tracks[0].effects.len(), 1, "undo takes the reverb away");
+}
+
+#[test]
+fn only_a_few_tracks_can_use_the_boneshaker() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    let boneshaker = |track| Command::SetAmp { track, amp: AmpModel::Boneshaker1 };
+    for _ in 0..3 {
+        room.run(&[Command::AddTrack { instrument: Instrument::Guitar }]);
+    }
+    let tracks: Vec<u32> = room.studio.status().tracks.iter().map(|track| track.id).collect();
+    room.run(&[boneshaker(tracks[0]), boneshaker(tracks[1]), boneshaker(tracks[2])]);
+
+    // act
+    let one_more = room.studio.execute(boneshaker(tracks[3]));
+    room.run(&[Command::RemoveEffect { track: tracks[0], effect: Effect::AMP }]);
+    let with_room = room.studio.execute(boneshaker(tracks[3]));
+    let comes_back = Command::AddEffect { track: tracks[0], kind: EffectKind::Amp };
+    let comes_back = room.studio.execute(comes_back);
+
+    // assert
+    assert!(one_more.is_err() && with_room.is_ok() && comes_back.is_err());
+}
+
+#[test]
+fn you_hear_the_echo_of_your_guitar() {
+    // arrange
+    let mut room = Room::new(Plays::Tone);
+    let track = room.studio.active_track;
+    room.run(&[
+        Command::Connect,
+        Command::RemoveEffect { track, effect: Effect::AMP },
+        Command::AddEffect { track, kind: EffectKind::Delay },
+        Command::SetVolume { track, value: 10.0 },
+    ]);
+    room.wait_until(|status| output_level(status) > 0.1);
+    room.listen_for(1.0);
+
+    // act
+    room.plays.store(Plays::Nothing as u8, Relaxed);
+    room.listen_for(0.1);
+    let _ = room.studio.status();
+    room.listen_for(0.1);
+
+    // assert
+    assert!(output_level(&room.studio.status()) > 0.01);
 }

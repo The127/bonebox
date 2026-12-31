@@ -39,6 +39,11 @@ impl History {
         self.current = next;
     }
 
+    /// Changes the song without a step to undo.
+    pub fn amend(&mut self, song: Song) {
+        self.states[self.current].song = Arc::new(song);
+    }
+
     /// Goes one step back. Returns `false` at the first state.
     pub fn undo(&mut self) -> bool {
         self.go(self.states[self.current].before)
@@ -63,7 +68,11 @@ impl History {
 
     fn go(&mut self, state: Option<usize>) -> bool {
         if let Some(state) = state {
+            let before = Arc::clone(self.song());
             self.current = state;
+            // Undo never turns a knob.
+            let song = self.song().with_knobs_of(&before);
+            self.amend(song);
         }
         state.is_some()
     }
@@ -72,7 +81,7 @@ impl History {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Tempo;
+    use crate::{EffectKind, Tempo};
 
     fn at(tempo: f64) -> Song {
         Song::default().with_tempo(Tempo(tempo))
@@ -94,6 +103,34 @@ mod tests {
         // assert
         assert!(!further);
         assert_eq!(history.song().tempo, Tempo(110.0));
+    }
+
+    #[test]
+    fn undo_brings_back_an_effect_and_never_turns_a_knob() {
+        // arrange
+        let song = Song::default();
+        let track = song.tracks[0].id;
+        let mut history = History::new(song);
+        let (song, delay) = history.song().with_effect(track, EffectKind::Delay).unwrap();
+        history.change(song);
+        let (song, reverb) = history.song().with_effect(track, EffectKind::Reverb).unwrap();
+        history.change(song);
+        let turned = |effect: &mut crate::Effect| *effect.knob_mut("mix").unwrap() = 9.0;
+        let song = history.song().with_changed_effect(track, delay, turned).unwrap();
+        history.amend(song);
+        history.change(history.song().without_effect(track, reverb).unwrap());
+
+        // act
+        history.undo();
+        let with_reverb = history.song().tracks[0].effects.clone();
+        history.undo();
+        let without = history.song().tracks[0].effects.clone();
+
+        // assert
+        let ids = |effects: &[crate::Effect]| effects.iter().map(|e| e.id).collect::<Vec<_>>();
+        assert_eq!(ids(&with_reverb), [crate::Effect::AMP, delay, reverb]);
+        assert_eq!(ids(&without), [crate::Effect::AMP, delay]);
+        assert_eq!(without[1].named_knobs().last(), Some(("mix", 9.0)));
     }
 
     #[test]

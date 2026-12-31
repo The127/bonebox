@@ -13,7 +13,7 @@ const DRUMS_PEAK: f64 = 0.8;
 
 /// How loud the even amps are at full volume, in LUFS. It's as loud as `Guitar` and `Bass`
 /// ever get, but not louder.
-const EVEN_LOUDNESS: f64 = -13.0;
+pub(crate) const EVEN_LOUDNESS: f64 = -13.0;
 /// How loud a well recorded guitar leaves the distortion, in LUFS. The distortion grows by
 /// `DRIVE_STEP_DB` from one value to the next, and all of them together fill the knob.
 ///
@@ -45,13 +45,13 @@ pub enum Voicing {
 
 /// How an amp is set.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct AmpSettings {
+pub(crate) struct AmpSettings {
     /// The kind of amp.
-    pub voicing: Voicing,
+    pub(crate) voicing: Voicing,
     /// The distortion, from 0 to 1.
-    pub gain: f32,
+    pub(crate) gain: f32,
     /// The loudness, from 0 to 1.
-    pub volume: f32,
+    pub(crate) volume: f32,
 }
 
 /// A simple amp: up to two distortion stages and a speaker cabinet.
@@ -164,12 +164,6 @@ impl Amp {
         self.target_volume = f64::from(settings.volume).powf(1.5) * makeup;
     }
 
-    /// Skips the gentle start that hides a knob being turned.
-    pub(crate) fn settle(&mut self) {
-        self.drive = self.target_drive;
-        self.volume = self.target_volume;
-    }
-
     pub(crate) fn process(&mut self, input: f32) -> f32 {
         self.drive += (self.target_drive - self.drive) * self.smoothing;
         self.volume += (self.target_volume - self.volume) * self.smoothing;
@@ -196,7 +190,7 @@ fn from_decibels(decibels: f64) -> f64 {
 }
 
 /// The value at a place in a table, on a straight line between its neighbours.
-fn between(table: &[f64], place: f64) -> f64 {
+pub(crate) fn between(table: &[f64], place: f64) -> f64 {
     #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a small index")]
     let before = (place as usize).min(table.len() - 2);
     #[expect(clippy::cast_precision_loss, reason = "a small index")]
@@ -230,21 +224,71 @@ fn ln_cosh(x: f64) -> f64 {
     x.abs() + (-2.0 * x.abs()).exp().ln_1p() - LN_2
 }
 
-/// A second order Butterworth filter, after the Audio EQ Cookbook.
-struct Biquad {
+/// A second order filter, after the Audio EQ Cookbook.
+pub(crate) struct Biquad {
     b: [f64; 3],
     a: [f64; 2],
     state: [f64; 2],
 }
 
 impl Biquad {
-    fn low_pass(frequency: f64, sample_rate: f64) -> Self {
+    /// Changes nothing.
+    pub(crate) const THROUGH: Self = Self { b: [1.0, 0.0, 0.0], a: [0.0; 2], state: [0.0; 2] };
+
+    /// Takes over the sound of another filter without a break.
+    pub(crate) fn become_like(&mut self, other: &Self) {
+        (self.b, self.a) = (other.b, other.a);
+    }
+
+    pub(crate) fn bell(frequency: f64, decibels: f64, sample_rate: f64) -> Self {
+        const WIDTH: f64 = 0.7;
+        let omega = 2.0 * PI * frequency / sample_rate;
+        let alpha = omega.sin() / (2.0 * WIDTH);
+        let a = 10_f64.powf(decibels / 40.0);
+        let middle = -2.0 * omega.cos();
+        Self::divided(
+            [1.0 + alpha * a, middle, 1.0 - alpha * a],
+            [1.0 + alpha / a, middle, 1.0 - alpha / a],
+        )
+    }
+
+    pub(crate) fn low_shelf(frequency: f64, decibels: f64, sample_rate: f64) -> Self {
+        Self::shelf(frequency, decibels, sample_rate, 1.0)
+    }
+
+    pub(crate) fn high_shelf(frequency: f64, decibels: f64, sample_rate: f64) -> Self {
+        Self::shelf(frequency, decibels, sample_rate, -1.0)
+    }
+
+    /// `side` is 1 for the low side and -1 for the high one.
+    fn shelf(frequency: f64, decibels: f64, sample_rate: f64, side: f64) -> Self {
+        let omega = 2.0 * PI * frequency / sample_rate;
+        let a = 10_f64.powf(decibels / 40.0);
+        let cos = omega.cos() * side;
+        let slope = 2.0 * a.sqrt() * omega.sin() / SQRT_2;
+        let (up, down) = (a + 1.0, a - 1.0);
+        Self::divided(
+            [
+                a * (up - down * cos + slope),
+                2.0 * a * (down - up * cos) * side,
+                a * (up - down * cos - slope),
+            ],
+            [up + down * cos + slope, -2.0 * (down + up * cos) * side, up + down * cos - slope],
+        )
+    }
+
+    fn divided(b: [f64; 3], [a0, a1, a2]: [f64; 3]) -> Self {
+        let b = b.map(|coefficient| coefficient / a0);
+        Self { b, a: [a1 / a0, a2 / a0], state: [0.0; 2] }
+    }
+
+    pub(crate) fn low_pass(frequency: f64, sample_rate: f64) -> Self {
         let cos = (2.0 * PI * frequency / sample_rate).cos();
         let edge = f64::midpoint(1.0, -cos);
         Self::normalized([edge, 1.0 - cos, edge], frequency, sample_rate)
     }
 
-    fn high_pass(frequency: f64, sample_rate: f64) -> Self {
+    pub(crate) fn high_pass(frequency: f64, sample_rate: f64) -> Self {
         let cos = (2.0 * PI * frequency / sample_rate).cos();
         let edge = f64::midpoint(1.0, cos);
         Self::normalized([edge, -(1.0 + cos), edge], frequency, sample_rate)
@@ -261,7 +305,7 @@ impl Biquad {
         }
     }
 
-    fn process(&mut self, input: f64) -> f64 {
+    pub(crate) fn process(&mut self, input: f64) -> f64 {
         let output = self.b[0] * input + self.state[0];
         self.state[0] = self.b[1] * input - self.a[0] * output + self.state[1];
         self.state[1] = self.b[2] * input - self.a[1] * output;

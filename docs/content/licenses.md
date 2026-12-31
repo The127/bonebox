@@ -13,8 +13,9 @@ you can do with them what you want, also sell them.
 | --- | --- | --- |
 | [LAME](https://lame.sourceforge.io) | LGPL 2.0 or later | Writes MP3 files |
 | [Big Rusty Drums](https://github.com/sfzinstruments/karoryfer.big-rusty-drums) by Karoryfer Samples | CC0 | The sounds of both drum kits |
+| [Obsidian capture](https://github.com/sdatkinson/NeuralAmpModelerPlugin) by Steven Atkinson | MIT | The sound of the Boneshaker |
 | [Rust standard library](https://www.rust-lang.org) | MIT | The base of everything but the window |
-| Rust libraries | MIT, Apache 2.0, LGPL 3.0 and Unlicense | Sound files, MIDI files, Core Audio and more |
+| Rust libraries | MIT, Apache 2.0, LGPL 3.0 and Unlicense | Effects, sound files, MIDI files, Core Audio and more |
 
 The full list with all names and texts is in the app. Open the Bonebox menu at the top left
 of the screen and choose Licenses.
