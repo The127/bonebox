@@ -71,8 +71,11 @@ impl Processor {
         while let Ok(order) = self.orders.pop() {
             match order {
                 Order::Roll { number, roll } => {
-                    self.controls.set_roll_start(number, self.tape.end());
                     let next = Transport::new(roll, self.sample_rate);
+                    // The place comes first, because the deck looks for it once it sees
+                    // that the roll started.
+                    self.controls.set_position(Some(next.position()));
+                    self.controls.set_roll_start(number, self.tape.end());
                     let old = self.transport.replace(next);
                     self.give_back(old.map(|old| Used::Roll(old.roll)));
                 }
