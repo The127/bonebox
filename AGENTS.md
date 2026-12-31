@@ -1,8 +1,68 @@
 # AGENTS.md
 
-Instructions for AI coding tools working on bonebox. `CLAUDE.md` is a symlink to
-this file. [README.md](README.md) says what the app is for and what it leaves
-out. Read it first.
+How to work on bonebox as an AI. `CLAUDE.md` is a symlink to this file.
+[README.md](README.md) says what the app is for and what it leaves out. Read it first.
+
+## Who it's for
+
+Someone sits on a chair with a guitar on their lap and wants to record an idea before it's
+gone. They don't read instructions, have one hand free for a second, and don't care how
+clever the code is. If a change doesn't help them, question it.
+
+Three things must never happen, in this order: a recording gets lost, the sound cracks or
+gets painfully loud, the app does something they didn't ask for.
+
+## How to work here
+
+1. Say what you understood and what you plan before you start. If the request is wrong or
+   there is a better way, say so. If a detail is open, decide it and mention it.
+2. Read the part that you change and what it touches, not everything. The table below
+   says where things are.
+3. Write the test first and see it fail. A bug gets a test that shows it before you fix it.
+4. Work in small steps. Every commit is complete: code, tests, documentation.
+5. Look at what you did. Tests don't see that a button is cut off. `just pictures` takes
+   pictures of the real app without an audio interface. Open the ones that you changed,
+   also `small.png`, which has the smallest window.
+6. Say what you couldn't check. You can't hear, and you have no guitar. "The tests pass" isn't
+   "it sounds right", so ask someone to listen.
+7. In the end, say what is done, where to look, and what was unexpected. If something
+   failed or was left out, say that first.
+
+If you find another bug on the way, fix it in its own commit or tell about it. If a test
+fails only sometimes, it's a bug too, in the test or in the app. Find out which one, and
+don't just run it again.
+
+Don't guess how Core Audio, SwiftUI or a library behaves. Measure it, or write a small
+program that tries it. Three times it was different from what everyone expects: the
+synthesizer of macOS crashes on two threads, the speakers of a MacBook need 13 ms, and
+shadows ignore the scale of a drawing.
+
+## Things to be careful with
+
+- `~/Music/Bonebox` has real songs. Never test with them. Copy them first, and work on the
+  copy.
+- If bonebox is running, someone may be recording. Ask before you close it.
+- The repository is public. Don't put in songs, names, paths or anything else of the person
+  you work for. Demo material is in `app/demo`.
+- Never look for keys or passwords, and never open one that somebody gives you. Pipe it to
+  where it belongs.
+- Don't copy code or sounds from other projects without asking, not even from the owner's
+  own. Check the license of everything that you add, and see "Licenses" below.
+- Publishing a release needs a clear yes from the owner.
+- Texts are for people. Never mention an AI in code, commits or documentation, and leave
+  out what only made sense in your conversation.
+
+## Where things go
+
+| You want to | Go to |
+| --- | --- |
+| Let the app do something new | `Command` in `crates/studio`, then a button in `app` |
+| Show something that the app knows | `Status` in `crates/studio/src/status.rs`, then `Studio.swift` |
+| Change how it looks | `app/look/tokens.json` and `app/Sources/BoneboxLook` |
+| Change a view | `app/Sources/BoneboxWindow` |
+| Change the sound | `crates/engine/src/amp.rs`, and read "The song file" about models |
+| Save something new | `crates/project/src/file/v6.rs`, and read "The song file" |
+| Explain something | `docs/content` |
 
 ## Code structure
 
@@ -20,9 +80,14 @@ out. Read it first.
 - `crates/ffi` passes commands, the status and the song to Swift as JSON.
 - `app` is the SwiftUI window. It draws the status and sends commands. Every
   decision belongs in `studio`, so that AI tools can do the same as the window.
+  `BoneboxLook` has the components, `BoneboxWindow` the views, `Bonebox` starts the app
+  and `Pictures` takes pictures of it.
 
 A new command goes into `Command` in `crates/studio` first and then into the
 window.
+
+`unsafe` is only allowed in `coreaudio`, `synth`, `export` and `ffi`, and every use says why it is
+safe.
 
 ## The audio thread
 
@@ -59,10 +124,9 @@ Never change the files in `file/songs`. They stand for the songs that people hav
 
 ## The window
 
-People use it on a trackpad with an instrument in their hands. Every action that
-belongs to playing has a single key, and its button is at least 44 points high.
-Show only what belongs to what the user is doing or clicked, at most one click
-deep. A problem is always visible.
+Read [How bonebox looks](docs/content/look.md) before you change a view. It has the rules,
+the components and the words. In short: use what is in `BoneboxLook`, and if something is
+missing, add it there and to `Gallery`. `just lint` refuses colours and sizes in a view.
 
 Whatever changes all the time, like the beat and the levels, is not in `status` in
 `AppModel.swift` but next to it. Otherwise the whole window is drawn 30 times a second.
@@ -73,9 +137,6 @@ new views and popovers there.
 All single keys rest while the cursor is in a text field. `Typing.swift` does that for
 every field, so a new one needs nothing.
 
-`unsafe` is only allowed in `coreaudio`, `synth`, `export` and `ffi`, and every use says why it is
-safe.
-
 ## Tests
 
 A unit test sits next to the code, tests one thing and marks `// arrange`,
@@ -84,17 +145,28 @@ A unit test sits next to the code, tests one thing and marks `// arrange`,
 The tests need no audio devices. If you change `coreaudio`, also run `just delay`
 with an audio interface connected.
 
-- The studio takes its time from a `Clock`. In its tests, time only goes on when the test
-  waits, and the audio goes on with it. Never use `Instant::now` or `sleep` there.
+The studio takes its time from a `Clock`. In its tests, time only goes on when the test
+waits, and the audio goes on with it. Never use `Instant::now` or `sleep` there.
 
 ## Checking your work
 
-`just ci` runs every check. Run it before you call a change done. The commit hook
-runs the linters and the tests. Never skip it with `--no-verify`.
+The tools come from [mise](https://mise.jdx.dev). If `just` isn't on your PATH, write
+`mise exec -- just ci`.
 
-The app builds with Apple's command line tools and without Xcode. SwiftUI's
-`@State` needs a macro that only Xcode has, so keep state in an `@Observable`
-model.
+| Command | What it does |
+| --- | --- |
+| `just ci` | Every check. Run it before you call a change done. |
+| `just lint`, `just test` | The quick ones. The commit hook runs them too. |
+| `just pictures` | Pictures of the app in `target/pictures` |
+| `just run` | Builds the app and opens it |
+| `just docs` | Shows the documentation while you write |
+| `just docs-pictures` | Takes the pictures of the documentation again |
+| `just look` | Writes the colours and sizes for the app and the site |
+
+Never skip the commit hook with `--no-verify`.
+
+The app builds with Apple's command line tools and without Xcode. SwiftUI's `@State` needs a
+macro that only Xcode has, so keep state in an `@Observable` model.
 
 ## Commits
 
@@ -111,8 +183,9 @@ can be seen in the app, change its page in the same commit. Each page does one t
 - The guides solve one problem each. They don't explain more than the reader needs.
 - `shortcuts.md`, `tracks.md` and `files.md` are for looking something up.
 - `delay.md` and `architecture.md` explain why something is the way it is.
+- `look.md` and `song-file.md` are the rules for people who change bonebox.
 
-The pictures come from the real app with a demo song. Never use someone's own song.
+The pictures come from `just docs-pictures`. Take them again if the window changed.
 
 ## Decisions
 
