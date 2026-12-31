@@ -3,6 +3,7 @@
 //! A recording is never changed or deleted. A take says which part of a
 //! recording plays, and where.
 
+mod drums;
 mod folder;
 mod history;
 mod recording;
@@ -10,6 +11,7 @@ mod song;
 mod time;
 mod track;
 
+pub use drums::{Drum, Drums, Groove, Hit, KitName, Pattern};
 pub use folder::{Folder, FolderError, SavedSong};
 pub use history::History;
 pub use recording::RecordingFile;

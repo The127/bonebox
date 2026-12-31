@@ -1,11 +1,13 @@
 use std::fmt;
+use std::path::PathBuf;
 
-use bonebox_project::{Instrument, Socket, Tuning};
+use bonebox_drums::Style;
+use bonebox_project::{Drum, Instrument, KitName, Socket, Tuning};
 use serde::Deserialize;
 
 /// Something the user or an AI asks the app to do. Places in the song are
 /// counted in bars, and the first bar is 0.
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
     /// Connects the audio interface, so that you hear the guitar.
@@ -76,9 +78,9 @@ pub enum Command {
         /// The id of the take.
         take: u32,
     },
-    /// Takes a clip out of the song. Its recordings stay on disk.
+    /// Takes a clip or a groove out of the song. Recordings stay on disk.
     RemoveClip {
-        /// The id of the clip.
+        /// The id of the clip or groove.
         clip: u32,
     },
     /// Goes one change of the song back.
@@ -87,7 +89,8 @@ pub enum Command {
     Redo,
     /// Starts an empty song in a folder of its own.
     NewSong,
-    /// Adds an empty track and makes it the active one.
+    /// Adds a track and makes it the active one. A drum track starts with a beat
+    /// under everything that is recorded.
     AddTrack {
         /// What is played on it.
         instrument: Instrument,
@@ -98,7 +101,7 @@ pub enum Command {
         track: u32,
     },
     /// Makes a track the active one. You hear yourself through its amp, and
-    /// recordings go there.
+    /// recordings go there. If it's a drum track, both stay on the track before.
     ChooseTrack {
         /// The id of the track.
         track: u32,
@@ -145,6 +148,82 @@ pub enum Command {
         track: u32,
         /// Whether it's on.
         on: bool,
+    },
+    /// Adds a groove to a drum track. It gets shorter if there is less room.
+    AddGroove {
+        /// The id of the track.
+        track: u32,
+        /// The bar where it starts.
+        bar: u32,
+        /// How many bars it plays.
+        bars: u32,
+        /// The id of a groove whose beat it copies. Without this it starts with a
+        /// rock beat.
+        like: Option<u32>,
+    },
+    /// Sets how many bars a groove plays.
+    SetGrooveBars {
+        /// The id of the groove.
+        groove: u32,
+        /// From 1 to 256.
+        bars: u32,
+    },
+    /// Sets how many bars the beat of a groove has before it repeats.
+    SetPatternBars {
+        /// The id of the groove.
+        groove: u32,
+        /// 1 or 2. A second bar starts as a copy of the first.
+        bars: u32,
+    },
+    /// Replaces the beat of a groove.
+    SetStyle {
+        /// The id of the groove.
+        groove: u32,
+        /// The beat to start from.
+        style: Style,
+    },
+    /// Sets one hit in the beat of a groove.
+    SetHit {
+        /// The id of the groove.
+        groove: u32,
+        /// What is hit.
+        drum: Drum,
+        /// When, in beats from the start of the beat. A 16th is 0.25.
+        beat: f64,
+        /// How hard, up to 1. Soft is 0.3, normal 0.7. 0 takes the hit out.
+        strength: f64,
+    },
+    /// Chooses the drum kit of a track.
+    SetKit {
+        /// The id of the track.
+        track: u32,
+        /// The kit.
+        kit: KitName,
+    },
+    /// Replaces a drum with a WAV file of your own. The song keeps a copy.
+    LoadSample {
+        /// The id of the track.
+        track: u32,
+        /// The drum that it replaces.
+        drum: Drum,
+        /// The WAV file.
+        path: PathBuf,
+    },
+    /// Goes back to the drum of the kit.
+    RemoveSample {
+        /// The id of the track.
+        track: u32,
+        /// The drum.
+        drum: Drum,
+    },
+    /// Plays a drum once, to hear it.
+    PlayDrum {
+        /// The id of the track.
+        track: u32,
+        /// The drum.
+        drum: Drum,
+        /// How hard, up to 1.
+        strength: f64,
     },
 }
 

@@ -14,7 +14,7 @@ private struct HeadShape {
 
     static func of(_ instrument: Instrument) -> HeadShape {
         switch instrument {
-        case .guitar, .voice: guitar
+        case .guitar, .voice, .drums: guitar
         case .bass: bass
         case .violin: violin
         }

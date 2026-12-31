@@ -29,13 +29,18 @@ struct SongWindow: View {
     /// the sound.
     @ViewBuilder private var panel: some View {
         Group {
-            if let clip = model.clip {
+            if let track = model.track, track.instrument == .drums,
+                let drums = model.song.tracks.first(where: { $0.id == track.id })?.drums
+            {
+                DrumsPanel(model: model, track: track, drums: drums)
+            } else if let clip = model.clip {
                 TakesPanel(model: model, clip: clip)
-            } else if let track = model.track {
+            } else if let track = model.liveTrack {
                 SoundPanel(model: model, track: track)
             }
         }
-        .padding(20)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 16)
         // Always the same height, so that the song doesn't jump when you click.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .frame(height: 270)

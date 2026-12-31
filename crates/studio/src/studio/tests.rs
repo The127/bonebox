@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 use bonebox_engine::{Deck, Processor};
+use bonebox_project::Drum;
 
 use super::*;
 use crate::{Delay, Socket};
@@ -111,8 +112,8 @@ impl Room {
     }
 
     fn run(&mut self, commands: &[Command]) {
-        for &command in commands {
-            self.studio.execute(command).unwrap();
+        for command in commands {
+            self.studio.execute(command.clone()).unwrap();
         }
     }
 
@@ -484,6 +485,117 @@ fn a_microphone_starts_on_the_other_input_and_out_of_the_speakers() {
     // assert
     let voice = room.studio.status().tracks[1].settings;
     assert_eq!((voice.input, voice.hear_yourself), (Socket::One, false));
+}
+
+/// A song with drums, and the ids of their track and their groove.
+fn with_drums() -> (Room, u32, u32) {
+    let mut room = Room::new(Plays::Nothing);
+    room.run(&[Command::SetClick { on: false }]);
+    room.run(&[Command::AddTrack { instrument: Instrument::Drums }]);
+    let track = room.studio.active_track;
+    room.run(&[Command::SetVolume { track, value: 10.0 }]);
+    let groove = room.studio.song().tracks[1].drums.as_ref().unwrap().grooves[0].id;
+    (room, track, groove)
+}
+
+#[test]
+fn new_drums_play_under_everything_that_is_recorded() {
+    // arrange
+    let mut room = Room::new(Plays::Tone);
+    room.run(&[Command::SetPlayhead { bar: 4 }, Command::Record]);
+    room.wait_until(|status| status.beat > 21.0);
+    room.run(&[Command::Stop]);
+
+    // act
+    room.run(&[Command::AddTrack { instrument: Instrument::Drums }]);
+
+    // assert
+    let song = room.studio.song();
+    let groove = &song.tracks[1].drums.as_ref().unwrap().grooves[0];
+    assert_eq!((groove.start.0, groove.bars), (0.0, 6));
+}
+
+#[test]
+fn drums_are_heard() {
+    // arrange
+    let (mut room, ..) = with_drums();
+
+    // act
+    room.run(&[Command::Play]);
+
+    // assert
+    room.wait_until(|status| output_level(status) > 0.3);
+}
+
+#[test]
+fn while_you_work_on_drums_the_guitar_records() {
+    // arrange
+    let (mut room, drums, _) = with_drums();
+    room.plays.store(Plays::Tone as u8, Relaxed);
+    let before = room.studio.status();
+
+    // act
+    room.run(&[Command::Record]);
+    room.wait_until(|status| status.beat > 2.0);
+    room.run(&[Command::Stop]);
+
+    // assert
+    assert_eq!(before.active_track, drums);
+    assert_eq!(before.live_track, room.studio.song().tracks[0].id);
+    assert_eq!(room.studio.song().tracks[0].clips.len(), 1);
+}
+
+#[test]
+fn changing_the_beat_doesnt_interrupt_the_song() {
+    // arrange
+    let (mut room, _, groove) = with_drums();
+    room.run(&[Command::Play]);
+    room.wait_until(|status| status.beat > 6.0);
+
+    // act
+    let hit = |strength| Command::SetHit { groove, drum: Drum::Crash, beat: 0.5, strength };
+    room.run(&[hit(1.0), hit(0.0), Command::Undo]);
+    let status = room.studio.status();
+
+    // assert
+    assert_eq!(status.activity, Activity::Playing);
+    assert!(status.beat > 6.0, "it jumped back to beat {}", status.beat);
+}
+
+#[test]
+fn a_hit_is_heard_while_the_song_stands_still() {
+    // arrange
+    let (mut room, _, groove) = with_drums();
+    room.run(&[Command::Connect]);
+
+    // act
+    room.run(&[Command::SetHit { groove, drum: Drum::Snare, beat: 0.25, strength: 1.0 }]);
+
+    // assert
+    room.wait_until(|status| output_level(status) > 0.2);
+}
+
+#[test]
+fn a_sample_of_your_own_replaces_a_drum_and_stays_after_a_restart() {
+    // arrange
+    let (mut room, track, _) = with_drums();
+    let original = room.library.path().join("clap.wav");
+    let folder = bonebox_project::Folder::open_latest(room.library.path()).unwrap();
+    let (name, mut file) = folder.new_recording(RATE).unwrap();
+    file.write(&vec![0.1; 4_800]).unwrap();
+    drop(file);
+    std::fs::rename(room.library.path().join("Song 1/takes").join(name), &original).unwrap();
+
+    // act
+    let load = Command::LoadSample { track, drum: Drum::Snare, path: original.clone() };
+    room.run(&[load]);
+    std::fs::remove_file(original).unwrap();
+    let mut reopened = open(room.library.path().to_owned(), &room.plays);
+    let (sound, _) = reopened.session.drum(track, Drum::Snare, 1.0, RATE).unwrap();
+
+    // assert
+    assert_eq!(sound.len(), 4_800);
+    assert!((sound[100] - 0.8).abs() < 0.01, "it's as loud as the kit");
 }
 
 #[test]

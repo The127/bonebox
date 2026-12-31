@@ -15,7 +15,7 @@ struct StageView: View {
     var body: some View {
         VStack(spacing: 24) {
             Spacer()
-            Text(isCountingIn ? "Get ready, \(model.track?.name ?? "")" : headline)
+            Text(isCountingIn ? "Get ready, \(model.liveTrack?.name ?? "")" : headline)
                 .font(.system(size: 28, weight: .semibold))
                 .foregroundStyle(isCountingIn ? Look.soft : Look.record)
             Text(isCountingIn ? "\(beatInBar)" : "\(bar + 1)")
@@ -36,7 +36,7 @@ struct StageView: View {
                     .frame(width: 90, alignment: .leading)
             }
             .frame(width: 560)
-            Waveform(peaks: model.livePeaks, color: Look.color(of: model.track?.instrument))
+            Waveform(peaks: model.livePeaks, color: Look.color(of: model.liveTrack?.instrument))
                 .frame(height: 60)
                 .padding(.horizontal, 60)
             Spacer()
@@ -53,7 +53,7 @@ struct StageView: View {
     }
 
     private var headline: String {
-        "Recording \(model.track?.name ?? "")"
+        "Recording \(model.liveTrack?.name ?? "")"
             + (model.status?.loopBars == nil ? ", bar" : ", take \(model.pass), bar")
     }
 }

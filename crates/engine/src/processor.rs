@@ -4,9 +4,9 @@ use rtrb::{Consumer, Producer};
 
 use crate::amp::Amp;
 use crate::controls::{Controls, Input, Levels, MAX_TRACKS};
-use crate::deck::Order;
+use crate::deck::{OneShot, Order, Used};
 use crate::tape::Tape;
-use crate::transport::{Roll, Transport};
+use crate::transport::Transport;
 
 /// Turns one block of input into one block of output on the audio thread.
 pub struct Processor {
@@ -18,7 +18,8 @@ pub struct Processor {
     pub(crate) track_amps: [Amp; MAX_TRACKS],
     pub(crate) transport: Option<Transport>,
     pub(crate) orders: Consumer<Order>,
-    pub(crate) used_rolls: Producer<Box<Roll>>,
+    pub(crate) hit: Option<OneShot>,
+    pub(crate) used: Producer<Used>,
 }
 
 impl Processor {
@@ -48,6 +49,7 @@ impl Processor {
                 Some(transport) => transport.next(click_on, &mut recordings),
                 None => 0.0,
             };
+            self.add_hit(&mut recordings);
             let live = self.live_amp.process(inputs[channel]);
             let amps = self.track_amps.iter_mut().zip(recordings);
             let song: f32 = amps.map(|(amp, sample)| amp.process(sample)).sum();
@@ -67,19 +69,48 @@ impl Processor {
 
     fn follow_orders(&mut self) {
         while let Ok(order) = self.orders.pop() {
-            let next = match order {
+            match order {
                 Order::Roll { number, roll } => {
                     self.controls.set_roll_start(number, self.tape.end());
-                    Some(Transport::new(roll, self.sample_rate))
+                    let next = Transport::new(roll, self.sample_rate);
+                    let old = self.transport.replace(next);
+                    self.give_back(old.map(|old| Used::Roll(old.roll)));
                 }
-                Order::Halt => None,
-            };
-            if let Some(old) = std::mem::replace(&mut self.transport, next)
-                && let Err(rtrb::PushError::Full(roll)) = self.used_rolls.push(old.roll)
-            {
-                // Losing a little memory is better than a crack in the sound.
-                std::mem::forget(roll);
+                Order::Exchange(mut roll) => {
+                    if let Some(transport) = &mut self.transport {
+                        transport.exchange(&mut roll);
+                    }
+                    self.give_back(Some(Used::Roll(roll)));
+                }
+                Order::Halt => {
+                    let old = self.transport.take();
+                    self.give_back(old.map(|old| Used::Roll(old.roll)));
+                }
+                Order::Hit(hit) => {
+                    let old = self.hit.replace(hit);
+                    self.give_back(old.map(Used::Hit));
+                }
             }
+        }
+    }
+
+    fn add_hit(&mut self, tracks: &mut [f32]) {
+        let Some(hit) = &mut self.hit else { return };
+        if let (Some(sample), Some(track)) = (hit.sound.get(hit.frame), tracks.get_mut(hit.track)) {
+            *track += sample * hit.level;
+            hit.frame += 1;
+        } else {
+            let old = self.hit.take();
+            self.give_back(old.map(Used::Hit));
+        }
+    }
+
+    fn give_back(&mut self, used: Option<Used>) {
+        if let Some(used) = used
+            && let Err(rtrb::PushError::Full(used)) = self.used.push(used)
+        {
+            // Losing a little memory is better than a crack in the sound.
+            std::mem::forget(used);
         }
     }
 }
@@ -99,7 +130,7 @@ mod tests {
     use super::*;
     use crate::amp::{AmpSettings, Voicing};
     use crate::deck::Deck;
-    use crate::transport::Part;
+    use crate::transport::{Part, Roll};
 
     #[global_allocator]
     static ALLOCATOR: AllocDisabler = AllocDisabler;
@@ -162,6 +193,38 @@ mod tests {
     }
 
     #[test]
+    fn a_changed_song_goes_on_at_the_same_place() {
+        // arrange
+        let (mut deck, mut processor) = Deck::new(48_000.0);
+        deck.roll(Roll { frames_per_beat: 24_000.0, ..Roll::default() });
+        processor.process(1_000, |_, _| 0.0, |_, _| {});
+
+        // act
+        deck.exchange(Roll { frames_per_beat: 24_000.0, ..Roll::default() });
+        processor.process(500, |_, _| 0.0, |_, _| {});
+
+        // assert
+        assert_eq!(deck.position(), Some(1_500));
+    }
+
+    #[test]
+    fn a_single_hit_plays_while_the_song_stands_still() {
+        // arrange
+        let (mut deck, mut processor) = Deck::new(48_000.0);
+        deck.set_track(2, LOUD);
+        processor.process(4_800, |_, _| 0.0, |_, _| {});
+        let _ = deck.take_levels();
+
+        // act
+        deck.hit(2, (0..2_400).map(wave).collect(), 1.0);
+        processor.process(4_800, |_, _| 0.0, |_, _| {});
+
+        // assert
+        assert!(deck.take_levels().output > 0.1);
+        assert_eq!(deck.position(), None);
+    }
+
+    #[test]
     fn never_allocates_memory() {
         // arrange
         let (mut deck, mut processor) = Deck::new(48_000.0);
@@ -170,7 +233,9 @@ mod tests {
         let roll = Roll { frames_per_beat: 100.0, tracks: vec![vec![part]], ..Roll::default() };
         let mut output = [0.0; 64];
         deck.roll(roll.clone());
-        deck.roll(roll);
+        deck.exchange(roll);
+        deck.hit(0, vec![0.5; 32].into(), 1.0);
+        deck.hit(0, vec![0.5; 32].into(), 1.0);
         deck.halt();
 
         // act

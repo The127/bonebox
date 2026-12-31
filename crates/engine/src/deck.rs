@@ -14,7 +14,26 @@ const QUEUE_LENGTH: usize = 64;
 
 pub(crate) enum Order {
     Roll { number: u64, roll: Box<Roll> },
+    Exchange(Box<Roll>),
     Halt,
+    Hit(OneShot),
+}
+
+/// A single sound that plays right away, also when the song doesn't.
+pub(crate) struct OneShot {
+    pub(crate) sound: Arc<[f32]>,
+    pub(crate) level: f32,
+    pub(crate) track: usize,
+    pub(crate) frame: usize,
+}
+
+/// What the audio thread has finished with. It goes back to the deck, because
+/// freeing memory can take too long there.
+pub(crate) enum Used {
+    #[expect(dead_code, reason = "it only has to be dropped")]
+    Roll(Box<Roll>),
+    #[expect(dead_code, reason = "it only has to be dropped")]
+    Hit(OneShot),
 }
 
 /// Controls the audio thread from the outside. It never makes that thread wait.
@@ -23,7 +42,7 @@ pub struct Deck {
     controls: Arc<Controls>,
     tape: Arc<Tape>,
     orders: Producer<Order>,
-    used_rolls: Consumer<Box<Roll>>,
+    used: Consumer<Used>,
     last_roll: u64,
 }
 
@@ -36,7 +55,7 @@ impl Deck {
         let tape = Arc::new(Tape::new((TAPE_SECONDS * sample_rate) as usize));
         let controls = Arc::new(Controls::new());
         let (orders, incoming_orders) = RingBuffer::new(QUEUE_LENGTH);
-        let (outgoing_rolls, used_rolls) = RingBuffer::new(QUEUE_LENGTH);
+        let (outgoing_used, used) = RingBuffer::new(QUEUE_LENGTH);
         let processor = Processor {
             sample_rate,
             controls: Arc::clone(&controls),
@@ -45,9 +64,10 @@ impl Deck {
             track_amps: std::array::from_fn(|_| Amp::new(sample_rate)),
             transport: None,
             orders: incoming_orders,
-            used_rolls: outgoing_rolls,
+            hit: None,
+            used: outgoing_used,
         };
-        (Self { sample_rate, controls, tape, orders, used_rolls, last_roll: 0 }, processor)
+        (Self { sample_rate, controls, tape, orders, used, last_roll: 0 }, processor)
     }
 
     /// Starts to run through the song. Returns the number of this roll.
@@ -57,13 +77,23 @@ impl Deck {
         self.last_roll
     }
 
+    /// Changes what plays without a break. The place in the song stays the same.
+    pub fn exchange(&mut self, roll: Roll) {
+        self.order(Order::Exchange(Box::new(roll)));
+    }
+
+    /// Plays a single sound through the amp of a track.
+    pub fn hit(&mut self, track: usize, sound: Arc<[f32]>, level: f32) {
+        self.order(Order::Hit(OneShot { sound, level, track, frame: 0 }));
+    }
+
     /// Stops running through the song. The guitar can still be heard.
     pub fn halt(&mut self) {
         self.order(Order::Halt);
     }
 
     fn order(&mut self, order: Order) {
-        while self.used_rolls.pop().is_ok() {}
+        while self.used.pop().is_ok() {}
         // The queue only fills up if the audio thread is gone. Then the devices
         // are gone too, which `connection` tells the app.
         let _ = self.orders.push(order);

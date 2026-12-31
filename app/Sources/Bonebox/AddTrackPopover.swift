@@ -7,7 +7,7 @@ struct AddTrackPopover: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("What do you want to record?").font(.system(size: 18, weight: .semibold))
+            Text("What is the track for?").font(.system(size: 18, weight: .semibold))
             HStack(spacing: 12) {
                 ForEach(Instrument.allCases, id: \.self) { instrument in
                     Button {

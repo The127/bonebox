@@ -23,10 +23,20 @@ enum Command: Encodable {
     case setHearYourself(track: Int, Bool)
     case setMuted(track: Int, Bool)
     case setSolo(track: Int, Bool)
+    case addGroove(track: Int, bar: Int, bars: Int, like: Int?)
+    case setGrooveBars(groove: Int, Int)
+    case setPatternBars(groove: Int, Int)
+    case setStyle(groove: Int, Style)
+    case setHit(groove: Int, Drum, beat: Double, strength: Double)
+    case setKit(track: Int, KitName)
+    case loadSample(track: Int, Drum, path: String)
+    case removeSample(track: Int, Drum)
+    case playDrum(track: Int, Drum)
 
     private enum Key: String, CodingKey {
         case command, value, input, number, bar, bars, on, clip, take, track, instrument, string,
             tuning
+        case like, groove, style, drum, beat, strength, kit, path
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -107,12 +117,74 @@ enum Command: Encodable {
             try name("set_solo")
             try json.encode(track, forKey: .track)
             try json.encode(on, forKey: .on)
+        case .addGroove(let track, let bar, let bars, let like):
+            try name("add_groove")
+            try json.encode(track, forKey: .track)
+            try json.encode(bar, forKey: .bar)
+            try json.encode(bars, forKey: .bars)
+            try json.encode(like, forKey: .like)
+        case .setGrooveBars(let groove, let bars):
+            try name("set_groove_bars")
+            try json.encode(groove, forKey: .groove)
+            try json.encode(bars, forKey: .bars)
+        case .setPatternBars(let groove, let bars):
+            try name("set_pattern_bars")
+            try json.encode(groove, forKey: .groove)
+            try json.encode(bars, forKey: .bars)
+        case .setStyle(let groove, let style):
+            try name("set_style")
+            try json.encode(groove, forKey: .groove)
+            try json.encode(style, forKey: .style)
+        case .setHit(let groove, let drum, let beat, let strength):
+            try name("set_hit")
+            try json.encode(groove, forKey: .groove)
+            try json.encode(drum, forKey: .drum)
+            try json.encode(beat, forKey: .beat)
+            try json.encode(strength, forKey: .strength)
+        case .setKit(let track, let kit):
+            try name("set_kit")
+            try json.encode(track, forKey: .track)
+            try json.encode(kit, forKey: .kit)
+        case .loadSample(let track, let drum, let path):
+            try name("load_sample")
+            try json.encode(track, forKey: .track)
+            try json.encode(drum, forKey: .drum)
+            try json.encode(path, forKey: .path)
+        case .removeSample(let track, let drum):
+            try name("remove_sample")
+            try json.encode(track, forKey: .track)
+            try json.encode(drum, forKey: .drum)
+        case .playDrum(let track, let drum):
+            try name("play_drum")
+            try json.encode(track, forKey: .track)
+            try json.encode(drum, forKey: .drum)
+            try json.encode(1.0, forKey: .strength)
         }
     }
 }
 
 enum Instrument: String, Codable, CaseIterable {
-    case guitar, bass, violin, voice
+    case guitar, bass, violin, voice, drums
+}
+
+/// From the top row of the grid to the bottom one.
+enum Drum: String, Codable, CaseIterable, CodingKeyRepresentable {
+    case crash
+    case openHat = "open_hat"
+    case hiHat = "hi_hat"
+    case highTom = "high_tom"
+    case floorTom = "floor_tom"
+    case snare, kick
+}
+
+enum KitName: String, Codable, CaseIterable {
+    case rusty, ritual
+}
+
+enum Style: String, Codable, CaseIterable {
+    case rock
+    case halfTime = "half_time"
+    case dance, fast, march, toms, empty
 }
 
 enum Tuning: String, Codable {
@@ -143,6 +215,7 @@ struct Status: Decodable, Equatable {
     var canRedo: Bool
     var tracks: [Track]
     var activeTrack: Int
+    var liveTrack: Int
     var newestClip: Int?
     var tuner: Tuner?
     var connected: Connected?
@@ -209,6 +282,36 @@ struct Song: Decodable, Equatable {
     struct Track: Decodable, Equatable, Identifiable {
         var id: Int
         var clips: [Clip]
+        var drums: Drums?
+    }
+
+    struct Drums: Decodable, Equatable {
+        var kit: KitName
+        var own: [Drum: String]
+        var grooves: [Groove]
+    }
+
+    struct Groove: Decodable, Equatable, Identifiable {
+        var id: Int
+        var start: Double
+        var bars: Int
+        var pattern: Pattern
+    }
+
+    struct Pattern: Decodable, Equatable {
+        var bars: Int
+        var hits: [Hit]
+
+        /// Half a step around, because a hit doesn't have to be on the grid.
+        func strength(of drum: Drum, at beat: Double) -> Double {
+            hits.first { $0.drum == drum && abs($0.at - beat) < 0.125 }?.strength ?? 0
+        }
+    }
+
+    struct Hit: Decodable, Equatable {
+        var drum: Drum
+        var at: Double
+        var strength: Double
     }
 
     struct Marker: Decodable, Equatable, Identifiable {

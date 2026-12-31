@@ -1,4 +1,4 @@
-use bonebox_project::{Instrument, Settings};
+use bonebox_project::{Drums, Instrument, Settings};
 use serde::Serialize;
 
 use crate::TunerStatus;
@@ -32,6 +32,9 @@ pub struct Status {
     pub tracks: Vec<TrackStatus>,
     /// The id of the active track.
     pub active_track: u32,
+    /// The id of the track that you hear yourself on and that records. It's
+    /// another one than the active track while you work on drums.
+    pub live_track: u32,
     /// The clip that got a take last.
     pub newest_clip: Option<u32>,
     /// Set while the tuner is on.
@@ -123,6 +126,8 @@ pub struct TrackView {
     pub id: u32,
     /// The places where something was recorded.
     pub clips: Vec<ClipView>,
+    /// The kit and the grooves of a drum track.
+    pub drums: Option<Drums>,
 }
 
 /// A place in the song with its takes.

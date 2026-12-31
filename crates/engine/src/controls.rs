@@ -176,6 +176,7 @@ impl AmpControls {
             Voicing::Guitar => 0,
             Voicing::Bass => 1,
             Voicing::Clean => 2,
+            Voicing::Drums => 3,
         };
         self.voicing.store(voicing, Relaxed);
         self.gain.set(settings.gain.clamp(0.0, 1.0));
@@ -186,7 +187,8 @@ impl AmpControls {
         let voicing = match self.voicing.load(Relaxed) {
             0 => Voicing::Guitar,
             1 => Voicing::Bass,
-            _ => Voicing::Clean,
+            2 => Voicing::Clean,
+            _ => Voicing::Drums,
         };
         AmpSettings { voicing, gain: self.gain.get(), volume: self.volume.get() }
     }

@@ -15,6 +15,8 @@ pub enum Voicing {
     Bass,
     /// No speaker, and only a soft limit. For voices and violins.
     Clean,
+    /// Like clean, but it keeps the lowest thump. For drums.
+    Drums,
 }
 
 /// How an amp is set.
@@ -56,6 +58,7 @@ impl Circuit {
         let (max_drive_db, tighten, between, distorts_twice, cabinet) = match voicing {
             Voicing::Guitar => (54.0, 110.0, 70.0, true, (80.0, 4_800.0, 5_500.0)),
             Voicing::Bass => (36.0, 30.0, 25.0, true, (35.0, 3_500.0, 5_000.0)),
+            Voicing::Drums => (24.0, 25.0, 20.0, false, (20.0, 18_000.0, 18_000.0)),
             Voicing::Clean => (30.0, 70.0, 20.0, false, (20.0, 18_000.0, 18_000.0)),
         };
         Self {

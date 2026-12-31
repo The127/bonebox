@@ -20,6 +20,7 @@ enum Look {
         // Not green, because green means that something is good.
         case .violin: Color(red: 0.776, green: 0.627, blue: 1.0)
         case .voice: Color(red: 0.455, green: 0.725, blue: 1.0)
+        case .drums: Color(red: 1.0, green: 0.580, blue: 0.722)
         case .guitar, nil: Color(red: 1.0, green: 0.624, blue: 0.388)
         }
     }
@@ -29,6 +30,7 @@ enum Look {
 struct BigButton: ButtonStyle {
     var fill = Look.raised
     var text = Look.ink
+    var height = 44.0
 
     @Environment(\.isEnabled) private var isEnabled
 
@@ -36,8 +38,8 @@ struct BigButton: ButtonStyle {
         configuration.label
             .font(.system(size: 14, weight: .semibold))
             .foregroundStyle(text)
-            .padding(.horizontal, 16)
-            .frame(minWidth: 44, minHeight: 44)
+            .padding(.horizontal, height < 44 ? 11 : 16)
+            .frame(minWidth: height, minHeight: height)
             .background(
                 fill.opacity(configuration.isPressed ? 0.7 : 1), in: .rect(cornerRadius: 12)
             )

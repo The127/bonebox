@@ -63,6 +63,12 @@ impl Transport {
         Self { position: roll.from, roll, sample_rate }
     }
 
+    /// Goes on in a changed song at the same place, and leaves the old one in
+    /// `roll`.
+    pub(crate) fn exchange(&mut self, roll: &mut Box<Roll>) {
+        std::mem::swap(&mut self.roll, roll);
+    }
+
     pub(crate) fn position(&self) -> i64 {
         self.position
     }

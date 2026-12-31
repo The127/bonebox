@@ -61,6 +61,7 @@ pub(crate) fn amp(instrument: Instrument, settings: &Settings, is_heard: bool) -
         Instrument::Guitar => Voicing::Guitar,
         Instrument::Bass => Voicing::Bass,
         Instrument::Violin | Instrument::Voice => Voicing::Clean,
+        Instrument::Drums => Voicing::Drums,
     };
     let volume = if is_heard { settings.volume / 10.0 } else { 0.0 };
     AmpSettings { voicing, gain: settings.gain / 10.0, volume }

@@ -74,6 +74,18 @@ struct InstrumentIcon: View {
             ellipse(33, 57, 11, 16)
             box(18.5, 66, 2, 15, round: 1)
             box(29.5, 66, 2, 15, round: 1)
+        case .drums:
+            ellipse(1, 30, 19, 5)
+            ellipse(30, 24, 19, 5)
+            box(9.5, 32, 2, 50)
+            box(38.5, 26, 2, 56)
+            box(12, 44, 12, 13, round: 2)
+            box(26, 44, 12, 13, round: 2)
+            ellipse(10, 54, 30, 30)
+            context.blendMode = .destinationOut
+            ellipse(15, 59, 20, 20)
+            context.blendMode = .normal
+            ellipse(20, 64, 10, 10)
         case .voice:
             break
         }
@@ -89,6 +101,7 @@ extension Instrument {
         case .guitar: "6 strings"
         case .bass, .violin: "4 strings"
         case .voice: "Microphone"
+        case .drums: "The app plays"
         }
     }
 }

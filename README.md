@@ -10,6 +10,7 @@ tracks to another program.
 
 Right now it records takes on tracks for guitar, bass, violin and voice, and it
 tunes your instrument. The guitar and the bass each go through a simple amp.
+Drums play from a step grid.
 
 ## Run it
 
@@ -73,6 +74,16 @@ in the song and aim for the green range around -12 dB. Above 0 dB the interface
 cuts the sound off, which can't be repaired. The lamp at the end of the meter then
 stays red, and every take shows those places in red.
 
+A drum track starts with a rock beat under everything you recorded. Click a step
+for a normal hit, again for a loud one, and once more to take it out. You can
+change it while the song plays. "Repeat after" puts a copy behind the beat, which
+you can then change for the chorus. While you work on drums, you still hear your
+guitar, and Record still records it.
+
+There are two drum kits. Rusty is a big rock kit, and Ritual is played with mallets.
+To use a sound of your own, drop a sound file on the name of a drum. The song keeps
+a copy of it.
+
 Click a recording to see its takes, and pinch to zoom. Songs are saved on their
 own in `Music/Bonebox`. Undo ends when you close the app, but no recording is ever
 deleted from the disk.
@@ -94,6 +105,7 @@ flowchart LR
     ai[AI tools, planned] -.-> studio
     studio[studio: every command] --> engine[engine: devices and amp]
     studio --> project[project: takes, undo and files]
+    studio --> drums[drums: kits and beats]
 ```
 
 Everything except the window is written in Rust. The window only draws and sends
@@ -109,7 +121,7 @@ a single callback gets the guitar and fills the speakers.
    the last minutes you played into a take. This works.
 3. Several tracks, each with its own sound. This works.
 4. Arrange the song in sections, like verse and chorus. Import audio files.
-5. Drums in a step grid, one pattern for each section.
+5. Drums in a step grid. This works, and sections will bring their own pattern.
 6. Notes from a MIDI keyboard, a few instruments and a small piano roll.
 7. E-drums.
 8. A second view for a desk, next to the one for playing.

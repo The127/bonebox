@@ -9,6 +9,8 @@ out. Read it first.
 - `crates/engine` talks to Core Audio, runs the amp and plays recordings. It knows
   nothing about songs or windows.
 - `crates/project` has the song with its tracks, the undo tree and the files on disk.
+- `crates/drums` has the drum kits. It turns a drum track into one recording
+  before it plays, so the audio thread has nothing more to do.
 - `crates/studio` has every command the app knows. A command can be refused.
 - `crates/ffi` passes commands, the status and the song to Swift as JSON.
 - `app` is the SwiftUI window. It draws the status and sends commands. Every

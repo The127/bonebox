@@ -1,9 +1,10 @@
 use std::ops::Range;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use bonebox_drums::Style;
 use bonebox_engine::{Connection, Engine, MAX_TRACKS, Part, Roll};
-use bonebox_project::{Beats, History, Song, Tempo};
+use bonebox_project::{Beats, Drum, Groove, History, Hit, Pattern, Song, Tempo};
 
 use crate::passes::{Pass, RollMap};
 use crate::player::{self, Player};
@@ -28,6 +29,9 @@ pub struct Studio {
     player: Option<Box<dyn Player>>,
     running: Option<Running>,
     active_track: u32,
+    /// Where you hear yourself and record. It's the active track, except while
+    /// that is a drum track.
+    live_track: u32,
     newest_clip: Option<u32>,
     /// What was played on a track before you went to another one.
     earlier_phrase: Option<Phrase>,
@@ -78,6 +82,7 @@ impl Studio {
         let session = Session::open(library).map_err(Refused::because)?;
         Ok(Self {
             active_track: session.song().tracks[0].id,
+            live_track: first_recorded(session.song()),
             session,
             start_player,
             player: None,
@@ -179,6 +184,34 @@ impl Studio {
             Command::SetSolo { track, on } => {
                 self.change_settings(track, |settings| settings.solo = on)
             }
+            Command::AddGroove { track, bar, bars, like } => {
+                self.add_groove(track, bar, bars, like)
+            }
+            Command::SetGrooveBars { groove, bars } => {
+                let bars = in_bars(bars)?;
+                self.change_groove(groove, |groove| groove.bars = bars)
+            }
+            Command::SetPatternBars { groove, bars } => {
+                if !(1..=Pattern::MOST_BARS).contains(&bars) {
+                    return Err(Refused("A beat has 1 or 2 bars.".into()));
+                }
+                self.change_groove(groove, |groove| groove.pattern.set_bars(bars))
+            }
+            Command::SetStyle { groove, style } => {
+                self.change_groove(groove, |groove| groove.pattern = style.pattern())
+            }
+            Command::SetHit { groove, drum, beat, strength } => {
+                self.set_hit(groove, Hit { drum, at: Beats(beat), strength })
+            }
+            Command::SetKit { track, kit } => self.change_drums(track, |drums| drums.kit = kit),
+            Command::LoadSample { track, drum, path } => self.load_sample(track, drum, &path),
+            Command::RemoveSample { track, drum } => self.change_drums(track, |drums| {
+                drums.own.remove(&drum);
+            }),
+            Command::PlayDrum { track, drum, strength } => {
+                self.play_drum(track, drum, strength);
+                Ok(())
+            }
         }
     }
 
@@ -209,6 +242,7 @@ impl Studio {
             can_redo: self.session.history().can_redo(),
             tracks: self.track_statuses(),
             active_track: self.active_track,
+            live_track: self.live_track,
             newest_clip: self.newest_clip,
             tuner: self.tuner.as_ref().map(Tuner::status),
             connected: self.player.as_ref().map(|player| player.describe()),
@@ -276,7 +310,7 @@ impl Studio {
         let count_in = self.frames(Beats::PER_BAR);
         // The old takes of the track are silent, because the new one takes their
         // place.
-        let track = self.active_track;
+        let track = self.live_track;
         let parts = self.session.parts(self.sample_rate(), Some(track));
         let map = self.roll(from - count_in, from, parts)?;
 
@@ -415,7 +449,7 @@ impl Studio {
     fn phrase(&self) -> Option<Phrase> {
         let deck = self.player.as_ref()?.deck();
         if let Some(tape) = deck.phrase() {
-            return Some(Phrase { track: self.active_track, tape });
+            return Some(Phrase { track: self.live_track, tape });
         }
         let earlier = self.earlier_phrase.as_ref()?;
         self.session.song().track(earlier.track)?;
@@ -443,34 +477,125 @@ impl Studio {
         if self.session.song().tracks.len() == MAX_TRACKS {
             return Err(Refused(format!("A song has {MAX_TRACKS} tracks at most.")));
         }
-        let (song, track) = self.session.song().with_track(instrument);
+        let (mut song, track) = self.session.song().with_track(instrument);
+        if instrument == Instrument::Drums {
+            let bars = bar_at(self.session.end() + Beats(Beats::PER_BAR.0 - 0.01)).max(4);
+            let with_beat = song.with_groove(track, Beats(0.0), bars, Style::Rock.pattern());
+            song = with_beat.map_or(song, |(song, _)| song);
+        }
         self.change_song(song)?;
         self.choose_track(track)
+    }
+
+    fn add_groove(
+        &mut self,
+        track: u32,
+        bar: u32,
+        bars: u32,
+        like: Option<u32>,
+    ) -> Result<(), Refused> {
+        self.not_while_recording()?;
+        let bars = in_bars(bars)?;
+        let song = self.session.song();
+        let pattern = like.and_then(|id| song.groove(id)).map(|(_, groove)| groove.pattern.clone());
+        let pattern = pattern.unwrap_or_else(|| Style::Rock.pattern());
+        let added = song.with_groove(track, bar_start(bar), bars, pattern);
+        let no_room = || Refused("Drums play there already, or this isn't a drum track.".into());
+        let (song, groove) = added.ok_or_else(no_room)?;
+        self.change_song(song)?;
+        self.newest_clip = Some(groove);
+        Ok(())
+    }
+
+    fn change_groove(
+        &mut self,
+        groove: u32,
+        change: impl FnOnce(&mut Groove),
+    ) -> Result<(), Refused> {
+        self.not_while_recording()?;
+        let song = self.session.song().with_changed_groove(groove, change);
+        self.change_song(song.ok_or_else(|| Refused("This groove doesn't exist.".into()))?)
+    }
+
+    fn set_hit(&mut self, groove: u32, hit: Hit) -> Result<(), Refused> {
+        let found = self.session.song().groove(groove);
+        let track = found.map(|(track, _)| track.id);
+        let bars = found.map_or(0, |(_, groove)| groove.pattern.bars);
+        if !(0.0..bar_start(bars).0).contains(&hit.at.0) {
+            return Err(Refused(format!("This beat has {bars} bars.")));
+        }
+        if !(0.0..=1.0).contains(&hit.strength) {
+            return Err(Refused("The strength goes from 0 to 1.".into()));
+        }
+        self.change_groove(groove, |groove| groove.pattern.set(hit))?;
+        // While the song plays you hear it in its place anyway.
+        if self.running.is_none()
+            && let Some(track) = track
+        {
+            self.play_drum(track, hit.drum, hit.strength);
+        }
+        Ok(())
+    }
+
+    fn play_drum(&mut self, track: u32, drum: Drum, strength: f64) {
+        let rate = self.sample_rate();
+        let index = self.session.song().tracks.iter().position(|other| other.id == track);
+        let sound = self.session.drum(track, drum, strength, rate);
+        if let (Some(player), Some(index), Some((sound, level))) = (&mut self.player, index, sound)
+        {
+            player.deck_mut().hit(index, sound, level);
+        }
+    }
+
+    fn load_sample(&mut self, track: u32, drum: Drum, path: &Path) -> Result<(), Refused> {
+        self.not_while_recording()?;
+        self.find_track(track)?;
+        let file = self.session.add_sample(path).map_err(Refused::because)?;
+        self.change_drums(track, |drums| {
+            drums.own.insert(drum, file);
+        })?;
+        self.play_drum(track, drum, 1.0);
+        Ok(())
+    }
+
+    fn change_drums(
+        &mut self,
+        track: u32,
+        change: impl FnOnce(&mut bonebox_project::Drums),
+    ) -> Result<(), Refused> {
+        self.not_while_recording()?;
+        let song = self.session.song().with_changed_drums(track, change);
+        self.change_song(song.ok_or_else(|| Refused("This isn't a drum track.".into()))?)
     }
 
     fn remove_track(&mut self, track: u32) -> Result<(), Refused> {
         self.not_while_recording()?;
         self.find_track(track)?;
         let song = self.session.song().without_track(track);
-        self.change_song(song.ok_or_else(|| Refused("A song needs at least one track.".into()))?)
+        self.change_song(
+            song.ok_or_else(|| Refused("A song needs at least one track to record on.".into()))?,
+        )
     }
 
     fn choose_track(&mut self, track: u32) -> Result<(), Refused> {
         self.not_while_recording()?;
         self.find_track(track)?;
-        if track != self.active_track {
+        self.active_track = track;
+        let is_recorded =
+            self.session.song().track(track).is_some_and(|track| track.instrument.is_recorded());
+        if is_recorded && track != self.live_track {
             // It was played on the old track, so it has to be kept there.
             if let Some(deck) = self.player.as_ref().map(|player| player.deck())
                 && let Some(tape) = deck.phrase()
             {
-                self.earlier_phrase = Some(Phrase { track: self.active_track, tape });
+                self.earlier_phrase = Some(Phrase { track: self.live_track, tape });
                 deck.end_phrase();
             }
-            self.active_track = track;
-            if self.tuner.is_some() {
-                // A voice has none, and then the tuner closes.
-                self.tuner = self.new_tuner().ok();
-            }
+            self.live_track = track;
+        }
+        if self.tuner.is_some() {
+            // A voice and drums have no strings, and then the tuner closes.
+            self.tuner = self.new_tuner().ok();
         }
         self.apply_settings();
         Ok(())
@@ -504,7 +629,7 @@ impl Studio {
         for (index, TrackStatus { id, instrument, settings, .. }) in tracks.iter().enumerate() {
             let is_heard = !settings.muted && (settings.solo || !any_solo);
             deck.set_track(index, player::amp(*instrument, settings, is_heard));
-            if *id == self.active_track {
+            if *id == self.live_track {
                 let hears_yourself = settings.hear_yourself && self.tuner.is_none();
                 deck.set_live(player::amp(*instrument, settings, hears_yourself));
                 deck.set_input(player::input(settings.input));
@@ -526,6 +651,9 @@ impl Studio {
     /// Undo can take away the track that you are on.
     fn after_song_changed(&mut self) {
         let song = self.session.song();
+        if song.track(self.live_track).is_none() {
+            self.live_track = first_recorded(song);
+        }
         if song.track(self.active_track).is_none() {
             self.active_track = song.tracks[song.tracks.len() - 1].id;
             self.tuner = None;
@@ -622,23 +750,35 @@ impl Studio {
 
     fn step(&mut self, step: fn(&mut History) -> bool, nothing: &str) -> Result<(), Refused> {
         self.not_while_recording()?;
-        self.stop()?;
-        match self.session.step(step) {
-            Ok(true) => {
-                self.after_song_changed();
-                Ok(())
-            }
-            Ok(false) => Err(Refused(nothing.to_owned())),
-            Err(error) => Err(Refused::because(error)),
+        let tempo = self.session.song().tempo;
+        if !self.session.step(step).map_err(Refused::because)? {
+            return Err(Refused(nothing.to_owned()));
         }
+        self.after_song_changed();
+        self.go_on_playing(tempo)
     }
 
     fn change_song(&mut self, song: Song) -> Result<(), Refused> {
-        let was_playing = self.running.is_some();
-        self.stop()?;
+        let tempo = self.session.song().tempo;
         self.session.change(song).map_err(Refused::because)?;
         self.after_song_changed();
-        if was_playing { self.play() } else { Ok(()) }
+        self.go_on_playing(tempo)
+    }
+
+    /// Lets a change be heard right away if the song plays.
+    fn go_on_playing(&mut self, old_tempo: Tempo) -> Result<(), Refused> {
+        let Some(running) = &self.running else { return Ok(()) };
+        if self.session.song().tempo != old_tempo {
+            // All bars are somewhere else now.
+            return self.play();
+        }
+        let (from, repeat) = (running.map.from, running.map.repeat.clone());
+        let rate = self.sample_rate();
+        let tracks = self.session.parts(rate, None);
+        let frames_per_beat = old_tempo.frames_per_beat(rate);
+        let roll = Roll { from, count_in_until: from, repeat, frames_per_beat, tracks };
+        self.player.as_mut().ok_or_else(not_connected)?.deck_mut().exchange(roll);
+        Ok(())
     }
 
     fn stop_if_disconnected(&mut self) {
@@ -716,6 +856,20 @@ impl Drop for Studio {
 
 fn bar_start(bar: u32) -> Beats {
     Beats(f64::from(bar) * Beats::PER_BAR.0)
+}
+
+/// There is always one.
+fn first_recorded(song: &Song) -> u32 {
+    let recorded = song.tracks.iter().find(|track| track.instrument.is_recorded());
+    recorded.map_or(song.tracks[0].id, |track| track.id)
+}
+
+fn in_bars(bars: u32) -> Result<u32, Refused> {
+    if (1..=256).contains(&bars) {
+        Ok(bars)
+    } else {
+        Err(Refused("It can play for 1 to 256 bars.".into()))
+    }
 }
 
 fn bar_at(beats: Beats) -> u32 {

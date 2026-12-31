@@ -47,8 +47,11 @@ final class AppModel {
     var activity: Status.Activity { status?.activity ?? .stopped }
     var isRecording: Bool { activity == .recording || activity == .countingIn }
     var tunerIsOn: Bool { status?.tuner != nil }
-    var inputMeter: MeterLevel { inputMeters[track?.input.index ?? 0] }
+    var inputMeter: MeterLevel { inputMeters[liveTrack?.input.index ?? 0] }
     var track: Status.Track? { status?.tracks.first { $0.id == status?.activeTrack } }
+    /// Where you hear yourself and record.
+    var liveTrack: Status.Track? { status?.tracks.first { $0.id == status?.liveTrack } }
+    var grooves: [Song.Groove] { song.tracks.flatMap { $0.drums?.grooves ?? [] } }
     var clips: [Song.Clip] { song.tracks.flatMap(\.clips) }
     var clip: Song.Clip? { clips.first { $0.id == selectedClip } }
 
@@ -60,7 +63,7 @@ final class AppModel {
 
     /// The other input, if only that one gets a signal.
     var betterInput: Socket? {
-        quietRefreshes > 60 ? track?.input.other : nil
+        quietRefreshes > 60 ? liveTrack?.input.other : nil
     }
 
     func send(_ command: Command) {
@@ -123,9 +126,11 @@ final class AppModel {
 
     func choose(track: Int) {
         guard track != status?.activeTrack else { return }
+        let wasLive = status?.liveTrack
+        send(.chooseTrack(track))
+        guard status?.liveTrack != wasLive else { return }
         quietRefreshes = 0
         resetMeters()
-        send(.chooseTrack(track))
     }
 
     func add(_ instrument: Instrument) {
@@ -133,6 +138,42 @@ final class AppModel {
         selectedClip = nil
         resetMeters()
         send(.addTrack(instrument))
+        if instrument == .drums { selectNearestGroove() }
+    }
+
+    func addGroove(on track: Int) {
+        send(
+            .addGroove(
+                track: track, bar: status?.playheadBar ?? 0, bars: status?.loopBars ?? 4, like: nil)
+        )
+        selectNewestClip()
+    }
+
+    func repeatGroove(_ groove: Song.Groove, on track: Int) {
+        let end = Int(groove.start / 4) + groove.bars
+        send(.addGroove(track: track, bar: end, bars: groove.bars, like: groove.id))
+        selectNewestClip()
+    }
+
+    func loadSample(_ file: URL, track: Int, drum: Drum) {
+        do {
+            let wav = try SampleImport.wav(from: file)
+            defer { try? FileManager.default.removeItem(at: wav.deletingLastPathComponent()) }
+            send(.loadSample(track: track, drum, path: wav.path(percentEncoded: false)))
+        } catch {
+            problem = "\(file.lastPathComponent) isn't a sound file that macOS can read."
+        }
+    }
+
+    /// The beat at the playhead, or else the first one, so that you see the steps
+    /// as soon as you are on a drum track.
+    func selectNearestGroove() {
+        let grooves = song.tracks.first { $0.id == status?.activeTrack }?.drums?.grooves ?? []
+        let playhead = Double(status?.playheadBar ?? 0) * 4
+        let here = grooves.first {
+            $0.start <= playhead && playhead < $0.start + Double($0.bars * 4)
+        }
+        selectedClip = (here ?? grooves.first)?.id
     }
 
     func resetMeters() {
@@ -146,6 +187,7 @@ final class AppModel {
         else { return }
         selectedClip = nil
         choose(track: tracks[row + rows].id)
+        if track?.instrument == .drums { selectNearestGroove() }
     }
 
     func removeSelectedClip() {
@@ -196,13 +238,13 @@ final class AppModel {
     }
 
     private func inputIndex(in status: Status) -> Int {
-        status.tracks.first { $0.id == status.activeTrack }?.input.index ?? 0
+        status.tracks.first { $0.id == status.liveTrack }?.input.index ?? 0
     }
 
     private func updateMeters() {
         let levels = status?.connected?.inputLevels ?? [0, 0]
         for (index, peak) in levels.enumerated() { inputMeters[index].update(peak: peak) }
-        guard let input = track?.input else { return }
+        guard let input = liveTrack?.input else { return }
         if levels[input.index] > 0.01 {
             quietRefreshes = 0
         } else if levels[input.other.index] > 0.05 {

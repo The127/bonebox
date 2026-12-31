@@ -24,6 +24,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "bonebox-drums"
+version = "0.1.0"
+dependencies = [
+ "bonebox-project",
+ "hound",
+ "serde",
+]
+
+[[package]]
 name = "bonebox-engine"
 version = "0.1.0"
 dependencies = [
@@ -56,6 +65,7 @@ dependencies = [
 name = "bonebox-studio"
 version = "0.1.0"
 dependencies = [
+ "bonebox-drums",
  "bonebox-engine",
  "bonebox-project",
  "serde",

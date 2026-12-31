@@ -1,13 +1,14 @@
 use std::collections::{BTreeMap, HashMap};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use bonebox_engine::Part;
 use bonebox_project::{
-    Clip, Folder, FolderError, History, Instrument, NewTake, RecordingFile, Settings, Socket, Song,
-    Take,
+    Beats, Clip, Drum, Folder, FolderError, History, Instrument, NewTake, RecordingFile, Settings,
+    Socket, Song, Take,
 };
 
+use crate::drummer::Drummer;
 use crate::passes::{Pass, best};
 use crate::writer::Written;
 use crate::{ClipView, MarkerView, SongView, TakeView, TrackView};
@@ -20,6 +21,7 @@ pub(crate) struct Session {
     folder: Folder,
     history: History,
     recordings: HashMap<String, Arc<[f32]>>,
+    drummer: Drummer,
     /// By the id of the track. Removed tracks keep theirs for undo.
     settings: BTreeMap<u32, Settings>,
     saved_settings: BTreeMap<u32, Settings>,
@@ -59,7 +61,16 @@ impl Session {
         }
         let history = History::new(song);
         let saved_settings = settings.clone();
-        Ok(Self { library, folder, history, recordings, settings, saved_settings, revision: 1 })
+        Ok(Self {
+            library,
+            folder,
+            history,
+            recordings,
+            drummer: Drummer::default(),
+            settings,
+            saved_settings,
+            revision: 1,
+        })
     }
 
     pub(crate) fn name(&self) -> String {
@@ -159,8 +170,8 @@ impl Session {
 
     /// The takes that play on each track, for the audio engine. `without` is the
     /// track that is being recorded.
-    pub(crate) fn parts(&self, sample_rate: f64, without: Option<u32>) -> Vec<Vec<Part>> {
-        let song = self.song();
+    pub(crate) fn parts(&mut self, sample_rate: f64, without: Option<u32>) -> Vec<Vec<Part>> {
+        let song = Arc::clone(self.song());
         let part = |take: &Take| {
             Some(Part {
                 start: song.tempo.to_frames(take.start, sample_rate),
@@ -169,10 +180,45 @@ impl Session {
             })
         };
         let tracks = song.tracks.iter().map(|track| {
+            if let Some(drums) = &track.drums {
+                let folder = &self.folder;
+                let source = self.drummer.play(track.id, drums, song.tempo, sample_rate, folder);
+                let frames = 0..source.len();
+                return vec![Part { start: 0, source, frames }];
+            }
             let clips = track.clips.iter().filter(|_| without != Some(track.id));
             clips.filter_map(Clip::playing_take).filter_map(part).collect()
         });
         tracks.collect()
+    }
+
+    /// The sound of a single hit and how loud to play it.
+    pub(crate) fn drum(
+        &mut self,
+        track: u32,
+        drum: Drum,
+        strength: f64,
+        sample_rate: f64,
+    ) -> Option<(Arc<[f32]>, f32)> {
+        let song = Arc::clone(self.song());
+        let drums = song.track(track)?.drums.as_ref()?;
+        self.drummer.kit(drums, sample_rate, &self.folder).hit(drum, strength, 0)
+    }
+
+    pub(crate) fn add_sample(&self, original: &Path) -> Result<String, FolderError> {
+        self.folder.add_sample(original)
+    }
+
+    /// Where the last recording or groove ends.
+    pub(crate) fn end(&self) -> Beats {
+        let song = self.song();
+        let takes = clips(song).flat_map(|clip| &clip.takes).map(|take| {
+            let rate = song.sample_rate.unwrap_or(48_000.0);
+            take.start + song.tempo.to_beats(take.frames.cast_signed(), rate)
+        });
+        let grooves = song.tracks.iter().filter_map(|track| track.drums.as_ref());
+        let grooves = grooves.flat_map(|drums| &drums.grooves).map(bonebox_project::Groove::end);
+        takes.chain(grooves).fold(Beats(0.0), |last, end| if end > last { end } else { last })
     }
 
     pub(crate) fn view(&self) -> SongView {
@@ -180,6 +226,7 @@ impl Session {
         let tracks = song.tracks.iter().map(|track| TrackView {
             id: track.id,
             clips: track.clips.iter().map(|clip| self.view_clip(clip)).collect(),
+            drums: track.drums.clone(),
         });
         let markers = song.markers.iter();
         SongView {

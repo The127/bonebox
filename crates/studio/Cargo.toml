@@ -7,6 +7,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+bonebox-drums = { version = "0.1.0", path = "../drums" }
 bonebox-engine = { path = "../engine" }
 bonebox-project = { version = "0.1.0", path = "../project" }
 serde = { version = "1.0.230", features = ["derive"] }

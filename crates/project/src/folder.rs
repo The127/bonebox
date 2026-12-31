@@ -8,9 +8,10 @@ use serde::{Deserialize, Serialize};
 use crate::recording::{self, RecordingFile};
 use crate::{Clip, Marker, Settings, Socket, Song, Tempo};
 
-const FORMAT: u32 = 2;
+const FORMAT: u32 = 3;
 const SONG_FILE: &str = "project.json";
 const RECORDINGS: &str = "takes";
+const SAMPLES: &str = "samples";
 
 /// The folder of a song: its recordings and one file that says how they belong
 /// together.
@@ -137,7 +138,8 @@ impl Folder {
         let FormatOnly { format } = serde_json::from_slice(&json)?;
         match format {
             1 => Ok(Some(serde_json::from_slice::<SongFile1>(&json)?.into())),
-            FORMAT => {
+            // The second format is the same without drums.
+            2 | FORMAT => {
                 let file: SongFile = serde_json::from_slice(&json)?;
                 Ok(Some((file.song, file.settings)))
             }
@@ -173,6 +175,36 @@ impl Folder {
         }
         let file = RecordingFile::create(&folder.join(&name), sample_rate)?;
         Ok((name, file))
+    }
+
+    /// Copies a WAV file into the song, so that the song doesn't need the original
+    /// any more. Returns its new file name.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it isn't a WAV file or can't be copied.
+    pub fn add_sample(&self, original: &Path) -> Result<String, FolderError> {
+        recording::read_any(original)?;
+        let folder = self.path.join(SAMPLES);
+        fs::create_dir_all(&folder)?;
+        let stem = original.file_stem().unwrap_or_default().to_string_lossy();
+        let mut name = format!("{stem}.wav");
+        let mut number = 2;
+        while folder.join(&name).exists() {
+            name = format!("{stem} {number}.wav");
+            number += 1;
+        }
+        fs::copy(original, folder.join(&name))?;
+        Ok(name)
+    }
+
+    /// Reads one of your own samples as one channel. Returns its sample rate too.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the file is missing or damaged.
+    pub fn read_sample(&self, name: &str) -> Result<(Vec<f32>, f64), FolderError> {
+        recording::read_any(&self.path.join(SAMPLES).join(name))
     }
 
     /// Reads all samples of a recording.
@@ -315,11 +347,39 @@ mod tests {
     }
 
     #[test]
+    fn a_sample_is_copied_and_mixed_to_one_channel() {
+        // arrange
+        let library = tempfile::tempdir().unwrap();
+        let folder = Folder::create(library.path()).unwrap();
+        let original = library.path().join("clap.wav");
+        let spec = hound::WavSpec {
+            channels: 2,
+            sample_rate: 22_050,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut writer = hound::WavWriter::create(&original, spec).unwrap();
+        for sample in [16_384_i16, 0, -16_384, -16_384] {
+            writer.write_sample(sample).unwrap();
+        }
+        writer.finalize().unwrap();
+
+        // act
+        let first = folder.add_sample(&original).unwrap();
+        let second = folder.add_sample(&original).unwrap();
+        fs::remove_file(&original).unwrap();
+
+        // assert
+        assert_eq!((first.as_str(), second.as_str()), ("clap.wav", "clap 2.wav"));
+        assert_eq!(folder.read_sample(&first).unwrap(), (vec![0.25, -0.5], 22_050.0));
+    }
+
+    #[test]
     fn refuses_a_song_of_a_newer_version() {
         // arrange
         let library = tempfile::tempdir().unwrap();
         let folder = Folder::create(library.path()).unwrap();
-        fs::write(folder.path.join(SONG_FILE), r#"{"format": 3, "new": true}"#).unwrap();
+        fs::write(folder.path.join(SONG_FILE), r#"{"format": 4, "new": true}"#).unwrap();
 
         // act
         let result = folder.load();

@@ -4,6 +4,7 @@
 //! Whatever one of them can do, the other can do too.
 
 mod command;
+mod drummer;
 mod passes;
 mod player;
 mod session;
@@ -12,7 +13,8 @@ mod studio;
 mod tuner;
 mod writer;
 
-pub use bonebox_project::{Instrument, Settings, Socket, Tuning};
+pub use bonebox_drums::Style;
+pub use bonebox_project::{Drum, Instrument, KitName, Settings, Socket, Tuning};
 pub use command::{Command, Refused};
 pub use status::{
     Activity, ClipView, Connected, Delay, MarkerView, SongView, Status, TakeView, TrackStatus,

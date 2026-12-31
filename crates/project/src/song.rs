@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{Beats, Instrument, Tempo, Track};
+use crate::{Beats, Drums, Groove, Instrument, Pattern, Tempo, Track};
 
 /// One state of the song. An edit makes a new one and leaves the old one as it
 /// is, so undo only has to go back to it.
@@ -97,7 +97,13 @@ impl Song {
         let mut song = Self { tempo, sample_rate, tracks: Vec::new(), markers, last_id };
         let id = song.next_id();
         let instrument = Instrument::Guitar;
-        song.tracks.push(Track { id, name: instrument.name().to_owned(), instrument, clips });
+        song.tracks.push(Track {
+            id,
+            name: instrument.name().to_owned(),
+            instrument,
+            clips,
+            drums: None,
+        });
         song
     }
 
@@ -107,17 +113,19 @@ impl Song {
         let mut song = self.clone();
         let id = song.next_id();
         let name = song.free_name(instrument.name());
-        song.tracks.push(Track { id, name, instrument, clips: Vec::new() });
+        let drums = (instrument == Instrument::Drums).then(Drums::default);
+        song.tracks.push(Track { id, name, instrument, clips: Vec::new(), drums });
         (song, id)
     }
 
     /// Takes a track out of the song. Its recordings stay on disk. Returns
-    /// `None` if it doesn't exist or if it's the only one.
+    /// `None` if it doesn't exist or if it's the only one that you can record on.
     #[must_use]
     pub fn without_track(&self, track: u32) -> Option<Self> {
         let mut song = self.clone();
         song.tracks.retain(|other| other.id != track);
-        (song.tracks.len() < self.tracks.len() && !song.tracks.is_empty()).then_some(song)
+        let can_record = song.tracks.iter().any(|track| track.instrument.is_recorded());
+        (song.tracks.len() < self.tracks.len() && can_record).then_some(song)
     }
 
     /// Finds a track.
@@ -170,14 +178,74 @@ impl Song {
         Some(song)
     }
 
-    /// Takes a clip out of the song. Its recordings stay on disk. Returns `None`
+    /// Adds a groove to a drum track. It gets shorter if another one starts before
+    /// its end. Returns its id too, or `None` if there is no room.
+    #[must_use]
+    pub fn with_groove(
+        &self,
+        track: u32,
+        start: Beats,
+        bars: u32,
+        pattern: Pattern,
+    ) -> Option<(Self, u32)> {
+        let mut song = self.clone();
+        let id = song.next_id();
+        let drums = song.drums_mut(track)?;
+        drums.grooves.push(Groove { id, start, bars, pattern });
+        song.drums_mut(track)?.fit(id).then_some((song, id))
+    }
+
+    /// Changes a groove. Returns `None` if it doesn't exist or has no room.
+    #[must_use]
+    pub fn with_changed_groove(
+        &self,
+        groove: u32,
+        change: impl FnOnce(&mut Groove),
+    ) -> Option<Self> {
+        let mut song = self.clone();
+        let mut all = song.tracks.iter_mut().filter_map(|track| track.drums.as_mut());
+        let drums = all.find(|drums| drums.grooves.iter().any(|other| other.id == groove))?;
+        change(drums.grooves.iter_mut().find(|other| other.id == groove)?);
+        drums.fit(groove).then_some(song)
+    }
+
+    /// Changes the kit of a drum track. Returns `None` if it isn't one.
+    #[must_use]
+    pub fn with_changed_drums(&self, track: u32, change: impl FnOnce(&mut Drums)) -> Option<Self> {
+        let mut song = self.clone();
+        change(song.drums_mut(track)?);
+        Some(song)
+    }
+
+    /// Finds a groove and its track.
+    #[must_use]
+    pub fn groove(&self, id: u32) -> Option<(&Track, &Groove)> {
+        self.tracks.iter().find_map(|track| {
+            let grooves = &track.drums.as_ref()?.grooves;
+            Some((track, grooves.iter().find(|groove| groove.id == id)?))
+        })
+    }
+
+    fn drums_mut(&mut self, track: u32) -> Option<&mut Drums> {
+        self.tracks.iter_mut().find(|other| other.id == track)?.drums.as_mut()
+    }
+
+    /// Takes a clip or a groove out of the song. Its recordings stay on disk. Returns `None`
     /// if it doesn't exist.
     #[must_use]
     pub fn without_clip(&self, clip: u32) -> Option<Self> {
         let mut song = self.clone();
-        let track = song.tracks.iter_mut().find(|t| t.clips.iter().any(|c| c.id == clip))?;
-        track.clips.retain(|other| other.id != clip);
-        Some(song)
+        let mut found = false;
+        for track in &mut song.tracks {
+            let grooves = track.drums.iter_mut().flat_map(|drums| &mut drums.grooves);
+            found |= track.clips.iter().any(|other| other.id == clip);
+            found |= grooves.into_iter().any(|other| other.id == clip);
+            track.clips.retain(|other| other.id != clip);
+            if let Some(drums) = &mut track.drums {
+                drums.grooves.retain(|other| other.id != clip);
+            }
+        }
+        found.then_some(song)
     }
 
     /// Sets a marker with the lowest free number, or removes the one that is
@@ -350,6 +418,39 @@ mod tests {
         // assert
         let takes = song.tracks.iter().map(|track| track.clips[0].takes.len());
         assert!(takes.eq([1, 1]));
+    }
+
+    fn beat() -> Pattern {
+        Pattern { bars: 1, hits: vec![] }
+    }
+
+    #[test]
+    fn a_groove_ends_where_the_next_one_starts() {
+        // arrange
+        let (song, drums) = Song::default().with_track(Instrument::Drums);
+        let (song, _) = song.with_groove(drums, Beats(16.0), 4, beat()).unwrap();
+
+        // act
+        let (song, first) = song.with_groove(drums, Beats(0.0), 8, beat()).unwrap();
+        let inside = song.with_groove(drums, Beats(20.0), 1, beat());
+        let longer = song.with_changed_groove(first, |groove| groove.bars = 9).unwrap();
+
+        // assert
+        assert_eq!(song.groove(first).unwrap().1.bars, 4);
+        assert_eq!(inside, None);
+        assert_eq!(longer.groove(first).unwrap().1.bars, 4);
+    }
+
+    #[test]
+    fn a_song_keeps_a_track_to_record_on() {
+        // arrange
+        let (song, _) = Song::default().with_track(Instrument::Drums);
+
+        // act
+        let result = song.without_track(song.tracks[0].id);
+
+        // assert
+        assert_eq!(result, None);
     }
 
     #[test]

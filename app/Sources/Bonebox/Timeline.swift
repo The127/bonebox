@@ -15,7 +15,9 @@ struct Timeline: View {
 
     /// Always some empty bars after the last recording.
     private var bars: Int {
-        let ends = model.clips.flatMap(\.takes).map { $0.startBeat + $0.beats }
+        let ends =
+            model.clips.flatMap(\.takes).map { $0.startBeat + $0.beats }
+            + model.grooves.map { $0.start + Double($0.bars) * Self.beatsPerBar }
         return max(32, Int((ends.max() ?? 0) / Self.beatsPerBar) + 16)
     }
 
@@ -34,7 +36,7 @@ struct Timeline: View {
                 HStack(alignment: .top, spacing: 0) {
                     headers(row: row)
                     ScrollView(.horizontal) { lanes(row: row, height: height) }
-                        .overlay { if model.clips.isEmpty { FirstSteps() } }
+                        .overlay { if model.clips.isEmpty, model.grooves.isEmpty { FirstSteps() } }
                 }
                 .frame(height: height, alignment: .top)
             }
@@ -80,6 +82,20 @@ struct Timeline: View {
                     )
                     .offset(
                         x: (clip.playingTake?.startBeat ?? 0) * model.pointsPerBeat,
+                        y: Self.rulerHeight + row * Double(index) + 5)
+                }
+            }
+            ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
+                let drums = model.song.tracks.first { $0.id == track.id }?.drums
+                ForEach(drums?.grooves ?? []) { groove in
+                    GrooveBox(groove: groove, isSelected: groove.id == model.selectedClip) {
+                        model.choose(track: track.id)
+                        model.selectedClip = groove.id
+                    }
+                    .opacity(model.isSilent(track) ? 0.35 : 1)
+                    .frame(width: Double(groove.bars) * pointsPerBar - 2, height: row - 10)
+                    .offset(
+                        x: groove.start * model.pointsPerBeat,
                         y: Self.rulerHeight + row * Double(index) + 5)
                 }
             }
@@ -156,12 +172,14 @@ private struct TrackHeader: View {
     let track: Status.Track
 
     private var isActive: Bool { track.id == model.status?.activeTrack }
+    private var isLive: Bool { track.id == model.status?.liveTrack }
 
     var body: some View {
         HStack(spacing: 4) {
             Button {
                 model.selectedClip = nil
                 model.choose(track: track.id)
+                if track.instrument == .drums { model.selectNearestGroove() }
             } label: {
                 HStack(spacing: 12) {
                     InstrumentIcon(
@@ -170,7 +188,7 @@ private struct TrackHeader: View {
                     .frame(width: 28, height: 54)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(track.name).font(.system(size: 15, weight: .semibold)).lineLimit(1)
-                        if isActive {
+                        if isLive {
                             Label("Ready", systemImage: "circle.fill")
                                 .font(.system(size: 12))
                                 .labelStyle(SmallLabel())
@@ -279,6 +297,45 @@ private struct MarkerFlag: View {
         }
         .help("Go to marker \(number). With the playhead here, M removes it.")
         .accessibilityLabel("Go to marker \(number)")
+    }
+}
+
+/// A beat, drawn as often as it repeats.
+private struct GrooveBox: View {
+    let groove: Song.Groove
+    let isSelected: Bool
+    let select: () -> Void
+
+    private var color: Color { Look.color(of: .drums) }
+
+    var body: some View {
+        Button(action: select) {
+            Canvas { context, size in
+                let beats = Double(groove.bars * 4)
+                let length = Double(groove.pattern.bars * 4)
+                let row = size.height / Double(Drum.allCases.count)
+                for start in stride(from: 0, to: beats, by: length) {
+                    for hit in groove.pattern.hits where start + hit.at < beats {
+                        let index = Double(Drum.allCases.firstIndex(of: hit.drum) ?? 0)
+                        let mark = CGRect(
+                            x: (start + hit.at) / beats * size.width + 1, y: index * row + 1,
+                            width: 3, height: max(row - 2, 2))
+                        context.fill(
+                            Path(mark), with: .color(color.opacity(0.35 + hit.strength * 0.65)))
+                    }
+                }
+            }
+            .padding(5)
+            .background(color.opacity(isSelected ? 0.28 : 0.15))
+            .clipShape(.rect(cornerRadius: 9))
+            .overlay {
+                RoundedRectangle(cornerRadius: 9)
+                    .strokeBorder(isSelected ? Look.ink : color, lineWidth: isSelected ? 2 : 1)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Beat, \(groove.bars) bars")
     }
 }
 

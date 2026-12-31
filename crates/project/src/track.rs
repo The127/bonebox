@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::Clip;
+use crate::{Clip, Drums};
 
 /// Everything that one instrument plays in the song.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -13,6 +13,9 @@ pub struct Track {
     pub instrument: Instrument,
     /// The places where something was recorded.
     pub clips: Vec<Clip>,
+    /// Only a drum track has this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drums: Option<Drums>,
 }
 
 /// What is played on a track. It decides which amp fits.
@@ -27,15 +30,24 @@ pub enum Instrument {
     Violin,
     /// Someone at a microphone.
     Voice,
+    /// Drums that the app plays.
+    Drums,
 }
 
 impl Instrument {
+    /// Whether you record it, unlike drums that the app plays.
+    #[must_use]
+    pub fn is_recorded(self) -> bool {
+        self != Self::Drums
+    }
+
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Guitar => "Guitar",
             Self::Bass => "Bass",
             Self::Violin => "Violin",
             Self::Voice => "Voice",
+            Self::Drums => "Drums",
         }
     }
 }
@@ -57,14 +69,14 @@ pub enum Tuning {
 
 impl Instrument {
     /// The open strings from the lowest to the highest, as MIDI notes. A voice
-    /// has none, so there is nothing to tune.
+    /// and drums have none, so there is nothing to tune.
     #[must_use]
     pub fn strings(self, tuning: Tuning) -> Vec<u8> {
         let mut strings = match self {
             Self::Guitar => vec![40, 45, 50, 55, 59, 64],
             Self::Bass => vec![28, 33, 38, 43],
             Self::Violin => vec![55, 62, 69, 76],
-            Self::Voice => vec![],
+            Self::Voice | Self::Drums => vec![],
         };
         for (index, string) in strings.iter_mut().enumerate() {
             *string -= match tuning {
@@ -85,7 +97,7 @@ impl Instrument {
                 &[Tuning::Standard, Tuning::HalfStepDown, Tuning::WholeStepDown, Tuning::DropD]
             }
             Self::Violin => &[Tuning::Standard],
-            Self::Voice => &[],
+            Self::Voice | Self::Drums => &[],
         }
     }
 }
@@ -139,6 +151,7 @@ impl Settings {
         let gain = match instrument {
             Instrument::Guitar => 5.0,
             Instrument::Bass | Instrument::Violin | Instrument::Voice => 3.0,
+            Instrument::Drums => 0.0,
         };
         Self {
             gain,
