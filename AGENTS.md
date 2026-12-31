@@ -86,3 +86,14 @@ model.
 A commit message is one line, `type(scope): description`, lowercase, without a
 trailing period, with the crate or `app` as the scope. Sign it off with
 `git commit -s`.
+
+## Releases
+
+- Work goes straight to `main`. A tag like `v0.2.0` builds the app on GitHub and
+  publishes it.
+- Before you tag, raise the version in `app/bundle/Info.plist` and `Cargo.toml`. The
+  release fails if the tag and `Info.plist` differ.
+- The notes of a release are the `feat` and `fix` commits since the last one, so a commit
+  message has to make sense to someone who only uses the app.
+- The workflows run on GitHub's machines. The repository is public, so a pull request
+  could run any code on a machine of our own.

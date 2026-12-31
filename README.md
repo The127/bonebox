@@ -10,10 +10,21 @@ tracks to another program.
 
 Right now it records takes on tracks for guitar, bass, violin and voice, and it
 tunes your instrument. The guitar and the bass each go through a simple amp.
-Drums play from a step grid, and
-every instrument can have notes that you play along to.
+Drums play from a step grid, and every
+instrument can have notes that you play along to.
 
-## Run it
+## Install
+
+You need a Mac with an M series chip, macOS 26 or later and a USB audio interface.
+
+First, download `Bonebox.zip` from the
+[latest release](https://github.com/The127/bonebox/releases/latest), unpack it and move
+the app to your Applications folder. Then open it. macOS blocks it the first time,
+because it isn't signed with a paid developer account. Open System Settings, go to
+Privacy & Security and click "Open Anyway". Finally, turn the Mac's volume down and
+allow the microphone. macOS counts the audio interface as one.
+
+## Build it yourself
 
 You need a Mac with an M series chip and macOS 26 or later, Apple's command line
 tools, [mise](https://mise.jdx.dev) and a USB audio interface.
