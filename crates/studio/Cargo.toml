@@ -1,0 +1,17 @@
+[package]
+name = "bonebox-studio"
+description = "Every command the app knows, for the window and for AI tools"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+bonebox-engine = { path = "../engine" }
+serde = { version = "1.0.230", features = ["derive"] }
+
+[dev-dependencies]
+serde_json = "1.0.158"
+
+[lints]
+workspace = true

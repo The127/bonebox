@@ -1,0 +1,11 @@
+version: 2
+updates:
+  # A release gets a week to show that it is broken or was tampered with.
+  - package-ecosystem: cargo
+    directory: "/"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "chore"

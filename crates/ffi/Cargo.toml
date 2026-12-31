@@ -1,0 +1,17 @@
+[package]
+name = "bonebox-ffi"
+description = "Lets the Swift window talk to the studio"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+bonebox-studio = { path = "../studio" }
+serde_json = "1.0.158"
+
+[lints]
+workspace = true

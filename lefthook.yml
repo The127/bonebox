@@ -1,0 +1,24 @@
+pre-commit:
+  parallel: true
+  jobs:
+    - name: lint
+      run: just lint
+    - name: test
+      run: just test
+    - name: secrets
+      run: gitleaks git --pre-commit --staged --redact --no-banner
+
+commit-msg:
+  jobs:
+    - name: conventional commit message
+      run: |
+        head -n1 {1} | grep -qE '^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([a-z0-9-]+\))?!?: [^ ].*[^.]$' || {
+          echo "commit message must be 'type(scope): description', without a full stop"
+          exit 1
+        }
+    - name: sign-off
+      run: |
+        grep -qE '^Signed-off-by: .+ <.+@.+>' {1} || {
+          echo "commit must be signed off (git commit -s)"
+          exit 1
+        }

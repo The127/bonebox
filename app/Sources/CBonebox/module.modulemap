@@ -1,0 +1,5 @@
+module CBonebox {
+    header "bonebox.h"
+    link "bonebox_ffi"
+    export *
+}

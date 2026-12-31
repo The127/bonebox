@@ -1,0 +1,4 @@
+{
+  "Exclude": ["^target/", "^app/\\.build/", "Cargo\\.lock$"],
+  "Disable": { "IndentSize": true }
+}

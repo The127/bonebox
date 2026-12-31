@@ -1,0 +1,7 @@
+target/
+app/.build/
+.DS_Store
+.idea/
+.vscode/
+CLAUDE.local.md
+.claude/worktrees/
