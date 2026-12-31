@@ -16,6 +16,13 @@ bar that you hear, and you can name it later.
   Point at a section to see its number. It never changes when you add others.
 - Press ++l++ to repeat the section that you're in.
 
+While the song plays, the view follows the playhead and holds on to it like a magnet. Drag it
+away to look at another part: it resists at first, and then it comes loose. To follow again,
+drag it back until the playhead catches it, or press ++f++.
+
+Playing stops by itself at the end of the bar with the last note or recording. A loop goes on
+until you stop it.
+
 In Perform, the bottom of the window says how long it is until the next one, like "Chorus in
 2 bars".
 

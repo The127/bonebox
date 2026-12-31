@@ -28,6 +28,10 @@ final class PlayheadView: NSView {
     private static let place = 0.3
     /// How fast it catches up after a jump. It gets there in about half a second.
     private static let catchUp = 7.0
+    /// A spring for the magnet. It's a little too soft to stop at once, so that you see how
+    /// the view snaps.
+    private static let stiffness = 420.0
+    private static let damping = 24.0
 
     private let model: AppModel
     private let movesTimeline: Bool
@@ -35,6 +39,11 @@ final class PlayheadView: NSView {
     private var screenLink: CADisplayLink?
     private var last: CFTimeInterval?
     private var scrollWatcher: (any NSObjectProtocol)?
+    private var dragWatcher: Any?
+    private var magnet = Magnet()
+    /// Where the spring is, from the place at the playhead, and how fast it moves.
+    private var spring = (offset: 0.0, speed: 0.0)
+    private var dragsSideways: Bool?
 
     init(model: AppModel, movesTimeline: Bool) {
         self.model = model
@@ -51,6 +60,7 @@ final class PlayheadView: NSView {
 
     isolated deinit {
         if let scrollWatcher { NotificationCenter.default.removeObserver(scrollWatcher) }
+        if let dragWatcher { NSEvent.removeMonitor(dragWatcher) }
     }
 
     /// Clicks go to the bars below.
@@ -69,9 +79,113 @@ final class PlayheadView: NSView {
                 forName: NSScrollView.willStartLiveScrollNotification, object: timeline,
                 queue: .main
             ) { [weak model] _ in
-                MainActor.assumeIsolated { model?.scrolledByHand() }
+                MainActor.assumeIsolated {
+                    // While the song plays, the magnet decides.
+                    if model?.activity == .stopped { model?.scrolledByHand() }
+                }
+            }
+            dragWatcher = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) {
+                [weak self] event in
+                MainActor.assumeIsolated { self?.take(event) ?? false } ? nil : event
             }
         }
+    }
+
+    /// Moves the timeline itself while the song plays, because the scroll view knows
+    /// nothing about the magnet. Returns whether the event was for this.
+    private func take(_ event: NSEvent) -> Bool {
+        guard model.activity != .stopped, let timeline = enclosingScrollView,
+            event.window === window, window != nil,
+            timeline.bounds.contains(timeline.convert(event.locationInWindow, from: nil))
+        else { return false }
+        if event.phase == .began || event.phase == .mayBegin { dragsSideways = nil }
+        let (x, y) = (event.scrollingDeltaX, event.scrollingDeltaY)
+        if dragsSideways == nil, x != 0 || y != 0 { dragsSideways = abs(x) > abs(y) }
+        let isWheel = event.phase == [] && event.momentumPhase == []
+        guard isWheel ? abs(x) > abs(y) : dragsSideways ?? false else { return false }
+
+        drag(by: event.hasPreciseScrollingDeltas ? -x : -x * 10, isFlick: event.momentumPhase != [])
+        if event.phase == .ended || event.phase == .cancelled || isWheel { letGo() }
+        return true
+    }
+
+    /// Moves the view by hand. The song plays.
+    func drag(by step: Double, isFlick: Bool) {
+        guard let place = placeOfView() else { return }
+        let isHeld = model.follows
+        let distance = place.now - place.target
+        // The view always follows a little late, so the spring starts from there.
+        if isHeld, magnet.pull == 0, spring == (0, 0) { spring.offset = distance }
+        switch magnet.drag(by: step, distance: distance, isHeld: isHeld, isFlick: isFlick) {
+        case .caught:
+            // It keeps its speed, so it swings through a little.
+            spring = (distance + step, step * 60)
+            model.followAgain()
+            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+        case .cameLoose:
+            model.scrolledByHand()
+            // Whatever it was held back by comes free at once.
+            snap = (step < 0 ? -1 : 1) * (Magnet.strength - abs(spring.offset))
+            spring = (0, 0)
+            NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+        case nil:
+            if !isHeld { move(to: place.now + step) }
+        }
+        wake()
+    }
+
+    /// The fingers are gone. If the view is still held, it springs back.
+    func letGo() {
+        magnet.release()
+    }
+
+    /// What is left of the way that the view jumps after it came loose.
+    private var snap = 0.0
+
+    private func placeOfView() -> (now: Double, target: Double, end: Double)? {
+        guard let timeline = enclosingScrollView, let song = timeline.documentView else {
+            return nil
+        }
+        let clip = timeline.contentView.bounds
+        let end = max(song.frame.width - clip.width, 0)
+        let playhead = model.beat(at: .now) * model.pointsPerBeat
+        return (clip.origin.x, min(max(playhead - clip.width * Self.place, 0), end), end)
+    }
+
+    private func move(to x: Double) {
+        guard let timeline = enclosingScrollView, let end = placeOfView()?.end else { return }
+        let clip = timeline.contentView
+        clip.setBoundsOrigin(NSPoint(x: min(max(x, 0), end), y: clip.bounds.origin.y))
+        timeline.reflectScrolledClipView(clip)
+    }
+
+    /// Lets the forces work for a moment. Returns whether they had something to do.
+    private func pull(after seconds: Double) -> Bool {
+        guard model.activity != .stopped, let place = placeOfView() else { return false }
+        if !model.follows {
+            guard abs(snap) > 0.5 else { return false }
+            let step = snap * min(seconds * 16, 1)
+            snap -= step
+            move(to: place.now + step)
+            return true
+        }
+        snap = 0
+        let wanted = magnet.offset
+        let isResting =
+            abs(spring.offset - wanted) < 0.3 && abs(spring.speed) < 4 && wanted == 0
+        if isResting {
+            spring = (0, 0)
+            return false
+        }
+        // In small steps, because a spring explodes if a picture takes long.
+        for _ in 0..<4 {
+            let time = seconds / 4
+            let force = (wanted - spring.offset) * Self.stiffness - spring.speed * Self.damping
+            spring.speed += force * time
+            spring.offset += spring.speed * time
+        }
+        move(to: place.target + spring.offset)
+        return true
     }
 
     /// Starts to move again, after it rested because nothing happened.
@@ -96,8 +210,10 @@ final class PlayheadView: NSView {
         CATransaction.setDisableActions(true)
         line.frame = CGRect(x: place - 1, y: 0, width: 2, height: bounds.height)
         CATransaction.commit()
+        let isPulled = movesTimeline && pull(after: seconds)
         let isGliding =
-            movesTimeline && (model.follows || !isPlaced) && glide(to: place, after: seconds)
+            movesTimeline && !isPulled && (model.follows || !isPlaced)
+            && glide(to: place, after: seconds)
         return model.activity != .stopped || isGliding
     }
 
