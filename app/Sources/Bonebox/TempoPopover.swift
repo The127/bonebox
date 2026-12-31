@@ -41,6 +41,7 @@ struct TempoPopover: View {
             if !model.clips.isEmpty {
                 Text("Your recordings keep their speed. Only the bars and the drums move.")
                     .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
                     .foregroundStyle(Look.soft)
             }
         }
