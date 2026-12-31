@@ -95,6 +95,9 @@ private struct TrackMenu: View {
                     model.removeSelectedClip()
                 }
             }
+            if track.hasNotes {
+                Button("Remove all notes") { model.send(.removeNotes(track: track.id)) }
+            }
             Button("Remove track") { model.send(.removeTrack(track.id)) }
                 .disabled((model.status?.tracks.count ?? 0) < 2)
         } label: {
@@ -262,11 +265,15 @@ private struct NotesTab: View {
                 .toggleStyle(.switch)
                 .tint(Look.bone)
             } else {
-                Text("Load a MIDI file, and you see here what to play and can play along.")
-                    .foregroundStyle(Look.soft)
+                Text(
+                    track.instrument == .keys
+                        ? "Press R and play with the letter keys, or load a MIDI file."
+                        : "Load a MIDI file, and you see here what to play and can play along."
+                )
+                .foregroundStyle(Look.soft)
             }
             HStack(spacing: 10) {
-                if track.hasNotes {
+                if track.hasNotes || track.instrument == .keys {
                     Button("Open in Play") { model.room = .play }.buttonStyle(BigButton())
                 }
                 Button(track.hasNotes ? "Load other notes…" : "Load notes from MIDI…") {

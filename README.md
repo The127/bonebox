@@ -129,6 +129,13 @@ time there is to move, how far fingers reach on each fret and that a riff should
 played the same way every time. If a part goes lower than your tuning, the app
 suggests one that fits, like Drop C. For a violin the numbers are the fingers of the first position.
 
+On a keys track, the letters of your computer's keyboard are a piano, laid out like in
+FL Studio. The bottom row starts at C with the black keys above it, and the row with Q
+starts an octave higher. It works with every keyboard language, and the screen shows
+your letters. Up and Down change the octave. The letters only play in Play and while you
+record. In Song they are shortcuts, so press R there to record. If you loop, you hear
+the notes of the earlier rounds and can add more.
+
 To export, press Cmd+E. You can write the whole song, one track, or every track into
 a file of its own, as MP3, WAV, FLAC or M4A. The files of all tracks start at the
 first bar, are equally long and keep their loudness. If you stack them in another

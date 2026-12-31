@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use bonebox_engine::Part;
 use bonebox_project::{
-    Beats, Clip, Drum, Folder, FolderError, History, Instrument, NewTake, RecordingFile, Settings,
-    Socket, Song, Take,
+    Beats, Clip, Drum, Folder, FolderError, History, Instrument, NewTake, Note, RecordingFile,
+    Settings, Socket, Song, Take,
 };
 
 use crate::drummer::Drummer;
@@ -27,6 +27,8 @@ pub(crate) struct Session {
     recordings: HashMap<String, Arc<[f32]>>,
     drummer: Drummer,
     guides: Guides,
+    /// Notes that are being recorded in a loop, so that you hear the last rounds.
+    typed: Option<(u32, Vec<Note>)>,
     /// The names of all songs in the library.
     names: Vec<String>,
     notes_revision: u64,
@@ -111,6 +113,7 @@ impl Session {
             recordings,
             drummer: Drummer::default(),
             guides: Guides::default(),
+            typed: None,
             names,
             notes_revision: 1,
             settings,
@@ -280,8 +283,16 @@ impl Session {
         self.guides.warm_up(guides, sample_rate);
     }
 
+    pub(crate) fn set_typed(&mut self, typed: Option<(u32, Vec<Note>)>) {
+        self.typed = typed;
+    }
+
     fn wanted_guides(&self, sample_rate: f64, without: Option<u32>) -> Vec<(u32, Guide)> {
-        let song = self.song();
+        let with_typed = self
+            .typed
+            .as_ref()
+            .and_then(|(track, more)| self.song().with_more_notes(*track, more).map(Arc::new));
+        let song = with_typed.as_ref().unwrap_or_else(|| self.song());
         let wanted = song.tracks.iter().filter(|track| {
             !track.notes.is_empty()
                 && without != Some(track.id)

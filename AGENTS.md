@@ -72,6 +72,9 @@ A unit test sits next to the code, tests one thing and marks `// arrange`,
 The tests need no audio devices. If you change `coreaudio`, also run `just delay`
 with an audio interface connected.
 
+- The studio takes its time from a `Clock`. In its tests, time only goes on when the test
+  waits, and the audio goes on with it. Never use `Instant::now` or `sleep` there.
+
 ## Checking your work
 
 `just ci` runs every check. Run it before you call a change done. The commit hook

@@ -114,6 +114,26 @@ pub enum Command {
         /// The name of the new song.
         name: String,
     },
+    /// Starts a note on a track that the app plays from notes. While you record on it,
+    /// the note goes into the song.
+    PressKey {
+        /// The id of the track.
+        track: u32,
+        /// As a MIDI number. 60 is the C in the middle of a piano.
+        pitch: u8,
+        /// How hard, above 0 and up to 1.
+        strength: f64,
+    },
+    /// Ends a note.
+    ReleaseKey {
+        /// The number that started it.
+        pitch: u8,
+    },
+    /// Takes all notes from a track.
+    RemoveNotes {
+        /// The id of the track.
+        track: u32,
+    },
     /// Writes the song to sound files, in the background. The status tells how far it
     /// is.
     Export {

@@ -3,11 +3,13 @@
 //! The window sends its clicks here, and AI tools will use the same commands.
 //! Whatever one of them can do, the other can do too.
 
+mod clock;
 mod command;
 mod drummer;
 mod export;
 mod guide;
 mod import;
+mod keyboard;
 mod passes;
 mod player;
 mod session;
@@ -19,6 +21,7 @@ mod writer;
 pub use bonebox_drums::Style;
 pub use bonebox_export::Format;
 pub use bonebox_project::{Drum, Instrument, KitName, Settings, Socket, Tuning};
+pub use clock::{Clock, SystemClock};
 pub use command::{Command, ExportWhat, Refused};
 pub use status::{
     Activity, ClipView, Connected, Delay, ExportStatus, MarkerView, NoteView, NotesView, SongView,

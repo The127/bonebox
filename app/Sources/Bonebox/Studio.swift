@@ -19,6 +19,9 @@ enum Command: Encodable {
     case importNotes(track: Int, path: String)
     case export(ExportWhat, SoundFormat, path: String)
     case endExport
+    case pressKey(track: Int, pitch: Int, strength: Double)
+    case releaseKey(pitch: Int)
+    case removeNotes(track: Int)
     case setPlaysNotes(track: Int, Bool)
     case setProgram(track: Int, Int)
     case setInstrument(track: Int, Instrument)
@@ -47,7 +50,8 @@ enum Command: Encodable {
     private enum Key: String, CodingKey {
         case command, value, input, number, bar, bars, on, clip, take, track, instrument, string,
             tuning
-        case like, groove, style, drum, beat, strength, kit, path, name, program, what, format
+        case like, groove, style, drum, beat, strength, kit, path, name, program, what, format,
+            pitch
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -108,6 +112,17 @@ enum Command: Encodable {
             try json.encode(format, forKey: .format)
             try json.encode(path, forKey: .path)
         case .endExport: try name("end_export")
+        case .pressKey(let track, let pitch, let strength):
+            try name("press_key")
+            try json.encode(track, forKey: .track)
+            try json.encode(pitch, forKey: .pitch)
+            try json.encode(strength, forKey: .strength)
+        case .releaseKey(let pitch):
+            try name("release_key")
+            try json.encode(pitch, forKey: .pitch)
+        case .removeNotes(let track):
+            try name("remove_notes")
+            try json.encode(track, forKey: .track)
         case .importNotes(let track, let path):
             try name("import_notes")
             try json.encode(track, forKey: .track)
@@ -283,6 +298,7 @@ struct Status: Decodable, Equatable {
     var tracks: [Track]
     var activeTrack: Int
     var liveTrack: Int
+    var recordTrack: Int
     var highlightedTrack: Int?
     var newestClip: Int?
     var export: Export?

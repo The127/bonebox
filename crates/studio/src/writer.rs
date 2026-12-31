@@ -6,6 +6,8 @@ use std::time::Duration;
 use bonebox_engine::Tape;
 use bonebox_project::{FolderError, RecordingFile};
 
+use crate::Clock;
+
 const WRITE_EVERY: Duration = Duration::from_millis(100);
 /// How long to wait for the last notes. They only stay away if the audio
 /// interface is gone.
@@ -29,9 +31,14 @@ pub(crate) struct Written {
 }
 
 impl Writer {
-    pub(crate) fn start(tape: Arc<Tape>, first: u64, file: RecordingFile) -> Self {
+    pub(crate) fn start(
+        tape: Arc<Tape>,
+        first: u64,
+        file: RecordingFile,
+        clock: impl Clock,
+    ) -> Self {
         let (stop, stopped) = channel();
-        let copy = Copy { tape, first, file, samples: Vec::new() };
+        let copy = Copy { tape, first, file, samples: Vec::new(), clock };
         Self { first, stop, thread: std::thread::spawn(move || copy.run(&stopped)) }
     }
 
@@ -48,14 +55,15 @@ impl Writer {
     }
 }
 
-struct Copy {
+struct Copy<C> {
     tape: Arc<Tape>,
     first: u64,
     file: RecordingFile,
     samples: Vec<f32>,
+    clock: C,
 }
 
-impl Copy {
+impl<C: Clock> Copy<C> {
     fn run(mut self, stopped: &Receiver<u64>) -> Written {
         let problem = loop {
             let end = match stopped.recv_timeout(WRITE_EVERY) {
@@ -75,7 +83,7 @@ impl Copy {
             if self.tape.end() >= end {
                 break;
             }
-            std::thread::sleep(Duration::from_millis(5));
+            self.clock.sleep(Duration::from_millis(5));
         }
         self.copy_until(end.min(self.tape.end()))
     }

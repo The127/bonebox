@@ -108,7 +108,7 @@ extension Instrument {
         case .bass, .violin: "4 strings"
         case .voice: "Microphone"
         case .drums: "The app plays"
-        case .keys: "Plays notes"
+        case .keys: "Piano, organ, choir"
         }
     }
 }

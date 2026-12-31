@@ -8,14 +8,15 @@ use bonebox_project::{Beats, Drum, FolderError, Groove, History, Hit, Pattern, S
 
 use crate::export::{Export, Source};
 use crate::import;
+use crate::keyboard::{Keyboard, Place, TypedNotes};
 use crate::passes::{Pass, RollMap};
 use crate::player::{self, Player};
 use crate::session::Session;
 use crate::tuner::Tuner;
 use crate::writer::Writer;
 use crate::{
-    Activity, Command, ExportWhat, Format, Instrument, NotesView, Refused, Settings, SongView,
-    Status, TrackStatus, Tuning,
+    Activity, Clock, Command, ExportWhat, Format, Instrument, NotesView, Refused, Settings,
+    SongView, Status, SystemClock, TrackStatus, Tuning,
 };
 
 const SAVE_SETTINGS_AFTER: Duration = Duration::from_secs(1);
@@ -28,7 +29,8 @@ const SHORTEST_PASS: Beats = Beats(1.0);
 type StartPlayer = Box<dyn Fn() -> Result<Box<dyn Player>, String> + Send>;
 
 /// The app without its window.
-pub struct Studio {
+pub struct Studio<C: Clock = SystemClock> {
+    clock: C,
     session: Session,
     start_player: StartPlayer,
     player: Option<Box<dyn Player>>,
@@ -40,6 +42,7 @@ pub struct Studio {
     highlighted: Option<u32>,
     export: Option<Export>,
     newest_clip: Option<u32>,
+    keyboard: Keyboard,
     /// What was played on a track before you went to another one.
     earlier_phrase: Option<Phrase>,
     click: bool,
@@ -63,10 +66,14 @@ struct Phrase {
 
 struct Recording {
     track: u32,
-    name: String,
-    writer: Writer,
     /// The song position after the count-in.
     from: i64,
+    what: Recorded,
+}
+
+enum Recorded {
+    Sound { name: String, writer: Writer },
+    Notes(TypedNotes),
 }
 
 impl Studio {
@@ -78,16 +85,20 @@ impl Studio {
     pub fn open(library: PathBuf) -> Result<Self, Refused> {
         Self::with_player(
             library,
+            SystemClock,
             Box::new(|| match Engine::start() {
                 Ok(engine) => Ok(Box::new(engine)),
                 Err(error) => Err(error.to_string()),
             }),
         )
     }
+}
 
-    fn with_player(library: PathBuf, start_player: StartPlayer) -> Result<Self, Refused> {
+impl<C: Clock> Studio<C> {
+    fn with_player(library: PathBuf, clock: C, start_player: StartPlayer) -> Result<Self, Refused> {
         let session = Session::open(library).map_err(Refused::because)?;
         Ok(Self {
+            clock,
             active_track: session.song().tracks[0].id,
             live_track: first_recorded(session.song()),
             session,
@@ -97,6 +108,7 @@ impl Studio {
             highlighted: None,
             export: None,
             newest_clip: None,
+            keyboard: Keyboard::default(),
             earlier_phrase: None,
             click: true,
             playhead: 0,
@@ -176,6 +188,15 @@ impl Studio {
             Command::ImportSong { path, name } => {
                 let (song, settings) = import::song(&path)?;
                 self.go_to_song(|session| session.start_song(&name, &song, &settings))
+            }
+            Command::PressKey { track, pitch, strength } => self.press_key(track, pitch, strength),
+            Command::ReleaseKey { pitch } => self.release_key(pitch),
+            Command::RemoveNotes { track } => {
+                self.not_while_recording()?;
+                let song = self.session.song();
+                let program = song.track(track).and_then(|track| track.program);
+                let song = song.with_notes(track, Vec::new(), program);
+                self.change_song(song.ok_or_else(no_such_track)?)
             }
             Command::Export { what, format, path } => self.start_export(what, format, path),
             Command::EndExport => {
@@ -299,6 +320,7 @@ impl Studio {
             tracks: self.track_statuses(),
             active_track: self.active_track,
             live_track: self.live_track,
+            record_track: self.record_track(),
             highlighted_track: self.highlighted,
             newest_clip: self.newest_clip,
             export: self.export.as_ref().map(Export::status),
@@ -395,9 +417,18 @@ impl Studio {
         let count_in = self.frames(Beats::PER_BAR);
         // The old takes of the track are silent, because the new one takes their
         // place.
-        let track = self.live_track;
-        let parts = self.session.parts(self.sample_rate(), Some(track));
+        let track = self.record_track();
+        let is_keys = self.is_keys(track);
+        // Notes come on top of the ones that are there.
+        let without = (!is_keys).then_some(track);
+        let parts = self.session.parts(self.sample_rate(), without);
         let map = self.roll(from - count_in, from, parts)?;
+
+        if is_keys {
+            let what = Recorded::Notes(TypedNotes::default());
+            self.running = Some(Running { map, recording: Some(Recording { track, from, what }) });
+            return Ok(());
+        }
 
         let rate = self.sample_rate();
         let started = self.session.new_recording(rate).map_err(Refused::because);
@@ -409,9 +440,9 @@ impl Studio {
             }
         };
         let tape = self.playing()?.deck().tape();
-        let writer = Writer::start(tape, map.tape_at(from), file);
-        self.running =
-            Some(Running { map, recording: Some(Recording { track, name, writer, from }) });
+        let writer = Writer::start(tape, map.tape_at(from), file, self.clock.clone());
+        let what = Recorded::Sound { name, writer };
+        self.running = Some(Running { map, recording: Some(Recording { track, from, what }) });
         Ok(())
     }
 
@@ -437,8 +468,8 @@ impl Studio {
             tracks,
         });
 
-        let asked = Instant::now();
-        while asked.elapsed() < START_PATIENCE {
+        let asked = self.clock.now();
+        while self.clock.now() - asked < START_PATIENCE {
             if let (Some(tape_start), Some(delay)) =
                 (player.deck().roll_start(number), player.delay())
             {
@@ -450,7 +481,7 @@ impl Studio {
                 let delay = (delay.total_ms / 1_000.0 * rate).round() as u64;
                 return Ok(RollMap { tape_start, from, repeat, delay });
             }
-            std::thread::sleep(Duration::from_millis(1));
+            self.clock.sleep(Duration::from_millis(1));
         }
         self.halt();
         Err(Refused("The audio interface doesn't answer. Unplug it and plug it in again.".into()))
@@ -472,21 +503,35 @@ impl Studio {
     }
 
     fn finish(&mut self, running: Running, end: u64) -> Result<(), Refused> {
-        let Some(recording) = running.recording else { return Ok(()) };
+        let Some(Recording { track, from, what }) = running.recording else { return Ok(()) };
+        let rate = self.sample_rate();
+        let (name, writer) = match what {
+            Recorded::Sound { name, writer } => (name, writer),
+            Recorded::Notes(typed) => {
+                let place = self.place(from, running.map.repeat);
+                // The tape goes on a little to catch the last sound, but a key doesn't.
+                let notes = typed.finish(end.saturating_sub(running.map.delay), &place);
+                self.session.set_typed(None);
+                let song = self.session.song().with_more_notes(track, &notes);
+                return match song.filter(|_| !notes.is_empty()) {
+                    Some(song) => self.change_song(song),
+                    None => Ok(()),
+                };
+            }
+        };
         if let Some(player) = &self.player {
             // It's in a take already, so there is nothing left to keep.
             player.deck().end_phrase();
         }
-        let rate = self.sample_rate();
-        let first = recording.writer.first();
-        let written = recording.writer.finish(end);
+        let first = writer.first();
+        let written = writer.finish(end);
         let problem = written.problem.as_ref().map(ToString::to_string);
         let range = first..first + written.samples.len() as u64;
-        let passes = self.long_enough(running.map.passes(range, recording.from));
+        let passes = self.long_enough(running.map.passes(range, from));
         if !passes.is_empty() {
             self.newest_clip = self
                 .session
-                .add_recording(recording.track, &recording.name, written, &passes, rate)
+                .add_recording(track, &name, written, &passes, rate)
                 .map_err(Refused::because)?;
         }
         problem.map_or(Ok(()), |problem| Err(Refused(problem)))
@@ -507,7 +552,8 @@ impl Studio {
 
         let (name, file) = self.session.new_recording(rate).map_err(Refused::because)?;
         let tape = player.deck().tape();
-        let written = Writer::start(tape, phrase.tape.start, file).finish(phrase.tape.end);
+        let written = Writer::start(tape, phrase.tape.start, file, self.clock.clone())
+            .finish(phrase.tape.end);
         if let Some(problem) = written.problem {
             return Err(Refused::because(problem));
         }
@@ -632,6 +678,82 @@ impl Studio {
         }
     }
 
+    fn is_keys(&self, track: u32) -> bool {
+        let track = self.session.song().track(track);
+        track.is_some_and(|track| track.instrument == Instrument::Keys)
+    }
+
+    /// Where a recording goes. You play the keys of the active track yourself, but the
+    /// app plays drums, so there it's still the guitar.
+    fn record_track(&self) -> u32 {
+        if self.is_keys(self.active_track) { self.active_track } else { self.live_track }
+    }
+
+    fn press_key(&mut self, track: u32, pitch: u8, strength: f64) -> Result<(), Refused> {
+        if !(0.0..=1.0).contains(&strength) || pitch > 127 {
+            return Err(Refused("A key goes from 0 to 127 and its strength from 0 to 1.".into()));
+        }
+        let tracks = &self.session.song().tracks;
+        let index = tracks.iter().position(|other| other.id == track).ok_or_else(no_such_track)?;
+        let program = tracks[index].program.unwrap_or(tracks[index].instrument.program());
+        self.connect()?;
+        let rate = self.sample_rate();
+        // Before the sound, because making a new one takes a moment.
+        let deck = self.playing()?.deck();
+        let (tape, position) = (deck.tape().end(), deck.position());
+        let no_sound = || Refused("macOS can't play this instrument.".into());
+        let sound = self.keyboard.sound(program, pitch, rate).ok_or_else(no_sound)?;
+        let player = self.player.as_mut().ok_or_else(not_connected)?;
+        #[expect(clippy::cast_possible_truncation, reason = "from 0 to 1")]
+        player.deck_mut().press(pitch, index, sound, strength as f32);
+
+        let output_ms = player.delay().map_or(0.0, |delay| delay.output_ms);
+        #[expect(clippy::cast_possible_truncation, reason = "a short time")]
+        let on_the_way = (output_ms / 1_000.0 * rate).round() as i64;
+        let place = self.running.as_ref().and_then(|running| {
+            let recording = running.recording.as_ref()?;
+            Some(self.place(recording.from, running.map.repeat.clone()))
+        });
+        if let (Some(place), Some(position)) = (place, position)
+            && let Some(typed) = self.typed_notes(track)
+        {
+            typed.press(pitch, strength, position - on_the_way, tape, &place);
+        }
+        Ok(())
+    }
+
+    fn release_key(&mut self, pitch: u8) -> Result<(), Refused> {
+        let Some(player) = &mut self.player else { return Ok(()) };
+        player.deck_mut().release(pitch);
+        let tape = player.deck().tape().end();
+        let Some(running) = &self.running else { return Ok(()) };
+        let Some(recording) = &running.recording else { return Ok(()) };
+        let (track, repeat) = (recording.track, running.map.repeat.clone());
+        let is_loop = repeat.is_some();
+        let place = self.place(recording.from, repeat);
+        let Some(typed) = self.typed_notes(track) else { return Ok(()) };
+        if !typed.release(pitch, tape, &place) || !is_loop {
+            return Ok(());
+        }
+        let notes = typed.done().to_vec();
+        self.session.set_typed(Some((track, notes)));
+        self.go_on_playing(place.tempo)
+    }
+
+    /// What is recorded from the keyboard right now on this track.
+    fn typed_notes(&mut self, track: u32) -> Option<&mut TypedNotes> {
+        let recording = self.running.as_mut()?.recording.as_mut()?;
+        match &mut recording.what {
+            Recorded::Notes(typed) if recording.track == track => Some(typed),
+            _ => None,
+        }
+    }
+
+    fn place(&self, from: i64, repeat: Option<Range<i64>>) -> Place {
+        let tempo = self.session.song().tempo;
+        Place { from, repeat, tempo, sample_rate: self.sample_rate() }
+    }
+
     fn load_sample(&mut self, track: u32, drum: Drum, path: &Path) -> Result<(), Refused> {
         self.not_while_recording()?;
         self.find_track(track)?;
@@ -683,12 +805,13 @@ impl Studio {
             self.tuner = self.new_tuner().ok();
         }
         self.apply_settings();
+        self.warm_up();
         Ok(())
     }
 
     fn find_track(&self, track: u32) -> Result<(), Refused> {
         let found = self.session.song().track(track);
-        found.map(|_| ()).ok_or_else(|| Refused("This track doesn't exist.".into()))
+        found.map(|_| ()).ok_or_else(no_such_track)
     }
 
     fn change_settings(
@@ -700,7 +823,7 @@ impl Studio {
         let mut settings = self.session.settings(track);
         change(&mut settings);
         self.session.set(track, settings);
-        self.settings_changed = Some(Instant::now());
+        self.settings_changed = Some(self.clock.now());
         self.apply_settings();
         Ok(())
     }
@@ -789,6 +912,12 @@ impl Studio {
         if self.player.is_some() && self.running.is_none() {
             let rate = self.sample_rate();
             self.session.warm_up(rate);
+            let song = self.session.song();
+            if let Some(track) = song.track(self.active_track)
+                && track.instrument == Instrument::Keys
+            {
+                self.keyboard.warm_up(track.program.unwrap_or(track.instrument.program()), rate);
+            }
         }
     }
 
@@ -860,7 +989,7 @@ impl Studio {
     fn listen_to_strings(&mut self) {
         let (Some(tuner), Some(player)) = (&mut self.tuner, &self.player) else { return };
         let deck = player.deck();
-        tuner.hear(bonebox_engine::pitch(&deck.tape(), deck.sample_rate()), Instant::now());
+        tuner.hear(bonebox_engine::pitch(&deck.tape(), deck.sample_rate()), self.clock.now());
     }
 
     fn set_loop(&mut self, bars: Option<u32>) -> Result<(), Refused> {
@@ -937,7 +1066,8 @@ impl Studio {
     }
 
     fn save_settings_when_settled(&mut self) {
-        let settled = self.settings_changed.is_some_and(|at| at.elapsed() > SAVE_SETTINGS_AFTER);
+        let now = self.clock.now();
+        let settled = self.settings_changed.is_some_and(|at| now - at > SAVE_SETTINGS_AFTER);
         if settled && !self.session.settings_are_saved() {
             self.settings_changed = None;
             if let Err(error) = self.session.save() {
@@ -978,13 +1108,17 @@ impl Studio {
     }
 }
 
-impl Drop for Studio {
+impl<C: Clock> Drop for Studio<C> {
     fn drop(&mut self) {
         // Nobody is left to tell about a problem. The recording itself is on
         // disk already.
         let _ = self.stop();
         let _ = self.session.save();
     }
+}
+
+fn no_such_track() -> Refused {
+    Refused("This track doesn't exist.".into())
 }
 
 fn missing_marker(number: u8) -> Refused {

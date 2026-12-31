@@ -182,6 +182,16 @@ impl Song {
         Some(song)
     }
 
+    /// Adds notes to the ones that a track has. Returns `None` if the track doesn't
+    /// exist.
+    #[must_use]
+    pub fn with_more_notes(&self, track: u32, more: &[Note]) -> Option<Self> {
+        let old = self.track(track)?;
+        let mut notes: Vec<Note> = old.notes.iter().chain(more).copied().collect();
+        notes.sort_by(|a, b| a.at.0.total_cmp(&b.at.0).then(a.pitch.cmp(&b.pitch)));
+        self.with_notes(track, notes, old.program)
+    }
+
     /// Replaces all grooves of a drum track, and gives them ids. Returns `None` if
     /// it isn't a drum track.
     #[must_use]

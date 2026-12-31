@@ -2,7 +2,6 @@
 
 use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
-use std::thread::JoinHandle;
 
 use bonebox_engine::{Deck, Processor};
 use bonebox_project::Drum;
@@ -27,47 +26,73 @@ enum Plays {
     Unplugged = 3,
 }
 
-/// The real engine without devices. It runs faster than real time.
+/// The real engine without devices.
 struct FakeRoom {
     deck: Deck,
     plays: Arc<AtomicU8>,
-    room: Option<JoinHandle<()>>,
-    leave: Arc<Mutex<bool>>,
 }
 
-impl FakeRoom {
-    fn open(plays: Arc<AtomicU8>) -> Self {
+/// A clock that only goes on while somebody waits, and then the audio goes on with it.
+/// A test gives the same result every time, no matter how busy the computer is.
+#[derive(Clone)]
+struct TestClock {
+    start: Instant,
+    world: Arc<Mutex<World>>,
+}
+
+struct World {
+    now: Duration,
+    /// The frames that were played, or skipped while nothing was connected.
+    played: u64,
+    processor: Option<Processor>,
+    air: std::collections::VecDeque<f32>,
+    plays: Arc<AtomicU8>,
+}
+
+impl TestClock {
+    fn new(plays: &Arc<AtomicU8>) -> Self {
+        let (air, plays) = (std::collections::VecDeque::new(), Arc::clone(plays));
+        let world = World { now: Duration::ZERO, played: 0, processor: None, air, plays };
+        Self { start: Instant::now(), world: Arc::new(Mutex::new(world)) }
+    }
+
+    fn open_room(&self) -> FakeRoom {
         let (deck, processor) = Deck::new(RATE);
-        let leave = Arc::new(Mutex::new(false));
-        let room = std::thread::spawn({
-            let (plays, leave) = (Arc::clone(&plays), Arc::clone(&leave));
-            move || play_until_told(processor, &plays, &leave)
-        });
-        Self { deck, plays, room: Some(room), leave }
+        let mut world = self.world.lock().unwrap();
+        world.processor = Some(processor);
+        world.air = vec![0.0; DELAY].into();
+        FakeRoom { deck, plays: Arc::clone(&world.plays) }
     }
 }
 
-fn play_until_told(mut processor: Processor, plays: &AtomicU8, leave: &Mutex<bool>) {
-    let mut air = std::collections::VecDeque::from(vec![0.0_f32; DELAY]);
-    let mut frame = 0_u16;
-    while !*leave.lock().unwrap() {
-        let heard: Vec<f32> = air.drain(..BLOCK).collect();
-        let doing = plays.load(Relaxed);
-        frame = frame.wrapping_add(64);
+impl Clock for TestClock {
+    fn now(&self) -> Instant {
+        self.start + self.world.lock().unwrap().now
+    }
+
+    fn sleep(&self, time: Duration) {
+        let mut world = self.world.lock().unwrap();
+        world.now += time;
+        while Duration::from_secs(world.played + BLOCK as u64) <= world.now * 48_000 {
+            world.play_block();
+        }
+    }
+}
+
+impl World {
+    fn play_block(&mut self) {
+        let first = self.played;
+        self.played += BLOCK as u64;
+        let Some(processor) = &mut self.processor else { return };
+        let heard: Vec<f32> = self.air.drain(..BLOCK).collect();
+        let doing = self.plays.load(Relaxed);
         let input = |f: usize, channel| match doing {
             1 if channel == 0 => heard[f],
-            2 if channel == 0 => (f32::from(frame) + f as f32).sin() * 0.3,
+            2 if channel == 0 => ((first + f as u64) as f32).sin() * 0.3,
             _ => 0.0,
         };
+        let air = &mut self.air;
         processor.process(BLOCK, input, |_, sample| air.push_back(sample));
-        std::thread::sleep(Duration::from_micros(100));
-    }
-}
-
-impl Drop for FakeRoom {
-    fn drop(&mut self) {
-        *self.leave.lock().unwrap() = true;
-        self.room.take().unwrap().join().unwrap();
     }
 }
 
@@ -90,12 +115,12 @@ impl Player for FakeRoom {
     }
     fn delay(&self) -> Option<Delay> {
         let total_ms = DELAY as f64 / RATE * 1_000.0;
-        Some(Delay { processing_ms: total_ms, hardware_ms: 0.0, total_ms })
+        Some(Delay { processing_ms: total_ms, hardware_ms: 0.0, total_ms, output_ms: total_ms })
     }
 }
 
 struct Room {
-    studio: Studio,
+    studio: Studio<TestClock>,
     plays: Arc<AtomicU8>,
     library: tempfile::TempDir,
 }
@@ -118,23 +143,17 @@ impl Room {
     }
 
     fn wait_until(&mut self, done: impl Fn(&Status) -> bool) {
-        let since = Instant::now();
-        while !done(&self.studio.status()) {
-            assert!(since.elapsed() < Duration::from_secs(20), "nothing happened");
-            std::thread::sleep(Duration::from_millis(1));
+        for _ in 0..60_000 {
+            if done(&self.studio.status()) {
+                return;
+            }
+            self.studio.clock.sleep(Duration::from_millis(1));
         }
+        panic!("nothing happened in a minute");
     }
 
-    /// Waits until the room has played for some seconds. It has its own pace, so a
-    /// clock on the wall says nothing.
     fn listen_for(&self, seconds: f64) {
-        let tape = self.studio.player.as_ref().unwrap().deck().tape();
-        let end = tape.end() + Duration::from_secs_f64(seconds).as_millis() as u64 * 48;
-        let since = Instant::now();
-        while tape.end() < end {
-            assert!(since.elapsed() < Duration::from_secs(20), "the room is silent");
-            std::thread::sleep(Duration::from_millis(1));
-        }
+        self.studio.clock.sleep(Duration::from_secs_f64(seconds));
     }
 
     fn samples(&self, clip: usize, take: usize) -> Vec<f32> {
@@ -146,10 +165,13 @@ impl Room {
     }
 }
 
-fn open(library: PathBuf, plays: &Arc<AtomicU8>) -> Studio {
-    let plays = Arc::clone(plays);
-    Studio::with_player(library, Box::new(move || Ok(Box::new(FakeRoom::open(Arc::clone(&plays))))))
-        .unwrap()
+fn open(library: PathBuf, plays: &Arc<AtomicU8>) -> Studio<TestClock> {
+    let clock = TestClock::new(plays);
+    let start = {
+        let clock = clock.clone();
+        move || -> Result<Box<dyn Player>, String> { Ok(Box::new(clock.open_room())) }
+    };
+    Studio::with_player(library, clock, Box::new(start)).unwrap()
 }
 
 fn first_sound(samples: &[f32]) -> Option<usize> {
@@ -466,7 +488,7 @@ fn something_played_before_changing_the_track_is_kept_on_the_old_one() {
 
     // act
     room.plays.store(Plays::Nothing as u8, Relaxed);
-    std::thread::sleep(Duration::from_millis(20));
+    room.listen_for(0.02);
     room.run(&[Command::AddTrack { instrument: Instrument::Bass }, Command::Keep]);
 
     // assert
@@ -738,11 +760,88 @@ fn a_highlighted_track_stands_out_but_the_others_stay() {
     assert!(again > behind * 1.5, "again {again}, behind {behind}");
 }
 
+fn with_keys() -> (Room, u32) {
+    let mut room = Room::new(Plays::Nothing);
+    room.run(&[Command::AddTrack { instrument: Instrument::Keys }]);
+    let track = room.studio.active_track;
+    (room, track)
+}
+
+fn notes_of(room: &Room, track: u32) -> Vec<bonebox_project::Note> {
+    room.studio.session.song().track(track).unwrap().notes.to_vec()
+}
+
+#[test]
+fn keys_that_you_play_are_recorded_as_notes() {
+    // arrange
+    let (mut room, track) = with_keys();
+    room.run(&[Command::SetPlayhead { bar: 1 }, Command::Record]);
+
+    // act
+    room.wait_until(|status| status.beat > 5.0);
+    let pressed = room.studio.status().beat;
+    room.run(&[Command::PressKey { track, pitch: 60, strength: 0.8 }]);
+    room.wait_until(|status| status.beat > 6.0);
+    let released = room.studio.status().beat;
+    room.run(&[Command::ReleaseKey { pitch: 60 }, Command::Stop]);
+
+    // assert
+    let notes = notes_of(&room, track);
+    let on_the_way = DELAY as f64 / RATE * 4.0;
+    assert_eq!(notes.len(), 1);
+    assert!((notes[0].at.0 - (pressed - on_the_way)).abs() < 1e-6, "it's where you heard it");
+    assert!((notes[0].length.0 - (released - pressed)).abs() < 1e-6);
+    room.run(&[Command::Undo]);
+    assert_eq!(notes_of(&room, track), [], "one step back takes the recording away");
+}
+
+#[test]
+fn a_loop_collects_the_notes_of_every_round() {
+    // arrange
+    let (mut room, track) = with_keys();
+    room.run(&[Command::SetLoop { bars: Some(1) }, Command::Record]);
+    room.wait_until(|status| status.activity == Activity::Recording);
+
+    // act
+    for pitch in [60, 64] {
+        room.wait_until(|status| status.beat > 1.0 && status.beat < 2.0);
+        room.run(&[Command::PressKey { track, pitch, strength: 0.8 }]);
+        room.wait_until(|status| status.beat > 2.0);
+        room.run(&[Command::ReleaseKey { pitch }]);
+        room.wait_until(|status| status.beat < 1.0);
+    }
+    let guides = room.studio.session.parts(RATE, None);
+    room.run(&[Command::Stop]);
+
+    // assert
+    let mut pitches: Vec<_> = notes_of(&room, track).iter().map(|note| note.pitch).collect();
+    pitches.sort_unstable();
+    assert_eq!(pitches, [60, 64]);
+    assert!(!guides[1].is_empty(), "you hear the first rounds while you go on");
+}
+
+#[test]
+fn a_key_sounds_without_the_song() {
+    // arrange
+    let (mut room, track) = with_keys();
+    room.studio.status();
+
+    // act
+    room.run(&[Command::PressKey { track, pitch: 60, strength: 0.8 }]);
+
+    // assert
+    room.wait_until(|status| status.connected.as_ref().is_some_and(|c| c.output_level > 0.01));
+    assert_eq!(notes_of(&room, track), []);
+}
+
 fn export(room: &mut Room, what: ExportWhat, name: &str) -> PathBuf {
     let path = room.library.path().join(name);
     let path = if name.is_empty() { room.library.path().to_owned() } else { path };
     room.run(&[Command::Export { what, format: Format::Wav, path }]);
-    room.wait_until(|status| !matches!(status.export, Some(ExportStatus::Running { .. })));
+    // This works on real threads, so the clock of the test means nothing to it.
+    while matches!(room.studio.status().export, Some(ExportStatus::Running { .. })) {
+        std::thread::sleep(Duration::from_millis(1));
+    }
     match room.studio.status().export {
         Some(ExportStatus::Done { path }) => path,
         other => panic!("{other:?}"),
@@ -896,6 +995,7 @@ fn a_failed_connection_says_why() {
     let library = tempfile::tempdir().unwrap();
     let mut studio = Studio::with_player(
         library.path().to_owned(),
+        SystemClock,
         Box::new(|| Err("No audio interface found.".to_owned())),
     )
     .unwrap();

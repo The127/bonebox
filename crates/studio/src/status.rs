@@ -42,6 +42,9 @@ pub struct Status {
     /// The id of the track that you hear yourself on and that records. It's
     /// another one than the active track while you work on drums.
     pub live_track: u32,
+    /// The id of the track that Record fills. It's the live track, or the active one if
+    /// you play its notes on the computer's keyboard.
+    pub record_track: u32,
     /// The id of the track that is louder than the others.
     pub highlighted_track: Option<u32>,
     /// The clip that got a take last.
@@ -135,6 +138,8 @@ pub struct Delay {
     pub hardware_ms: f64,
     /// Both together.
     pub total_ms: f64,
+    /// How long a sound of the app takes to your ears.
+    pub output_ms: f64,
 }
 
 /// What is in the song.

@@ -8,6 +8,7 @@ use crate::controls::{Controls, Input, Levels};
 use crate::processor::Processor;
 use crate::tape::Tape;
 use crate::transport::Roll;
+use crate::voices::Voices;
 
 const TAPE_SECONDS: f64 = 300.0;
 const QUEUE_LENGTH: usize = 64;
@@ -17,6 +18,8 @@ pub(crate) enum Order {
     Exchange(Box<Roll>),
     Halt,
     Hit(OneShot),
+    Press(u8, OneShot),
+    Release(u8),
 }
 
 /// A single sound that plays right away, also when the song doesn't.
@@ -65,6 +68,7 @@ impl Deck {
             transport: None,
             orders: incoming_orders,
             hit: None,
+            voices: Voices::new(sample_rate),
             used: outgoing_used,
         };
         (Self { sample_rate, controls, tape, orders, used, last_roll: 0 }, processor)
@@ -85,6 +89,17 @@ impl Deck {
     /// Plays a single sound through the amp of a track.
     pub fn hit(&mut self, track: usize, sound: Arc<[f32]>, level: f32) {
         self.order(Order::Hit(OneShot { sound, level, track, frame: 0 }));
+    }
+
+    /// Starts a note through the amp of a track. It rings until the sound is over or
+    /// you release the same key.
+    pub fn press(&mut self, key: u8, track: usize, sound: Arc<[f32]>, level: f32) {
+        self.order(Order::Press(key, OneShot { sound, level, track, frame: 0 }));
+    }
+
+    /// Lets the note of a key fade out quickly.
+    pub fn release(&mut self, key: u8) {
+        self.order(Order::Release(key));
     }
 
     /// Stops running through the song. The guitar can still be heard.

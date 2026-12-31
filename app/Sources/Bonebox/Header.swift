@@ -39,7 +39,10 @@ struct Header: View {
                         keep(label: "Keep")
                     }
                 }
-                InputLevel(model: model).frame(width: model.isRecording ? 240 : 116)
+                // The letter keys are always equally loud.
+                if model.pianoTrack == nil {
+                    InputLevel(model: model).frame(width: model.isRecording ? 240 : 116)
+                }
                 if model.track?.canTune ?? false, !model.isRecording { tune }
             }
             .frame(minWidth: 300, maxWidth: .infinity, alignment: .trailing)
@@ -145,7 +148,7 @@ private struct RecordingLabel: View {
     }
 
     private var text: String {
-        let track = model.liveTrack?.name ?? ""
+        let track = model.recordTrack?.name ?? ""
         if model.activity == .countingIn { return "Get ready, \(track)" }
         return model.status?.loopBars == nil
             ? "Recording \(track)" : "Recording \(track), take \(model.pass)"

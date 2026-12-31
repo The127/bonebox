@@ -28,7 +28,14 @@ final class AppModel {
     var exportScope = ExportScope.song
     var exportFormat = SoundFormat.mp3
     var typedName = ""
-    var room = Room.song
+    var room = Room.song {
+        didSet { releaseAllKeys() }
+    }
+    /// The note of the lowest letter key, as a MIDI number.
+    private(set) var lowestPitch = 48
+    /// The notes that sound because of a key, by the code of the key.
+    private var heldKeys: [UInt16: Int] = [:]
+    private var clickedPitch: Int?
     /// The marker that gets a name right now.
     var namedMarker: Song.Marker?
     var typedSection = ""
@@ -68,6 +75,16 @@ final class AppModel {
             let isTaken = MainActor.assumeIsolated { self?.take(event) ?? false }
             return isTaken ? nil : event
         }
+        NSEvent.addLocalMonitorForEvents(matching: .keyUp) { [weak self] event in
+            MainActor.assumeIsolated { self?.release(key: event.keyCode) }
+            return event
+        }
+        // Another app gets the end of a key press, so the note would never stop.
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.releaseAllKeys() }
+        }
     }
 
     var activity: Status.Activity { status?.activity ?? .stopped }
@@ -77,6 +94,8 @@ final class AppModel {
     var track: Status.Track? { status?.tracks.first { $0.id == status?.activeTrack } }
     /// Where you hear yourself and record.
     var liveTrack: Status.Track? { status?.tracks.first { $0.id == status?.liveTrack } }
+    /// What Record fills.
+    var recordTrack: Status.Track? { status?.tracks.first { $0.id == status?.recordTrack } }
     var grooves: [Song.Groove] { song.tracks.flatMap { $0.drums?.grooves ?? [] } }
     func notes(of track: Status.Track?) -> Notes.Track? {
         notes.tracks.first { $0.id == track?.id }
@@ -171,7 +190,7 @@ final class AppModel {
         send(isRecording ? .stop : .record)
         if !isRecording {
             room = .song
-            selectNewestClip()
+            if recordTrack?.instrument == .keys { open(.notes) } else { selectNewestClip() }
         }
     }
 
@@ -270,7 +289,67 @@ final class AppModel {
             send(.goToMarker(marker))
             return true
         }
-        return false
+        return isPlain && playPiano(event)
+    }
+
+    // The letter keys as a piano.
+
+    /// The track that the letter keys play. Only the Play room has this, so that the
+    /// same keys can be shortcuts everywhere else.
+    var pianoTrack: Status.Track? {
+        guard room == .play || isRecording, !tunerIsOn, recordTrack?.instrument == .keys else {
+            return nil
+        }
+        return recordTrack
+    }
+
+    var heldPitches: Set<Int> {
+        Set(heldKeys.values).union(clickedPitch.map { [$0] } ?? [])
+    }
+
+    /// Letters without a note do nothing here, so that a slip never opens something.
+    private func playPiano(_ event: NSEvent) -> Bool {
+        guard let track = pianoTrack, !hasPopover, !PianoKeys.isOther(event.keyCode) else {
+            return false
+        }
+        let (up, down): (UInt16, UInt16) = (126, 125)
+        if event.keyCode == up || event.keyCode == down {
+            changeOctave(by: event.keyCode == up ? 1 : -1)
+        } else if !event.isARepeat, let step = PianoKeys.step(for: event.keyCode) {
+            heldKeys[event.keyCode] = lowestPitch + step
+            press(lowestPitch + step, on: track)
+        }
+        return true
+    }
+
+    func click(step: Int?) {
+        let pitch = step.map { lowestPitch + $0 }
+        guard pitch != clickedPitch else { return }
+        if let clickedPitch { send(.releaseKey(pitch: clickedPitch)) }
+        clickedPitch = pitch
+        if let pitch, let track = pianoTrack { press(pitch, on: track) }
+    }
+
+    func changeOctave(by octaves: Int) {
+        let new = lowestPitch + octaves * 12
+        if (24...84).contains(new) { lowestPitch = new }
+    }
+
+    private func press(_ pitch: Int, on track: Status.Track) {
+        send(.pressKey(track: track.id, pitch: pitch, strength: 0.8))
+    }
+
+    private func release(key: UInt16) {
+        if let pitch = heldKeys.removeValue(forKey: key) { send(.releaseKey(pitch: pitch)) }
+    }
+
+    private func releaseAllKeys() {
+        for key in heldKeys.keys { release(key: key) }
+        click(step: nil)
+    }
+
+    private var hasPopover: Bool {
+        showsTempo || showsRename || asksForInstrument || showsExport || namedMarker != nil
     }
 
     func toggleSheet(for instrument: Instrument) {
@@ -295,7 +374,7 @@ final class AppModel {
     /// Esc always goes one step back: first out of what lies on top, then out of a
     /// view, and in the end it stops the song. Nothing gets lost by it.
     private func stepBack() -> Bool {
-        if showsTempo || showsRename || asksForInstrument || showsExport || namedMarker != nil {
+        if hasPopover {
             namedMarker = nil
             (showsTempo, showsRename) = (false, false)
             (asksForInstrument, showsExport) = (false, false)

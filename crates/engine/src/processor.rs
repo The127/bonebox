@@ -7,6 +7,7 @@ use crate::controls::{Controls, Input, Levels, MAX_TRACKS};
 use crate::deck::{OneShot, Order, Used};
 use crate::tape::Tape;
 use crate::transport::Transport;
+use crate::voices::Voices;
 
 /// Turns one block of input into one block of output on the audio thread.
 pub struct Processor {
@@ -19,6 +20,7 @@ pub struct Processor {
     pub(crate) transport: Option<Transport>,
     pub(crate) orders: Consumer<Order>,
     pub(crate) hit: Option<OneShot>,
+    pub(crate) voices: Voices,
     pub(crate) used: Producer<Used>,
 }
 
@@ -50,6 +52,7 @@ impl Processor {
                 None => 0.0,
             };
             self.add_hit(&mut recordings);
+            self.add_voices(&mut recordings);
             let live = self.live_amp.process(inputs[channel]);
             let amps = self.track_amps.iter_mut().zip(recordings);
             let song: f32 = amps.map(|(amp, sample)| amp.process(sample)).sum();
@@ -93,6 +96,11 @@ impl Processor {
                     let old = self.hit.replace(hit);
                     self.give_back(old.map(Used::Hit));
                 }
+                Order::Press(key, shot) => {
+                    let old = self.voices.press(key, shot);
+                    self.give_back(old.map(Used::Hit));
+                }
+                Order::Release(key) => self.voices.release(key),
             }
         }
     }
@@ -108,13 +116,22 @@ impl Processor {
         }
     }
 
+    fn add_voices(&mut self, tracks: &mut [f32]) {
+        let used = &mut self.used;
+        self.voices.add(tracks, |shot| give_back(used, Used::Hit(shot)));
+    }
+
     fn give_back(&mut self, used: Option<Used>) {
-        if let Some(used) = used
-            && let Err(rtrb::PushError::Full(used)) = self.used.push(used)
-        {
-            // Losing a little memory is better than a crack in the sound.
-            std::mem::forget(used);
+        if let Some(used) = used {
+            give_back(&mut self.used, used);
         }
+    }
+}
+
+fn give_back(queue: &mut Producer<Used>, used: Used) {
+    if let Err(rtrb::PushError::Full(used)) = queue.push(used) {
+        // Losing a little memory is better than a crack in the sound.
+        std::mem::forget(used);
     }
 }
 

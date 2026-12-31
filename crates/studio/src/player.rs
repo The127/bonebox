@@ -45,6 +45,7 @@ impl Player for Engine {
             processing_ms: delay.processing_ms,
             hardware_ms: delay.hardware_ms,
             total_ms: delay.total_ms(),
+            output_ms: delay.total_ms() - delay.input_ms,
         })
     }
 }

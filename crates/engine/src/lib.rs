@@ -14,6 +14,7 @@ mod pitch;
 mod processor;
 mod tape;
 mod transport;
+mod voices;
 
 pub use amp::{AmpSettings, Voicing};
 pub use controls::{Input, Levels, MAX_TRACKS};

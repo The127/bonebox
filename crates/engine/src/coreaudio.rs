@@ -34,6 +34,8 @@ pub struct Delay {
     pub processing_ms: f64,
     /// What the audio interface and the speakers say they add on top.
     pub hardware_ms: f64,
+    /// How much of that is before the app, on the way in.
+    pub input_ms: f64,
 }
 
 /// Whether the devices of a running engine can still be used.
@@ -120,9 +122,10 @@ impl Engine {
     #[must_use]
     pub fn delay(&self) -> Option<Delay> {
         let processing_ms = self.io.block_delay_ms()?;
-        let frames = self.interface.input_latency().ok()? + self.output.output_latency().ok()?;
-        let hardware_ms = f64::from(frames) / self.device.sample_rate().ok()? * 1_000.0;
-        Some(Delay { processing_ms, hardware_ms })
+        let rate = self.device.sample_rate().ok()?;
+        let input_ms = f64::from(self.interface.input_latency().ok()?) / rate * 1_000.0;
+        let output_ms = f64::from(self.output.output_latency().ok()?) / rate * 1_000.0;
+        Some(Delay { processing_ms, hardware_ms: input_ms + output_ms, input_ms })
     }
 }
 

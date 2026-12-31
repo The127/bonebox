@@ -8,7 +8,7 @@ struct PlayRoom: View {
     /// Nobody plays the drums by hand yet, so there is always another track.
     private var track: Status.Track? {
         let isPlayable = model.track.map { $0.instrument != .drums } ?? false
-        return model.isRecording || !isPlayable ? model.liveTrack : model.track
+        return model.isRecording || !isPlayable ? model.recordTrack : model.track
     }
 
     var body: some View {
@@ -26,6 +26,7 @@ struct PlayRoom: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if model.pianoTrack != nil { PianoView(model: model) }
             if !model.song.markers.isEmpty { WhatsNext(model: model) }
         }
     }
@@ -34,11 +35,11 @@ struct PlayRoom: View {
     private var stage: some View {
         VStack(spacing: 28) {
             BigCount(model: model)
-            if model.isRecording {
+            if model.isRecording, model.pianoTrack == nil {
                 Waveform(peaks: model.livePeaks, color: Look.color(of: track?.instrument))
                     .frame(height: 60)
                     .padding(.horizontal, 60)
-            } else if let track {
+            } else if !model.isRecording, let track {
                 Button("Load notes to play from MIDI…") { model.chooseNotes(for: track) }
                     .buttonStyle(BigButton())
             }

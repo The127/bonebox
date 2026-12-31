@@ -35,7 +35,9 @@ struct Timeline: View {
                         headers(row: row)
                         ScrollView(.horizontal) { lanes(row: row, height: height) }
                             .overlay {
-                                if !model.hasContent { FirstSteps() }
+                                if !model.hasContent {
+                                    FirstSteps(isKeys: model.recordTrack?.instrument == .keys)
+                                }
                             }
                     }
                     .frame(height: height, alignment: .top)
@@ -228,7 +230,7 @@ private struct TrackHeader: View {
     let track: Status.Track
 
     private var isActive: Bool { track.id == model.status?.activeTrack }
-    private var isLive: Bool { track.id == model.status?.liveTrack }
+    private var isLive: Bool { track.id == model.status?.recordTrack }
 
     var body: some View {
         HStack(spacing: 6) {
@@ -499,15 +501,25 @@ private struct ClipBox: View {
 
 /// Says what to do in an empty song.
 private struct FirstSteps: View {
+    let isKeys: Bool
+
     var body: some View {
         VStack(spacing: 10) {
             Text("Just play.").font(.system(size: 30, weight: .bold))
             HStack(spacing: 6) {
-                Text("If it was good, press")
-                KeyHint(key: "K")
-                Text("to keep it. Or press")
-                KeyHint(key: "R")
-                Text("to record with a click.")
+                if isKeys {
+                    Text("Press")
+                    KeyHint(key: "R")
+                    Text("to record with the letter keys, or")
+                    KeyHint(key: "N")
+                    Text("to try them out.")
+                } else {
+                    Text("If it was good, press")
+                    KeyHint(key: "K")
+                    Text("to keep it. Or press")
+                    KeyHint(key: "R")
+                    Text("to record with a click.")
+                }
             }
             .font(.system(size: 15))
             .foregroundStyle(Look.soft)
