@@ -107,6 +107,8 @@ impl Studio {
             Command::Stop => self.stop(),
             Command::Keep => self.keep(),
             Command::SetPlayhead { bar } => self.go_to(bar),
+            Command::ToggleMarker => self.toggle_marker(),
+            Command::GoToMarker { number } => self.go_to_marker(number),
             Command::SetLoop { bars } => self.set_loop(bars),
             Command::SetTempo { value } => self.set_tempo(value),
             Command::SetClick { on } => {
@@ -377,6 +379,27 @@ impl Studio {
         if was_playing { self.play() } else { Ok(()) }
     }
 
+    /// The song goes on playing, because a marker makes no sound.
+    fn toggle_marker(&mut self) -> Result<(), Refused> {
+        self.not_while_recording()?;
+        let bar = self.bar_you_hear().unwrap_or(self.playhead);
+        let song = self.session.song().with_marker_toggled(bar_start(bar));
+        let song = song.ok_or_else(|| Refused("All 20 markers are used.".into()))?;
+        self.session.change(song).map_err(Refused::because)
+    }
+
+    fn go_to_marker(&mut self, number: u8) -> Result<(), Refused> {
+        let marker = self.session.song().markers.iter().find(|m| m.number == number).copied();
+        let missing = || Refused(format!("There is no marker {number} yet. Press M to set one."));
+        self.go_to(bar_at(marker.ok_or_else(missing)?.start))
+    }
+
+    fn bar_you_hear(&self) -> Option<u32> {
+        let position = self.player.as_ref()?.deck().position()?;
+        self.running.as_ref()?;
+        Some(bar_at(self.session.song().tempo.to_beats(position, self.sample_rate())))
+    }
+
     fn set_tuner(&mut self, on: bool) -> Result<(), Refused> {
         if on {
             self.stop()?;
@@ -517,6 +540,12 @@ impl Drop for Studio {
 
 fn bar_start(bar: u32) -> Beats {
     Beats(f64::from(bar) * Beats::PER_BAR.0)
+}
+
+fn bar_at(beats: Beats) -> u32 {
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "never negative")]
+    let bar = (beats.0 / Beats::PER_BAR.0).max(0.0) as u32;
+    bar
 }
 
 fn not_connected() -> Refused {

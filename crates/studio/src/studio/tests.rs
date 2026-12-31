@@ -251,6 +251,40 @@ fn moving_the_playhead_while_the_song_plays_goes_on_from_there() {
 }
 
 #[test]
+fn jumps_to_a_marker() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    room.run(&[Command::SetPlayhead { bar: 7 }, Command::ToggleMarker]);
+    room.run(&[Command::SetPlayhead { bar: 0 }]);
+
+    // act
+    room.run(&[Command::GoToMarker { number: 1 }]);
+    let playhead = room.studio.status().playhead_bar;
+    let missing = room.studio.execute(Command::GoToMarker { number: 2 });
+
+    // assert
+    assert_eq!(playhead, 7);
+    assert_eq!(missing, Err(Refused("There is no marker 2 yet. Press M to set one.".to_owned())));
+}
+
+#[test]
+fn a_marker_set_while_the_song_plays_is_at_the_bar_you_hear() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    room.run(&[Command::SetPlayhead { bar: 100 }, Command::Play]);
+    room.wait_until(|status| status.beat > 408.0);
+
+    // act
+    room.run(&[Command::ToggleMarker]);
+    let status = room.studio.status();
+
+    // assert
+    let beat = room.studio.song().markers[0].beat;
+    assert!(beat >= 408.0 && beat <= status.beat && beat % 4.0 == 0.0, "it is at beat {beat}");
+    assert_eq!(status.activity, Activity::Playing);
+}
+
+#[test]
 fn undo_takes_a_recording_out_and_redo_brings_it_back() {
     // arrange
     let mut room = Room::new(Plays::Tone);

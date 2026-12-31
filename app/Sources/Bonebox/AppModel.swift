@@ -35,6 +35,12 @@ final class AppModel {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.studio?.close() }
         }
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let marker = MarkerKeys.marker(for: event) else { return event }
+            // Also without a marker, because the answer says how to set one.
+            MainActor.assumeIsolated { self?.send(.goToMarker(marker)) }
+            return nil
+        }
     }
 
     var activity: Status.Activity { status?.activity ?? .stopped }

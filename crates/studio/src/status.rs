@@ -89,6 +89,17 @@ pub struct Delay {
 pub struct SongView {
     /// The places where something was recorded.
     pub clips: Vec<ClipView>,
+    /// The places to jump to.
+    pub markers: Vec<MarkerView>,
+}
+
+/// A place in the song to jump to.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct MarkerView {
+    /// Its number, from 1 to 20.
+    pub number: u8,
+    /// Where it is, in beats.
+    pub beat: f64,
 }
 
 /// A place in the song with its takes.

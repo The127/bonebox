@@ -3,7 +3,8 @@ import Foundation
 
 /// The commands of `crates/studio`.
 enum Command: Encodable {
-    case connect, record, play, stop, keep, undo, redo, newSong
+    case connect, record, play, stop, keep, undo, redo, newSong, toggleMarker
+    case goToMarker(Int)
     case setPlayhead(bar: Int)
     case setLoop(bars: Int?)
     case setTempo(Double)
@@ -16,7 +17,7 @@ enum Command: Encodable {
     case setInput(Socket)
 
     private enum Key: String, CodingKey {
-        case command, value, input, bar, bars, on, clip, take
+        case command, value, input, number, bar, bars, on, clip, take
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -31,6 +32,10 @@ enum Command: Encodable {
         case .undo: try name("undo")
         case .redo: try name("redo")
         case .newSong: try name("new_song")
+        case .toggleMarker: try name("toggle_marker")
+        case .goToMarker(let number):
+            try name("go_to_marker")
+            try json.encode(number, forKey: .number)
         case .setPlayhead(let bar):
             try name("set_playhead")
             try json.encode(bar, forKey: .bar)
@@ -119,6 +124,14 @@ struct Status: Decodable, Equatable {
 
 struct Song: Decodable, Equatable {
     var clips: [Clip] = []
+    var markers: [Marker] = []
+
+    struct Marker: Decodable, Equatable, Identifiable {
+        var number: Int
+        var beat: Double
+
+        var id: Int { number }
+    }
 
     struct Clip: Decodable, Equatable, Identifiable {
         var id: Int

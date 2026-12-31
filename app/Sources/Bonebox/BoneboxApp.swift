@@ -59,6 +59,18 @@ struct SongCommands: Commands {
                 .keyboardShortcut(.rightArrow, modifiers: [])
                 .disabled(model.isRecording)
             Divider()
+            Button("Set or Remove Marker") { model.send(.toggleMarker) }
+                .keyboardShortcut("m", modifiers: [])
+                .disabled(model.isRecording)
+            Menu("Go to Marker") {
+                ForEach(model.song.markers) { marker in
+                    Button("Marker \(marker.number)  (\(MarkerKeys.label(for: marker.number)))") {
+                        model.send(.goToMarker(marker.number))
+                    }
+                }
+            }
+            .disabled(model.isRecording || model.song.markers.isEmpty)
+            Divider()
             ForEach(1..<10) { number in
                 Button("Play Take \(number)") { model.chooseTake(number: number) }
                     .keyboardShortcut(KeyEquivalent(Character("\(number)")), modifiers: [])

@@ -25,6 +25,14 @@ pub enum Command {
         /// The bar it goes to.
         bar: u32,
     },
+    /// Sets a marker at the playhead, or removes the one that is there. While the
+    /// song plays, this is about the bar that you hear.
+    ToggleMarker,
+    /// Moves the playhead to a marker.
+    GoToMarker {
+        /// Its number, from 1 to 20.
+        number: u8,
+    },
     /// Repeats some bars from the playhead on while playing or recording.
     SetLoop {
         /// How many bars, or nothing to turn the loop off.

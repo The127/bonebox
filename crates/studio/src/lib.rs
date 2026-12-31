@@ -13,6 +13,6 @@ mod tuner;
 mod writer;
 
 pub use command::{Command, Refused, Socket};
-pub use status::{Activity, ClipView, Connected, Delay, SongView, Status, TakeView};
+pub use status::{Activity, ClipView, Connected, Delay, MarkerView, SongView, Status, TakeView};
 pub use studio::Studio;
 pub use tuner::Note;

@@ -5,7 +5,7 @@ import SwiftUI
 struct Timeline: View {
     let model: AppModel
 
-    private static let rulerHeight = 34.0
+    private static let rulerHeight = 58.0
     private static let beatsPerBar = 4.0
 
     private var pointsPerBar: Double { model.pointsPerBeat * Self.beatsPerBar }
@@ -28,11 +28,17 @@ struct Timeline: View {
                         }
                         .frame(
                             width: max((clip.playingTake?.beats ?? 0) * model.pointsPerBeat, 8),
-                            height: max(space.size.height - Self.rulerHeight - 40, 60)
+                            height: max(space.size.height - Self.rulerHeight - 24, 60)
                         )
                         .offset(
                             x: (clip.playingTake?.startBeat ?? 0) * model.pointsPerBeat,
-                            y: Self.rulerHeight + 20)
+                            y: Self.rulerHeight + 8)
+                    }
+                    ForEach(model.song.markers) { marker in
+                        MarkerFlag(number: marker.number, height: space.size.height) {
+                            model.send(.goToMarker(marker.number))
+                        }
+                        .offset(x: marker.beat * model.pointsPerBeat, y: 28)
                     }
                     playhead(height: space.size.height)
                 }
@@ -66,7 +72,7 @@ struct Timeline: View {
         .contentShape(.rect)
         .gesture(
             SpatialTapGesture().onEnded { tap in
-                if tap.location.y <= Self.rulerHeight + 10 || model.selectedClip == nil {
+                if tap.location.y <= Self.rulerHeight || model.selectedClip == nil {
                     model.send(.setPlayhead(bar: Int(tap.location.x / pointsPerBar)))
                 }
                 model.selectedClip = nil
@@ -91,6 +97,38 @@ struct Timeline: View {
             .offset(x: (model.status?.beat ?? 0) * model.pointsPerBeat - 1)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+    }
+}
+
+private struct MarkerFlag: View {
+    let number: Int
+    let height: Double
+    let goThere: () -> Void
+
+    var body: some View {
+        Button(action: goThere) {
+            HStack(spacing: 5) {
+                Text("\(number)").fontWeight(.bold)
+                Text(MarkerKeys.label(for: number)).opacity(0.65).accessibilityHidden(true)
+            }
+            .font(.system(size: 12))
+            .foregroundStyle(.black)
+            .padding(.horizontal, 8)
+            .frame(height: 24)
+            .background(
+                Look.bone,
+                in: .rect(bottomTrailingRadius: 6, topTrailingRadius: 6)
+            )
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .background(alignment: .topLeading) {
+            Look.bone.opacity(0.6)
+                .frame(width: 1, height: max(height - 28, 0))
+                .allowsHitTesting(false)
+        }
+        .help("Go to marker \(number). With the playhead here, M removes it.")
+        .accessibilityLabel("Go to marker \(number)")
     }
 }
 

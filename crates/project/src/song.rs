@@ -12,7 +12,20 @@ pub struct Song {
     pub sample_rate: Option<f64>,
     /// The places where something was recorded.
     pub clips: Vec<Clip>,
+    /// Places to jump to, sorted by number. Songs from before there were markers
+    /// have none.
+    #[serde(default)]
+    pub markers: Vec<Marker>,
     last_id: u32,
+}
+
+/// A place in the song that you can jump to.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Marker {
+    /// From 1 to 20. It never changes, so that your fingers can learn it.
+    pub number: u8,
+    /// Where it is.
+    pub start: Beats,
 }
 
 /// A place in the song with everything that was tried there. One of the takes
@@ -62,6 +75,11 @@ pub struct Sound {
     pub gain: f32,
     /// The loudness, from 0 to 10.
     pub volume: f32,
+}
+
+impl Marker {
+    /// How many markers a song can have.
+    pub const MOST: u8 = 20;
 }
 
 impl Clip {
@@ -114,6 +132,20 @@ impl Song {
         let mut song = self.clone();
         song.clips.retain(|other| other.id != clip);
         (song.clips.len() < self.clips.len()).then_some(song)
+    }
+
+    /// Sets a marker with the lowest free number, or removes the one that is
+    /// already there. Returns `None` if all numbers are used.
+    #[must_use]
+    pub fn with_marker_toggled(&self, start: Beats) -> Option<Self> {
+        let mut song = self.clone();
+        song.markers.retain(|marker| marker.start != start);
+        if song.markers.len() == self.markers.len() {
+            let is_free = |number: &u8| self.markers.iter().all(|m| m.number != *number);
+            song.markers.push(Marker { number: (1..=Marker::MOST).find(is_free)?, start });
+            song.markers.sort_by_key(|marker| marker.number);
+        }
+        Some(song)
     }
 
     /// Changes the speed. Recordings keep their bar but aren't stretched.
@@ -201,6 +233,46 @@ mod tests {
         // assert
         assert_eq!(changed.clips[0].playing, first);
         assert_eq!(unknown, None);
+    }
+
+    #[test]
+    fn a_marker_keeps_its_number_when_others_come_and_go() {
+        // arrange
+        let toggle = |song: Song, beat| song.with_marker_toggled(Beats(beat)).unwrap();
+        let song = toggle(toggle(Song::default(), 16.0), 32.0);
+
+        // act
+        let song = toggle(toggle(song, 16.0), 0.0);
+
+        // assert
+        let marker = |number, beat| Marker { number, start: Beats(beat) };
+        assert_eq!(song.markers, [marker(1, 0.0), marker(2, 32.0)]);
+    }
+
+    #[test]
+    fn there_are_twenty_markers_at_most() {
+        // arrange
+        let full = (0..20_u8).fold(Song::default(), |song, bar| {
+            song.with_marker_toggled(Beats(f64::from(bar))).unwrap()
+        });
+
+        // act
+        let one_more = full.with_marker_toggled(Beats(99.0));
+
+        // assert
+        assert_eq!(one_more, None);
+    }
+
+    #[test]
+    fn a_song_from_before_there_were_markers_still_opens() {
+        // arrange
+        let json = r#"{"tempo": 120.0, "sample_rate": null, "clips": [], "last_id": 0}"#;
+
+        // act
+        let song: Song = serde_json::from_str(json).unwrap();
+
+        // assert
+        assert_eq!(song, Song::default());
     }
 
     #[test]

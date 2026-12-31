@@ -47,6 +47,9 @@ You hear the guitar as soon as the app is open. These keys do the rest:
 | L | Repeats four bars from the playhead on. Every pass becomes a take. |
 | C | Turns the click on or off |
 | Left, Right | Moves the playhead by one bar |
+| M | Sets a marker at the playhead, or removes the one that is there |
+| Option+1 to 0 | Goes to the markers 1 to 10, also while the song plays |
+| Shift+Option+1 to 0 | Goes to the markers 11 to 20 |
 | 1 to 9 | Chooses a take of the selected recording |
 | Delete | Takes the selected recording out of the song |
 

@@ -7,7 +7,7 @@ use bonebox_project::{Folder, FolderError, History, NewTake, RecordingFile, Song
 
 use crate::passes::{Pass, best};
 use crate::writer::Written;
-use crate::{ClipView, SongView, TakeView};
+use crate::{ClipView, MarkerView, SongView, TakeView};
 
 const PEAKS_PER_SECOND: f64 = 40.0;
 const STANDARD_SOUND: Sound = Sound { gain: 5.0, volume: 3.0 };
@@ -160,7 +160,11 @@ impl Session {
             playing: clip.playing,
             takes: clip.takes.iter().map(view_take).collect(),
         });
-        SongView { clips: clips.collect() }
+        let markers = song.markers.iter();
+        SongView {
+            clips: clips.collect(),
+            markers: markers.map(|m| MarkerView { number: m.number, beat: m.start.0 }).collect(),
+        }
     }
 }
 
