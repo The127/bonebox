@@ -133,7 +133,7 @@ def main():
         "plutil", "-extract", "CFBundleShortVersionString", "raw", "app/bundle/Info.plist").strip()
     ours = Path("COPYING.LESSER").read_text() + "\n\n" + Path("COPYING").read_text()
     entries = [
-        entry("bonebox", version, "karo and contributors", "LGPL-3.0-or-later",
+        entry("bonebox", version, "Karolin Kostial and contributors", "LGPL-3.0-or-later",
               "https://github.com/The127/bonebox", ours,
               "You may use, change and share bonebox. Your songs and everything you export "
               "belong to you."),

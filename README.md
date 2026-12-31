@@ -40,6 +40,8 @@ Everything else is at **[the127.github.io/bonebox](https://the127.github.io/bone
 
 ## License
 
+© 2026 Karolin Kostial and contributors.
+
 bonebox is under the [LGPL 3.0](COPYING.LESSER) or any later version. The LGPL builds on
 the [GPL 3.0](COPYING), so both texts are here. The recorded drums are free for
 everything (CC0), see [their README](crates/drums/kits/README.md).
