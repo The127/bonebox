@@ -47,6 +47,9 @@ belongs to playing has a single key, and its button is at least 44 points high.
 Show only what belongs to what the user is doing or clicked, at most one click
 deep. A problem is always visible.
 
+All single keys rest while the cursor is in a text field. `Typing.swift` does that for
+every field, so a new one needs nothing.
+
 `unsafe` is only allowed in `coreaudio` and `ffi`, and every use says why it is
 safe.
 

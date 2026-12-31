@@ -47,6 +47,7 @@ You hear the guitar as soon as the app is open. These keys do the rest:
 | A | Adds a track and asks what it's for |
 | T | Opens the tuner, if the track has strings |
 | L | Repeats four bars from the playhead on. Every pass becomes a take. |
+| B | Tap it with the beat to set the speed |
 | C | Turns the click on or off |
 | Left, Right | Moves the playhead by one bar |
 | M | Sets a marker at the playhead, or removes the one that is there |
@@ -86,6 +87,9 @@ guitar, and Record still records it.
 There are two drum kits. Rusty is a big rock kit, and Ritual is played with mallets.
 To use a sound of your own, drop a sound file on the name of a drum. The song keeps
 a copy of it.
+
+To type a speed, click the BPM at the top. Tapping needs three taps or more, and the
+speed changes when you stop.
 
 Click a recording to see its takes, and pinch to zoom. Songs are saved on their
 own in `Music/Bonebox`. Undo ends when you close the app, but no recording is ever

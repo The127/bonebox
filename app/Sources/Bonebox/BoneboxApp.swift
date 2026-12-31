@@ -53,6 +53,9 @@ struct SongCommands: Commands {
             Button("Loop On or Off") { model.toggleLoop() }
                 .keyboardShortcut("l", modifiers: [])
                 .disabled(model.isRecording)
+            Button("Tap the Beat") { model.tapTempo() }
+                .keyboardShortcut("b", modifiers: [])
+                .disabled(model.isRecording)
             Button("Click On or Off") { model.send(.setClick(!(model.status?.click ?? true))) }
                 .keyboardShortcut("c", modifiers: [])
             Button("One Bar Back") { model.movePlayhead(by: -1) }

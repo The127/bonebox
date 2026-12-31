@@ -18,10 +18,13 @@ final class AppModel {
     var selectedClip: Int?
     var showsTempo = false
     var asksForInstrument = false
+    var typedTempo = ""
+    private(set) var taps = TapTempo()
     var pointsPerBeat = 28.0
 
     @ObservationIgnored private var studio: Studio?
     @ObservationIgnored private var quietRefreshes = 0
+    @ObservationIgnored private var tapping: Task<Void, Never>?
     @ObservationIgnored private var pointsPerBeatBeforeZoom: Double?
 
     init(library: URL) {
@@ -37,10 +40,8 @@ final class AppModel {
             MainActor.assumeIsolated { self?.studio?.close() }
         }
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let marker = MarkerKeys.marker(for: event) else { return event }
-            // Also without a marker, because the answer says how to set one.
-            MainActor.assumeIsolated { self?.send(.goToMarker(marker)) }
-            return nil
+            let isTaken = MainActor.assumeIsolated { self?.take(event) ?? false }
+            return isTaken ? nil : event
         }
     }
 
@@ -118,6 +119,60 @@ final class AppModel {
 
     func toggleLoop() {
         send(.setLoop(bars: status?.loopBars == nil ? 4 : nil))
+    }
+
+    /// Handles the keys that a menu shortcut can't. Returns `false` for all others.
+    private func take(_ event: NSEvent) -> Bool {
+        let isPlain = event.modifierFlags.isDisjoint(with: [.command, .control, .option])
+        // The field for the speed only takes numbers, so B can tap there too.
+        if showsTempo, isPlain, event.charactersIgnoringModifiers == "b" {
+            if !event.isARepeat { tapTempo() }
+            return true
+        }
+        if Typing.take(event) { return true }
+        if let marker = MarkerKeys.marker(for: event) {
+            // Also without a marker, because the answer says how to set one.
+            send(.goToMarker(marker))
+            return true
+        }
+        return false
+    }
+
+    func openTempo() {
+        showTempo(status?.tempo ?? 120)
+        showsTempo = true
+    }
+
+    func useTypedTempo() {
+        // Germans type a comma.
+        let typed = typedTempo.replacingOccurrences(of: ",", with: ".")
+        if let tempo = Double(typed.trimmingCharacters(in: .whitespaces)) {
+            send(.setTempo(tempo))
+        }
+        showsTempo = false
+    }
+
+    func setTempo(_ tempo: Double) {
+        send(.setTempo(min(max(tempo, 40), 240)))
+        showTempo(status?.tempo ?? tempo)
+    }
+
+    /// The speed only changes once the tapping ends, so that it's one step to undo.
+    func tapTempo() {
+        guard !isRecording else { return }
+        taps.tap(at: ProcessInfo.processInfo.systemUptime)
+        if let tempo = taps.beatsPerMinute { showTempo(tempo) }
+        tapping?.cancel()
+        tapping = Task {
+            try? await Task.sleep(for: .seconds(TapTempo.pause))
+            guard !Task.isCancelled else { return }
+            if let tempo = taps.beatsPerMinute { setTempo(tempo) }
+            taps = TapTempo()
+        }
+    }
+
+    private func showTempo(_ tempo: Double) {
+        typedTempo = tempo.formatted(.number.precision(.fractionLength(0...1)))
     }
 
     func movePlayhead(by bars: Int) {

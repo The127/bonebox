@@ -109,50 +109,22 @@ struct Header: View {
 
     private var tempo: some View {
         Button {
-            model.showsTempo = true
+            model.openTempo()
         } label: {
-            Text("\(status?.tempo ?? 120, format: .number.precision(.fractionLength(0))) BPM")
-                .monospacedDigit()
+            Text(tempoLabel).monospacedDigit()
         }
         .buttonStyle(BigButton())
         .fixedSize()
         .disabled(model.isRecording)
         .popover(isPresented: $model.showsTempo) { TempoPopover(model: model) }
     }
-}
 
-private struct TempoPopover: View {
-    let model: AppModel
-
-    private var tempo: Double { model.status?.tempo ?? 120 }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 10) {
-                Button("−5") { set(tempo - 5) }
-                Button("−1") { set(tempo - 1) }
-                Text(tempo, format: .number.precision(.fractionLength(0)))
-                    .font(.system(size: 34, weight: .bold))
-                    .monospacedDigit()
-                    .frame(width: 80)
-                Button("+1") { set(tempo + 1) }
-                Button("+5") { set(tempo + 5) }
-            }
-            .buttonStyle(BigButton())
-            Toggle(
-                "Click while playing and recording",
-                isOn: Binding(
-                    get: { model.status?.click ?? true }, set: { model.send(.setClick($0)) }))
-            if !model.clips.isEmpty {
-                Text("Your recordings keep their speed. Only the bars move.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
+    /// While you tap, it shows what you tapped so far.
+    private var tempoLabel: String {
+        if model.taps.count > 0 {
+            return model.taps.beatsPerMinute.map { "\(Int($0)) BPM" } ?? "Keep tapping"
         }
-        .padding(20)
-    }
-
-    private func set(_ tempo: Double) {
-        model.send(.setTempo(min(max(tempo, 40), 240)))
+        let tempo = status?.tempo ?? 120
+        return "\(tempo.formatted(.number.precision(.fractionLength(0...1)))) BPM"
     }
 }
