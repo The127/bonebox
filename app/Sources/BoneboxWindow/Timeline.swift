@@ -1,3 +1,4 @@
+import BoneboxLook
 import SwiftUI
 
 /// The song from left to right, with one row for each track. Click the bar
@@ -57,10 +58,10 @@ struct Timeline: View {
                     HStack(spacing: 8) {
                         Image(systemName: "arrow.right.to.line")
                         Text("Follow the song")
-                        KeyHint(key: "F")
+                        KeyHint("F")
                     }
                 }
-                .buttonStyle(BigButton(fill: Look.bone, text: .black))
+                .buttonStyle(BigButton(.filled))
                 .shadow(radius: 8)
                 .padding(.bottom, 12)
                 .padding(.leading, Self.headerWidth)
@@ -188,7 +189,7 @@ struct Timeline: View {
                     let line = CGRect(x: x, y: 0, width: 1, height: size.height)
                     context.fill(Path(line), with: .color(bar % 4 == 0 ? Look.line : Look.raised))
                     if bar % labelEvery == 0 {
-                        let number = Text("\(bar + 1)").font(.system(size: 12))
+                        let number = Text("\(bar + 1)").font(.look(.caption))
                             .foregroundStyle(Look.soft)
                         context.draw(number, at: CGPoint(x: x + 6, y: 17), anchor: .leading)
                     }
@@ -260,7 +261,7 @@ private struct TrackHeader: View {
                                 .help("Record goes here")
                         }
                     }
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.look(.body, isStrong: true))
                     .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
                     .frame(maxHeight: isActive ? 24 : .infinity)
                     .contentShape(.rect)
@@ -273,16 +274,18 @@ private struct TrackHeader: View {
             }
             .padding(.leading, 4)
             if track.id == model.status?.highlightedTrack {
-                RowButton(symbol: "flashlight.on.fill", isOn: true, help: "Stop highlighting (H)") {
+                SmallOnOffButton(
+                    .symbol("flashlight.on.fill"), isOn: true, help: "Stop highlighting (H)"
+                ) {
                     model.toggleHighlight(track.id)
                 }
             }
-            RowButton(
-                letter: "M", isOn: track.muted,
+            SmallOnOffButton(
+                .letter("M"), isOn: track.muted,
                 help: track.muted ? "Let it play" : "Silence this track"
             ) { model.send(.setMuted(track: track.id, !track.muted)) }
-            RowButton(
-                letter: "S", isOn: track.solo,
+            SmallOnOffButton(
+                .letter("S"), isOn: track.solo,
                 help: track.solo ? "Hear all tracks" : "Hear only this track"
             ) { model.send(.setSolo(track: track.id, !track.solo)) }
         }
@@ -309,30 +312,6 @@ private struct TrackHeader: View {
     }
 }
 
-private struct RowButton: View {
-    var letter = ""
-    var symbol: String?
-    let isOn: Bool
-    let help: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Group {
-                if let symbol { Image(systemName: symbol) } else { Text(letter) }
-            }
-            .font(.system(size: 13, weight: .bold))
-            .foregroundStyle(isOn ? .black : Look.soft)
-            .frame(width: 32, height: 32)
-            .background(isOn ? Look.bone : .clear, in: .rect(cornerRadius: 9))
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .help(help)
-        .accessibilityLabel(help)
-    }
-}
-
 private struct AddTrack: View {
     @Bindable var model: AppModel
 
@@ -341,7 +320,7 @@ private struct AddTrack: View {
             model.asksForInstrument = true
         } label: {
             Text("+ Add track")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.look(.small, isStrong: true))
                 .foregroundStyle(Look.soft)
                 .padding(.leading, 20)
                 .frame(minWidth: 120, minHeight: Timeline.rulerHeight, alignment: .leading)
@@ -384,7 +363,8 @@ private struct NotesStrip: View, Equatable {
                     height: size.height - 1)
                 guard frame.minX < part.upperBound, frame.maxX > part.lowerBound else { continue }
                 context.stroke(
-                    Path(roundedRect: frame, cornerRadius: 9), with: .color(color.opacity(0.45)))
+                    Path(roundedRect: frame, cornerRadius: Look.Radius.medium),
+                    with: .color(color.opacity(0.45)))
             }
             let space = size.height - 12
             let height = max(space / steps, 2)
@@ -431,9 +411,9 @@ private struct GrooveBox: View {
             }
             .padding(5)
             .background(color.opacity(isSelected ? 0.2 : 0))
-            .clipShape(.rect(cornerRadius: 9))
+            .clipShape(.rect(cornerRadius: Look.Radius.medium))
             .overlay {
-                RoundedRectangle(cornerRadius: 9)
+                RoundedRectangle(cornerRadius: Look.Radius.medium)
                     .strokeBorder(
                         isSelected ? Look.ink : color.opacity(0.45), lineWidth: isSelected ? 2 : 1)
             }
@@ -472,9 +452,9 @@ private struct ClipBox: View {
                 .background(color.opacity(isSelected ? 0.28 : 0.15))
                 // Hides the notes that the app would play here.
                 .background(Look.ground)
-                .clipShape(.rect(cornerRadius: 9))
+                .clipShape(.rect(cornerRadius: Look.Radius.medium))
                 .overlay {
-                    RoundedRectangle(cornerRadius: 9)
+                    RoundedRectangle(cornerRadius: Look.Radius.medium)
                         .strokeBorder(isSelected ? Look.ink : color, lineWidth: isSelected ? 2 : 1)
                 }
                 .overlay(alignment: .topLeading) { badge }
@@ -489,11 +469,11 @@ private struct ClipBox: View {
             ? "File is missing" : clip.takes.count > 1 ? "\(clip.takes.count) takes" : nil
         if let text {
             Text(text)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.look(.caption, isStrong: true))
                 .fixedSize()
                 .padding(.horizontal, 7)
                 .padding(.vertical, 2)
-                .background(Look.ground, in: .rect(cornerRadius: 5))
+                .background(Look.ground, in: .rect(cornerRadius: Look.Radius.small))
                 .padding(7)
         }
     }
@@ -505,23 +485,23 @@ private struct FirstSteps: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            Text("Just play.").font(.system(size: 30, weight: .bold))
+            Text("Just play.").font(.look(.readout))
             HStack(spacing: 6) {
                 if isKeys {
                     Text("Press")
-                    KeyHint(key: "R")
+                    KeyHint("R")
                     Text("to record with the letter keys, or")
-                    KeyHint(key: "N")
+                    KeyHint("N")
                     Text("to try them out.")
                 } else {
                     Text("If it was good, press")
-                    KeyHint(key: "K")
+                    KeyHint("K")
                     Text("to keep it. Or press")
-                    KeyHint(key: "R")
+                    KeyHint("R")
                     Text("to record with a click.")
                 }
             }
-            .font(.system(size: 15))
+            .font(.look(.body))
             .foregroundStyle(Look.soft)
         }
         .allowsHitTesting(false)

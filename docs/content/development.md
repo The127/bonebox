@@ -31,6 +31,16 @@ mise exec -- just ci
 This runs the linters, the tests, the license check and the build. The tests need no audio
 interface. The commit hooks run most of it too.
 
+## See what you changed
+
+```sh
+mise exec -- just pictures
+```
+
+This takes a picture of every important view, with a demo song, and puts them into
+`target/pictures`. You don't need an audio interface. The colours, texts and components are
+in [How bonebox looks](look.md).
+
 ## Work on these pages
 
 ```sh

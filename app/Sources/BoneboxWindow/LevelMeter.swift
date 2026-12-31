@@ -1,3 +1,4 @@
+import BoneboxLook
 import SwiftUI
 
 /// The level of an input in decibels, where 0 is the loudest that the interface
@@ -58,8 +59,8 @@ struct LevelMeter: View {
         VStack(spacing: 4) {
             HStack(spacing: 4) {
                 Canvas { context, size in draw(in: context, size: size) }
-                    .clipShape(.rect(cornerRadius: 3))
-                RoundedRectangle(cornerRadius: 3)
+                    .clipShape(.rect(cornerRadius: Look.Radius.small))
+                RoundedRectangle(cornerRadius: Look.Radius.small)
                     .fill(level.wasOver ? Look.record : Look.line)
                     .frame(width: hasScale ? 16 : 8)
             }
@@ -103,7 +104,7 @@ struct LevelMeter: View {
             let width = space.size.width - 20
             ForEach(Self.marks, id: \.self) { mark in
                 Text("\(Int(mark))")
-                    .font(.system(size: 11))
+                    .font(.look(.caption))
                     .monospacedDigit()
                     .foregroundStyle(MeterLevel.aim.contains(mark) ? Look.good : Look.soft)
                     .position(x: x(mark, width), y: 7)
@@ -121,7 +122,7 @@ struct PeakReadout: View {
     var body: some View {
         Button(action: reset) {
             Text(text)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.look(.small, isStrong: true))
                 .monospacedDigit()
                 .foregroundStyle(level.wasOver ? Look.record : Look.soft)
                 .contentShape(.rect)

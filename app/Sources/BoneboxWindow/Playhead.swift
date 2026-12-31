@@ -1,4 +1,5 @@
 import AppKit
+import BoneboxLook
 import SwiftUI
 
 /// The line that shows where the song is. While you follow the song, it stays in

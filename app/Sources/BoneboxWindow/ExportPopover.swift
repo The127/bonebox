@@ -1,3 +1,4 @@
+import BoneboxLook
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -6,8 +7,7 @@ struct ExportPopover: View {
     @Bindable var model: AppModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Text("Export \(model.status?.song ?? "")").font(.system(size: 18, weight: .semibold))
+        PopoverFrame("Export \(model.status?.song ?? "")", width: 480) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     choice("Whole song", isUsed: model.exportScope == .song) {
@@ -37,25 +37,21 @@ struct ExportPopover: View {
             HStack {
                 Spacer()
                 Button("Export…") { model.export() }
-                    .buttonStyle(BigButton(fill: Look.bone, text: .black))
+                    .buttonStyle(BigButton(.filled))
                     .keyboardShortcut(.defaultAction)
             }
         }
-        .foregroundStyle(Look.ink)
-        .padding(22)
-        .frame(width: 480)
-        .background(Look.panel)
     }
 
     private func hint(_ text: String) -> some View {
-        Text(text).font(.system(size: 13)).foregroundStyle(Look.soft)
+        Text(text).font(.look(.small)).foregroundStyle(Look.soft)
             .fixedSize(horizontal: false, vertical: true)
             .frame(minHeight: 34, alignment: .topLeading)
     }
 
     private func choice(_ name: String, isUsed: Bool, choose: @escaping () -> Void) -> some View {
         Button(action: choose) { Text(name).lineLimit(1) }
-            .buttonStyle(ChoiceButton(isUsed: isUsed, height: 40))
+            .buttonStyle(ChoiceButton(isUsed: isUsed))
     }
 }
 
@@ -94,35 +90,32 @@ struct ExportNotice: View {
     let export: Status.Export
 
     var body: some View {
-        HStack(spacing: 14) {
-            switch export.state {
-            case .running:
+        switch export.state {
+        case .running:
+            HStack(spacing: 14) {
                 Text("Exporting…")
                 ProgressView(value: export.progress ?? 0).frame(maxWidth: 320).tint(Look.bone)
                 Spacer()
-                Button("Cancel") { model.send(.endExport) }.buttonStyle(BigButton(height: 36))
-            case .done:
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(Look.good)
-                Text("Exported \(export.url?.lastPathComponent ?? "")").lineLimit(1)
-                Spacer()
+                close("Cancel")
+            }
+            .modifier(NoticeBar())
+        case .done:
+            Notice("Exported \(export.url?.lastPathComponent ?? "")", kind: .good) {
                 Button("Show in Finder") {
                     if let url = export.url {
                         NSWorkspace.shared.activateFileViewerSelecting([url])
                     }
                     model.send(.endExport)
                 }
-                .buttonStyle(BigButton(fill: Look.bone, text: .black, height: 36))
-                Button("Done") { model.send(.endExport) }.buttonStyle(BigButton(height: 36))
-            case .failed:
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Look.warning)
-                Text(export.reason ?? "The export didn't work.")
-                Spacer()
-                Button("OK") { model.send(.endExport) }.buttonStyle(BigButton(height: 36))
+                .buttonStyle(BigButton(.filled, height: .medium))
+                close("Done")
             }
+        case .failed:
+            Notice(export.reason ?? "The export didn't work.") { close("OK") }
         }
-        .font(.system(size: 14))
-        .padding(.horizontal, 20)
-        .padding(.vertical, 10)
-        .background(Look.raised)
+    }
+
+    private func close(_ name: String) -> some View {
+        Button(name) { model.send(.endExport) }.buttonStyle(BigButton(height: .medium))
     }
 }

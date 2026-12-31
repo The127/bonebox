@@ -1,19 +1,7 @@
-/* The look of the app. The colours are the ones in app/Sources/Bonebox/Look.swift,
-   and each one has the same single meaning. */
+/* The look of the app. The colours come from tokens.css, which is made from the same
+   file as the ones in the app. */
 
 [data-md-color-scheme="slate"] {
-  --ground: #17161b;
-  --panel: #1f1e25;
-  --raised: #2b2933;
-  --line: #393642;
-  --ink: #f1ece1;
-  --soft: #b3adba;
-  --bone: #e9dfc8;
-  --record: #ff5a4d;
-  --warning: #ff9f63;
-  --good: #79cf9f;
-  --voice: #74b9ff;
-
   --md-text-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
   --md-code-font: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
@@ -79,7 +67,7 @@
   display: block;
   margin: 0;
   padding: 0.42rem 0.7rem;
-  border-radius: 7px;
+  border-radius: var(--radius-medium);
   background: var(--raised);
   color: var(--soft);
   font-weight: 600;
@@ -93,12 +81,12 @@
 .md-search__button {
   background: var(--raised);
   color: var(--soft);
-  border-radius: 10px;
+  border-radius: var(--radius-large);
 }
 
 /* The list of pages. */
 
-.md-nav__link { border-radius: 8px; }
+.md-nav__link { border-radius: var(--radius-medium); }
 
 .md-sidebar--primary .md-nav__link--active {
   background: var(--line);
@@ -118,7 +106,7 @@
   background: none;
   color: var(--ink);
   border: 1px solid #6b6675;
-  border-radius: 5px;
+  border-radius: var(--radius-small);
   box-shadow: none;
   font-family: ui-rounded, var(--md-text-font);
   font-weight: 600;
@@ -128,12 +116,12 @@
 
 .md-typeset .keys span { color: var(--soft); padding: 0 0.2em; }
 
-.md-typeset :not(pre) > code { border-radius: 5px; background: var(--raised); }
-.md-typeset pre > code { border-radius: 12px; border: 1px solid var(--line); }
+.md-typeset :not(pre) > code { border-radius: var(--radius-small); background: var(--raised); }
+.md-typeset pre > code { border-radius: var(--radius-large); border: 1px solid var(--line); }
 
 .md-typeset table:not([class]) {
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius-large);
   background: var(--panel);
   box-shadow: none;
 }
@@ -143,7 +131,7 @@
 .md-typeset .admonition,
 .md-typeset details {
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--radius-large);
   background: var(--panel);
   box-shadow: none;
 }
@@ -154,7 +142,7 @@
 .md-typeset p > img:only-child {
   display: block;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius-large);
 }
 
 .md-progress { background: var(--record); }
@@ -162,7 +150,7 @@
 .md-top {
   background: var(--bone);
   color: var(--ground);
-  border-radius: 12px;
+  border-radius: var(--radius-large);
 }
 
 /* The start page. */
@@ -172,7 +160,7 @@
   align-items: center;
   min-height: 44px;
   padding: 0 18px;
-  border-radius: 12px;
+  border-radius: var(--radius-large);
   background: var(--raised);
   color: var(--ink);
   border: 0;
@@ -214,7 +202,7 @@
 .md-typeset .card {
   display: block;
   padding: 1rem 1.1rem;
-  border-radius: 12px;
+  border-radius: var(--radius-large);
   background: var(--panel);
   color: var(--soft);
   border: 0;
@@ -226,3 +214,15 @@
 .md-typeset .card:hover { background: var(--raised); }
 
 .md-typeset :is(.button, .card):focus-visible { outline: 2px solid var(--bone); outline-offset: 2px; }
+
+/* The colours in the style guide. */
+
+.md-typeset .swatch {
+  display: inline-block;
+  width: 1.1em;
+  height: 1.1em;
+  margin-right: 0.3em;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+  vertical-align: -0.2em;
+}

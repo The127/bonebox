@@ -1,3 +1,4 @@
+import BoneboxLook
 import SwiftUI
 
 /// The notes of a track, moving towards you while the song plays. Strings show a
@@ -48,7 +49,7 @@ struct PlayAlongView: View {
         .overlay(alignment: .bottomTrailing) {
             if !isSheet, part.notes.contains(where: { $0.octaves > 0 }) {
                 Text("Some of this is too low for your tuning, so you see it an octave higher")
-                    .font(.system(size: 13)).foregroundStyle(Look.soft).padding(12)
+                    .font(.look(.small)).foregroundStyle(Look.soft).padding(12)
             }
         }
         .accessibilityLabel("Notes of \(track.name)")
@@ -71,7 +72,7 @@ struct PlayAlongView: View {
         let next = part.notes.first { $0.beat > beat }
         guard !isPlaying, next.map({ $0.beat > beat + ahead }) ?? true else { return }
         let text = next.map { "You're on again in bar \(Int($0.beat / 4) + 1)" } ?? "That's the end"
-        let label = Text(text).font(.system(size: 30, weight: .semibold)).foregroundStyle(Look.soft)
+        let label = Text(text).font(.look(.readout)).foregroundStyle(Look.soft)
         context.draw(label, at: CGPoint(x: size.width * 0.6, y: size.height / 2))
     }
 
@@ -84,7 +85,7 @@ struct PlayAlongView: View {
                 x: place, y: isBar ? 0 : Self.topMargin, width: 1, height: size.height)
             context.fill(Path(mark), with: .color(isBar ? Look.soft.opacity(0.5) : Look.raised))
             if isBar {
-                let number = Text("\(line / 4 + 1)").font(.system(size: 16, weight: .semibold))
+                let number = Text("\(line / 4 + 1)").font(.look(.title))
                     .foregroundStyle(Look.soft)
                 context.draw(number, at: CGPoint(x: place + 8, y: 14), anchor: .leading)
             }
@@ -116,7 +117,7 @@ struct PlayAlongView: View {
         let edge = CGRect(x: 0, y: Self.topMargin, width: 52, height: size.height)
         context.fill(Path(edge), with: .color(Look.ground))
         for (string, name) in part.strings.enumerated() {
-            let label = Text(name).font(.system(size: 22, weight: .bold, design: .rounded))
+            let label = Text(name).font(.look(.heading))
                 .foregroundStyle(Look.soft)
             context.draw(label, at: CGPoint(x: 26, y: y(string)))
         }
@@ -141,7 +142,7 @@ struct PlayAlongView: View {
             }
             if let last = hand, abs(next - last) >= 3, chord[0].beat > beat {
                 let hint = Text("Hand to fret \(next)")
-                    .font(.system(size: 15, weight: .semibold)).foregroundStyle(Look.bone)
+                    .font(.look(.body, isStrong: true)).foregroundStyle(Look.bone)
                 context.draw(
                     hint, at: CGPoint(x: place, y: y(part.strings.count - 1) - 42), anchor: .leading
                 )
@@ -182,8 +183,8 @@ struct PlayAlongView: View {
         let start = x(note.beat, now: beat, size)
         let fill = isNow ? Look.ink : color.opacity(isOver ? 0.25 : 1)
         let label = context.resolve(
-            Text(text).font(.system(size: height * 0.62, weight: .heavy, design: .rounded))
-                .foregroundStyle(.black.opacity(isOver ? 0.5 : 1)))
+            Text(text).font(.stage(height * 0.62))
+                .foregroundStyle(Look.onBright.opacity(isOver ? 0.5 : 1)))
         let width = max(label.measure(in: size).width + 14, height * 0.8)
 
         let tail = CGRect(

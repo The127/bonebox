@@ -1,3 +1,4 @@
+import BoneboxLook
 import SwiftUI
 
 /// Draws sheet music that moves towards you.
@@ -65,7 +66,7 @@ struct SheetMusic {
                 .foregroundStyle(Look.ink))
         context.draw(clef, at: CGPoint(x: space * 2, y: lines.y(isTreble ? -1 : 0)))
         if staff.clef == .trebleLow || staff.clef == .bassLow {
-            let eight = Text("8").font(.system(size: space * 1.1, weight: .semibold))
+            let eight = Text("8").font(.stage(space * 1.1))
                 .foregroundStyle(Look.ink)
             context.draw(eight, at: CGPoint(x: space * 2, y: lines.y(isTreble ? -8 : -6)))
         }
@@ -220,7 +221,7 @@ struct SheetMusic {
             }
         }
         if let top = symbol.heads.last {
-            let name = Text(top.name).font(.system(size: 15, weight: .semibold, design: .rounded))
+            let name = Text(top.name).font(.look(.body, isStrong: true))
                 .foregroundStyle(Look.soft)
             context.draw(name, at: CGPoint(x: x, y: lines.y(-4) + space * 5.4))
         }

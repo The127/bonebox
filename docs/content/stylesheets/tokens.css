@@ -1,0 +1,24 @@
+/* `just look` writes this from `app/look/tokens.json`. */
+
+:root {
+  --ground: #17161b;
+  --panel: #1f1e25;
+  --raised: #2b2933;
+  --line: #393642;
+  --ink: #f1ece1;
+  --soft: #b3adba;
+  --bone: #e9dfc8;
+  --on-bright: #17161b;
+  --record: #ff5a4d;
+  --warning: #ffb454;
+  --good: #79cfa0;
+  --guitar: #ff9f63;
+  --bass: #efcd62;
+  --violin: #c6a0ff;
+  --voice: #74b9ff;
+  --drums: #ff94b8;
+  --keys: #74d4cf;
+  --radius-small: 5px;
+  --radius-medium: 8px;
+  --radius-large: 12px;
+}

@@ -6,7 +6,7 @@ import Observation
 /// lives in the studio.
 @MainActor
 @Observable
-final class AppModel {
+package final class AppModel {
     /// Everything that changes all the time is 0 here and has a place of its own
     /// below, so that only the views that show it are drawn again.
     private(set) var status: Status?
@@ -57,7 +57,7 @@ final class AppModel {
     @ObservationIgnored private var tapping: Task<Void, Never>?
     @ObservationIgnored private var pointsPerBeatBeforeZoom: Double?
 
-    init(library: URL) {
+    package init(library: URL) {
         let saved = UserDefaults.standard.stringArray(forKey: Self.readsSheetKey)
         readsSheet = Set(saved?.compactMap(Instrument.init) ?? [.voice])
         do {
@@ -166,7 +166,7 @@ final class AppModel {
         }
     }
 
-    func runUntilCancelled() async {
+    package func runUntilCancelled() async {
         await connect()
         while !Task.isCancelled {
             refresh()
@@ -308,7 +308,7 @@ final class AppModel {
     }
 
     /// Letters without a note do nothing here, so that a slip never opens something.
-    private func playPiano(_ event: NSEvent) -> Bool {
+    func playPiano(_ event: NSEvent) -> Bool {
         guard let track = pianoTrack, !hasPopover, !PianoKeys.isOther(event.keyCode) else {
             return false
         }
@@ -673,6 +673,27 @@ final class AppModel {
             if steady != status { status = steady }
         } catch {
             problem = error.localizedDescription
+        }
+    }
+
+    /// Shows something that needs a guitar or a recording, for pictures. The next refresh
+    /// ends it.
+    func pretend(
+        beat: Double? = nil, level: Float? = nil, clips: [Int: [Song.Clip]] = [:],
+        status change: (inout Status) -> Void = { _ in }
+    ) {
+        if let beat { self.beat = beat }
+        if let level {
+            for _ in 0..<5 { inputMeters[liveTrack?.input.index ?? 0].update(peak: level) }
+        }
+        for (track, clips) in clips {
+            if let index = song.tracks.firstIndex(where: { $0.id == track }) {
+                song.tracks[index].clips = clips
+            }
+        }
+        if var status {
+            change(&status)
+            self.status = status
         }
     }
 

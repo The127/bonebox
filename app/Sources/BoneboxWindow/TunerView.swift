@@ -1,3 +1,4 @@
+import BoneboxLook
 import SwiftUI
 
 /// Shows the string you play and which way to turn its peg.
@@ -17,9 +18,9 @@ struct TunerView: View {
             VStack(spacing: 24) {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(string?.name ?? "–")
-                        .font(.system(size: 150, weight: .heavy, design: .rounded))
+                        .font(.stage(150))
                     if let string {
-                        Text("\(string.octave)").font(.system(size: 40, weight: .semibold))
+                        Text("\(string.octave)").font(.stage(40))
                             .foregroundStyle(Look.soft)
                     }
                 }
@@ -27,7 +28,7 @@ struct TunerView: View {
                 .foregroundStyle(tuner.isGood ? Look.good : Look.ink)
                 scale
                 Text(advice)
-                    .font(.system(size: 32, weight: .semibold))
+                    .font(.look(.readout))
                     .foregroundStyle(
                         tuner.isGood || (tuner.heard == nil && isDone)
                             ? Look.good : tuner.heard == nil ? Look.soft : Look.warning)
@@ -36,7 +37,7 @@ struct TunerView: View {
                     tuner.held == nil
                         ? "Click a peg to stay on that string." : "Click the peg again to let go."
                 )
-                .font(.system(size: 14))
+                .font(.look(.body))
                 .foregroundStyle(Look.soft)
             }
             .frame(width: 640)
@@ -69,7 +70,7 @@ struct TunerView: View {
                         model.send(.setTuning(track: track.id, tuning))
                     }
                 }
-                .buttonStyle(ChoiceButton(isUsed: isUsed, height: 40))
+                .buttonStyle(ChoiceButton(isUsed: isUsed))
             }
         }
     }

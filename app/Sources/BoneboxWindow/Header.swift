@@ -1,3 +1,4 @@
+import BoneboxLook
 import SwiftUI
 
 /// What is always there: where you are, the buttons that move the song, and your
@@ -13,8 +14,7 @@ struct Header: View {
                 } else {
                     HStack(spacing: 16) {
                         Segments(
-                            options: [(.song, "Song"), (.play, "Play")], used: model.room,
-                            height: 36
+                            [(.song, "Song"), (.play, "Play")], used: model.room
                         ) { model.room = $0 }
                         .help("Switch with N")
                         SongMenu(model: model)
@@ -62,7 +62,7 @@ struct Header: View {
         } label: {
             Image(systemName: model.isRecording ? "stop.fill" : "circle.fill")
         }
-        .buttonStyle(RoundButton(fill: Look.record, symbol: .black))
+        .buttonStyle(RoundButton(.record))
         .help(model.isRecording ? "Stop (R or Space)" : "Record (R)")
         .accessibilityLabel(model.isRecording ? "Stop recording" : "Record")
     }
@@ -86,8 +86,7 @@ struct Header: View {
             Image(systemName: "repeat")
         }
         .buttonStyle(
-            RoundButton(
-                fill: isOn ? Look.bone : Look.raised, symbol: isOn ? .black : Look.ink, size: 44)
+            RoundButton(isOn ? .on : .normal, size: 44)
         )
         .contextMenu {
             ForEach([1, 2, 4, 8, 16], id: \.self) { bars in
@@ -115,7 +114,7 @@ struct Header: View {
             }
             .fixedSize()
         }
-        .buttonStyle(BigButton(fill: Look.bone, text: .black))
+        .buttonStyle(BigButton(.filled))
         .fixedSize()
         .help("Turns what you just played into a take (K)")
     }
@@ -127,9 +126,7 @@ struct Header: View {
             if model.tunerIsOn { Text("Done") } else { Image(systemName: "tuningfork") }
         }
         .buttonStyle(
-            BigButton(
-                fill: model.tunerIsOn ? Look.bone : Look.raised,
-                text: model.tunerIsOn ? .black : Look.ink)
+            BigButton(model.tunerIsOn ? .filled : .normal)
         )
         .fixedSize()
         .help(model.tunerIsOn ? "Close the tuner (T)" : "Tune (T)")
@@ -142,7 +139,7 @@ private struct RecordingLabel: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 17, weight: .semibold))
+            .font(.look(.title))
             .lineLimit(1)
             .foregroundStyle(model.activity == .countingIn ? Look.soft : Look.record)
     }
@@ -169,9 +166,9 @@ private struct Position: View {
                     Text(model.activity == .countingIn ? "–" : "\(place.bar)")
                     Text(".\(place.beatInBar)").fontWeight(.medium).foregroundStyle(Look.soft)
                 }
-                .font(.system(size: 30, weight: .bold))
+                .font(.look(.readout))
                 .monospacedDigit()
-                Text(tempo).font(.system(size: 13)).monospacedDigit().foregroundStyle(Look.soft)
+                Text(tempo).font(.look(.small)).monospacedDigit().foregroundStyle(Look.soft)
             }
             .frame(width: 104, alignment: .leading)
             .contentShape(.rect)
@@ -223,7 +220,7 @@ private struct InputLevel: View {
                     Spacer(minLength: 0)
                     Text(verdict.word).foregroundStyle(verdict.color)
                 }
-                .font(.system(size: 12, weight: .medium))
+                .font(.look(.caption, isStrong: true))
                 .lineLimit(1)
                 LevelMeter(level: model.inputMeter)
             }

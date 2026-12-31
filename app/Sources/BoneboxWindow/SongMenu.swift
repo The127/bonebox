@@ -1,3 +1,4 @@
+import BoneboxLook
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -25,9 +26,9 @@ struct SongMenu: View {
         } label: {
             HStack(spacing: 6) {
                 Text(model.status?.song ?? "").lineLimit(1)
-                Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
+                Image(systemName: "chevron.down").font(.look(.caption, isStrong: true))
             }
-            .font(.system(size: 15, weight: .semibold))
+            .font(.look(.body, isStrong: true))
             .frame(minHeight: 44)
             .contentShape(.rect)
         }
@@ -37,15 +38,15 @@ struct SongMenu: View {
         .disabled(model.isRecording)
         .popover(isPresented: $model.showsExport) { ExportPopover(model: model) }
         .popover(isPresented: $model.showsRename) {
-            HStack(spacing: 12) {
-                TextField("Name", text: $model.typedName)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 240)
-                    .onSubmit { model.rename() }
-                Button("Rename") { model.rename() }
+            PopoverFrame("Rename") {
+                HStack(spacing: 12) {
+                    TextField("Name", text: $model.typedName)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 240)
+                        .onSubmit { model.rename() }
+                    Button("Rename") { model.rename() }
+                }
             }
-            .font(.system(size: 15))
-            .padding(18)
         }
     }
 }

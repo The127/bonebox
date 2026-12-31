@@ -1,3 +1,4 @@
+import BoneboxLook
 import SwiftUI
 
 /// Where the parts of an instrument's head are, in a box of 300 by 470.
@@ -136,7 +137,8 @@ struct TunerHead: View {
             }
         }
         let nut = CGRect(x: neck.minX - 3, y: shape.nut - 4, width: neck.width + 6, height: 8)
-        context.fill(Path(roundedRect: nut, cornerRadius: 2), with: .color(Look.bone))
+        context.fill(
+            Path(roundedRect: nut, cornerRadius: Look.Radius.small), with: .color(Look.bone))
     }
 
     private func draw(string: Int, at time: Double, in context: GraphicsContext) {
@@ -174,8 +176,8 @@ struct TunerHead: View {
             hold(isHeld ? nil : index)
         } label: {
             Text(string.name)
-                .font(.system(size: 19, weight: .bold, design: .rounded))
-                .foregroundStyle(string.inTune || isHeard ? .black : Look.ink)
+                .font(.look(.title))
+                .foregroundStyle(string.inTune || isHeard ? Look.onBright : Look.ink)
                 .frame(width: 50, height: 50)
                 .background(
                     string.inTune ? Look.good : isHeard ? color : Look.raised, in: .circle
@@ -184,7 +186,7 @@ struct TunerHead: View {
                 .overlay(alignment: .bottomTrailing) {
                     if string.inTune {
                         Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(.black, Look.ink)
+                            .foregroundStyle(Look.onBright, Look.ink)
                     }
                 }
                 .contentShape(.circle)

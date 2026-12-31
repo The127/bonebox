@@ -1,3 +1,4 @@
+import BoneboxLook
 import SwiftUI
 
 /// A part of the song, like a verse. It starts at a marker and goes until the next
@@ -67,13 +68,13 @@ struct SectionStrip: View {
             model.go(to: section)
         } label: {
             Text(model.song.markers.isEmpty ? "Press M where a new part starts" : section.name)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.look(.small, isStrong: true))
                 .lineLimit(1)
-                .foregroundStyle(isLooped ? .black : isHere ? Look.ink : Look.soft)
+                .foregroundStyle(isLooped ? Look.onBright : isHere ? Look.ink : Look.soft)
                 .padding(.horizontal, 10)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 .background(isLooped ? Look.bone : isHere ? Look.line : Look.raised)
-                .clipShape(.rect(cornerRadius: 7))
+                .clipShape(.rect(cornerRadius: Look.Radius.medium))
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -96,7 +97,7 @@ struct SectionStrip: View {
         return Button(marker == nil ? "+ Section" : "Rename") {
             if let marker { model.openNaming(of: marker) } else { model.addSection() }
         }
-        .buttonStyle(BigButton(height: 32))
+        .buttonStyle(BigButton(height: .small))
         .frame(width: 92, alignment: .trailing)
         .help(marker == nil ? "Starts a new section at the playhead (M)" : "Names this section")
         .popover(
@@ -130,8 +131,7 @@ private struct SectionPopover: View {
     ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("What starts here?").font(.system(size: 18, weight: .semibold))
+        PopoverFrame("What starts here?") {
             ForEach(Self.names, id: \.self) { row in
                 HStack(spacing: 8) {
                     ForEach(row, id: \.self) { name in
@@ -147,12 +147,8 @@ private struct SectionPopover: View {
                 Button("Remove section") {
                     if let marker = model.namedMarker { model.remove(marker) }
                 }
-                .buttonStyle(BigButton(height: 36))
+                .buttonStyle(BigButton(height: .medium))
             }
         }
-        .font(.system(size: 15))
-        .foregroundStyle(Look.ink)
-        .padding(20)
-        .background(Look.panel)
     }
 }

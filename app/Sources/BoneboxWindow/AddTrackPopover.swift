@@ -1,3 +1,4 @@
+import BoneboxLook
 import SwiftUI
 
 /// Asks what a new track is for. The answer decides its sound, its input and
@@ -6,8 +7,7 @@ struct AddTrackPopover: View {
     let model: AppModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("What is the track for?").font(.system(size: 18, weight: .semibold))
+        PopoverFrame("What is the track for?") {
             HStack(spacing: 12) {
                 ForEach(Instrument.allCases, id: \.self) { instrument in
                     Button {
@@ -18,19 +18,16 @@ struct AddTrackPopover: View {
                                 instrument: instrument, color: Look.color(of: instrument)
                             )
                             .frame(width: 60, height: 110)
-                            Text(instrument.name).font(.system(size: 16, weight: .semibold))
-                            Text(instrument.hint).font(.system(size: 13)).foregroundStyle(Look.soft)
+                            Text(instrument.name).font(.look(.title))
+                            Text(instrument.hint).font(.look(.small)).foregroundStyle(Look.soft)
                         }
                         .frame(width: 128, height: 188)
-                        .background(Look.raised, in: .rect(cornerRadius: 14))
+                        .background(Look.raised, in: .rect(cornerRadius: Look.Radius.large))
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
                 }
             }
         }
-        .foregroundStyle(Look.ink)
-        .padding(22)
-        .background(Look.panel)
     }
 }

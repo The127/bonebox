@@ -5,7 +5,7 @@ site_url = "https://the127.github.io/bonebox/"
 repo_url = "https://github.com/The127/bonebox"
 repo_name = "The127/bonebox"
 docs_dir = "docs/content"
-extra_css = ["stylesheets/bonebox.css"]
+extra_css = ["stylesheets/tokens.css", "stylesheets/bonebox.css"]
 nav = [
   { "Start" = [
     { "What is bonebox" = "index.md" },
@@ -33,6 +33,7 @@ nav = [
   { "Background" = [
     { "Why you hear a delay" = "delay.md" },
     { "How it is built" = "architecture.md" },
+    { "How bonebox looks" = "look.md" },
     { "What comes next" = "plans.md" },
     { "Work on bonebox" = "development.md" },
   ] },

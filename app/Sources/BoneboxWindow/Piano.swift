@@ -1,4 +1,5 @@
 import AppKit
+import BoneboxLook
 import Carbon.HIToolbox
 import SwiftUI
 
@@ -86,8 +87,8 @@ struct PianoView: View {
                 Button("+") { model.changeOctave(by: 1) }
                     .help("One octave higher (Up)").accessibilityLabel("One octave higher")
             }
-            .font(.system(size: 14))
-            .buttonStyle(BigButton(height: 36))
+            .font(.look(.body))
+            .buttonStyle(BigButton(height: .medium))
             GeometryReader { space in
                 Canvas { context, size in draw(in: context, size: size) }
                     .gesture(
@@ -127,16 +128,17 @@ struct PianoView: View {
             let frame = frame(of: step, in: size)
             let shape = Path(
                 roundedRect: frame,
-                cornerRadii: .init(bottomLeading: 6, bottomTrailing: 6))
+                cornerRadii: .init(
+                    bottomLeading: Look.Radius.small, bottomTrailing: Look.Radius.small))
             context.fill(shape, with: .color(isHeld ? color : isBlack ? Look.ground : Look.ink))
             if isBlack { context.stroke(shape, with: .color(Look.line)) }
             let label = Text(PianoKeys.label(for: step))
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(isBlack && !isHeld ? Look.ink : .black)
+                .font(.look(.body, isStrong: true))
+                .foregroundStyle(isBlack && !isHeld ? Look.ink : Look.onBright)
             context.draw(label, at: CGPoint(x: frame.midX, y: frame.maxY - 18))
             if step % 12 == 0 {
                 let octave = Text("C\((model.lowestPitch + step) / 12 - 1)")
-                    .font(.system(size: 12)).foregroundStyle(.black.opacity(0.6))
+                    .font(.look(.caption)).foregroundStyle(Look.onBright.opacity(0.6))
                 context.draw(octave, at: CGPoint(x: frame.midX, y: frame.maxY - 40))
             }
         }

@@ -1,3 +1,4 @@
+import BoneboxLook
 import SwiftUI
 
 /// Everything about the track that you clicked. The tabs stay in place, so nothing
@@ -11,10 +12,10 @@ struct TrackPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 22) {
-                Text(track.name).font(.system(size: 16, weight: .semibold)).lineLimit(1)
+                Text(track.name).font(.look(.title)).lineLimit(1)
                     .frame(width: 222, alignment: .leading)
                 ForEach(model.tabs, id: \.self) { tab in
-                    TabButton(name: tab.name, isUsed: tab == model.tab) { model.open(tab) }
+                    TabButton(tab.name, isUsed: tab == model.tab) { model.open(tab) }
                 }
                 Spacer()
                 TrackMenu(model: model, track: track)
@@ -51,28 +52,6 @@ enum PanelTab {
     }
 }
 
-private struct TabButton: View {
-    let name: String
-    let isUsed: Bool
-    let open: () -> Void
-
-    var body: some View {
-        Button(action: open) {
-            Text(name)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(isUsed ? Look.ink : Look.soft)
-                .padding(.horizontal, 6)
-                .frame(maxHeight: .infinity)
-                .overlay(alignment: .bottom) {
-                    (isUsed ? Look.ink : .clear).frame(height: 2)
-                }
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isUsed ? .isSelected : [])
-    }
-}
-
 /// What you rarely need, and what takes something away.
 private struct TrackMenu: View {
     let model: AppModel
@@ -102,7 +81,7 @@ private struct TrackMenu: View {
                 .disabled((model.status?.tracks.count ?? 0) < 2)
         } label: {
             Image(systemName: "ellipsis")
-                .font(.system(size: 17, weight: .bold))
+                .font(.look(.title))
                 .foregroundStyle(Look.soft)
                 .frame(width: 44, height: 44)
                 .contentShape(.rect)
@@ -144,16 +123,16 @@ private struct SoundTab: View {
                             )
                         })
                 } else {
-                    PanelSlider(name: "Gain", value: track.gain) {
+                    NamedSlider("Gain", value: track.gain) {
                         model.send(.setGain(track: track.id, $0))
                     }
                 }
-                PanelSlider(name: "Volume", value: track.volume) {
+                NamedSlider("Volume", value: track.volume) {
                     model.send(.setVolume(track: track.id, $0))
                 }
                 if hasInput {
                     Text("Changes also apply to what you already recorded.")
-                        .font(.system(size: 13)).foregroundStyle(Look.soft)
+                        .font(.look(.small)).foregroundStyle(Look.soft)
                 }
             }
             .frame(maxWidth: 560, alignment: .leading)
@@ -184,7 +163,7 @@ private struct InputSettings: View {
                 Text("Plugged into")
                 Spacer()
                 Segments(
-                    options: [(Socket.one, "Input 1"), (.two, "Input 2")], used: track.input
+                    [(Socket.one, "Input 1"), (.two, "Input 2")], used: track.input
                 ) { model.send(.setInput(track: track.id, $0)) }
             }
             HStack {
@@ -208,9 +187,9 @@ private struct InputSettings: View {
                 PeakReadout(level: model.inputMeters[track.input.index]) { model.resetMeters() }
                     .fixedSize()
             }
-            .font(.system(size: 13))
+            .font(.look(.small))
         }
-        .font(.system(size: 14))
+        .font(.look(.body))
     }
 
     private var advice: String {
@@ -222,29 +201,6 @@ private struct InputSettings: View {
         guard let connected = model.status?.connected else { return "Not connected" }
         guard let delay = connected.delay else { return connected.interface }
         return "\(connected.interface), \(Int(delay.totalMs.rounded())) ms delay"
-    }
-}
-
-/// A slider with its name and value.
-struct PanelSlider: View {
-    let name: String
-    let value: Float
-    let change: (Float) -> Void
-
-    var body: some View {
-        HStack(spacing: 16) {
-            Text(name).frame(width: 54, alignment: .leading)
-            Slider(value: Binding(get: { value }, set: change), in: 0...10) { Text(name) }
-                .labelsHidden()
-                .controlSize(.large)
-                .tint(Look.soft)
-            Text(value, format: .number.precision(.fractionLength(1)))
-                .monospacedDigit()
-                .foregroundStyle(Look.soft)
-                .frame(width: 32, alignment: .trailing)
-        }
-        .font(.system(size: 14))
-        .frame(minHeight: 28)
     }
 }
 
@@ -282,7 +238,7 @@ private struct NotesTab: View {
                 .buttonStyle(BigButton())
             }
         }
-        .font(.system(size: 14))
+        .font(.look(.body))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .contentShape(.rect)
         .dropDestination(for: URL.self) { files, _ in
@@ -309,13 +265,13 @@ private struct TakesTab: View {
                     }
                     if clip.takes.count == 1 {
                         Text("Record here again to get another take to choose from.")
-                            .font(.system(size: 13)).foregroundStyle(Look.soft).padding(.top, 6)
+                            .font(.look(.small)).foregroundStyle(Look.soft).padding(.top, 6)
                     }
                 }
             }
         } else {
             Text("Nothing recorded on this track yet. Press R to start.")
-                .font(.system(size: 14)).foregroundStyle(Look.soft)
+                .font(.look(.body)).foregroundStyle(Look.soft)
         }
     }
 
@@ -325,17 +281,19 @@ private struct TakesTab: View {
             model.send(.chooseTake(clip: clip.id, take: take.id))
         } label: {
             HStack(spacing: 14) {
-                Text("Take \(number)").font(.system(size: 14, weight: .semibold))
+                Text("Take \(number)").font(.look(.body, isStrong: true))
                     .frame(width: 60, alignment: .leading)
                 Waveform(peaks: take.peaks, color: isPlaying ? color : Look.soft.opacity(0.6))
                 Text(isPlaying ? "In the song" : "")
-                    .font(.system(size: 13)).frame(width: 76, alignment: .trailing)
+                    .font(.look(.small)).frame(width: 76, alignment: .trailing)
                 TakePeak(take: take)
             }
             .foregroundStyle(isPlaying ? Look.ink : Look.soft)
             .padding(.horizontal, 14)
             .frame(height: 44)
-            .background(isPlaying ? Look.line : Look.ground, in: .rect(cornerRadius: 10))
+            .background(
+                isPlaying ? Look.line : Look.ground, in: .rect(cornerRadius: Look.Radius.medium)
+            )
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -355,7 +313,7 @@ private struct TakePeak: View {
         let decibels = MeterLevel.decibels(of: peak).formatted(
             .number.precision(.fractionLength(0)))
         Text(isOver ? "Too loud" : "\(decibels) dB")
-            .font(.system(size: 13, weight: isOver ? .semibold : .regular))
+            .font(.look(.small, isStrong: isOver))
             .monospacedDigit()
             .foregroundStyle(isOver ? Look.record : Look.soft)
             .frame(width: 64, alignment: .trailing)
@@ -363,41 +321,5 @@ private struct TakePeak: View {
                 isOver
                     ? "It was louder than the interface can take in where the wave is red."
                     : "The highest peak")
-    }
-}
-
-/// Puts views next to each other and starts a new line when one is full.
-struct Flow: Layout {
-    var spacing: Double
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let places = places(of: subviews, width: proposal.width ?? .infinity)
-        return CGSize(
-            width: places.map(\.maxX).max() ?? 0, height: places.map(\.maxY).max() ?? 0)
-    }
-
-    func placeSubviews(
-        in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
-    ) {
-        for (view, place) in zip(subviews, places(of: subviews, width: bounds.width)) {
-            view.place(
-                at: CGPoint(x: bounds.minX + place.minX, y: bounds.minY + place.minY),
-                proposal: ProposedViewSize(place.size))
-        }
-    }
-
-    private func places(of views: Subviews, width: Double) -> [CGRect] {
-        var next = CGPoint.zero
-        var lineHeight = 0.0
-        return views.map { view in
-            let size = view.sizeThatFits(.unspecified)
-            if next.x > 0, next.x + size.width > width {
-                next = CGPoint(x: 0, y: next.y + lineHeight + spacing)
-                lineHeight = 0
-            }
-            defer { next.x += size.width + spacing }
-            lineHeight = max(lineHeight, size.height)
-            return CGRect(origin: next, size: size)
-        }
     }
 }

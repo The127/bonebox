@@ -1,3 +1,4 @@
+import BoneboxLook
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -22,9 +23,9 @@ struct BeatTab: View {
                 Button("Add a beat at bar \((model.status?.playheadBar ?? 0) + 1)") {
                     model.addGroove(on: track.id)
                 }
-                .buttonStyle(BigButton(fill: Look.bone, text: .black))
+                .buttonStyle(BigButton(.filled))
             }
-            .font(.system(size: 14))
+            .font(.look(.body))
         }
     }
 
@@ -33,13 +34,13 @@ struct BeatTab: View {
             Flow(spacing: 6) {
                 ForEach(Style.allCases, id: \.self) { style in
                     Button(style.name) { model.send(.setStyle(groove: groove.id, style)) }
-                        .buttonStyle(BigButton(height: 34))
+                        .buttonStyle(BigButton(height: .small))
                         .help("Starts over with this beat")
                 }
             }
             row("Length") {
                 Segments(
-                    options: [(1, "1 bar"), (2, "2 bars")], used: groove.pattern.bars, height: 28
+                    [(1, "1 bar"), (2, "2 bars")], used: groove.pattern.bars
                 ) { model.send(.setPatternBars(groove: groove.id, $0)) }
             }
             row("Plays") {
@@ -57,9 +58,9 @@ struct BeatTab: View {
                 Button("Copy after") { model.repeatGroove(groove, on: track.id) }
                     .help("Puts a copy behind it, which you can change on its own.")
             }
-            .buttonStyle(BigButton(height: 34))
+            .buttonStyle(BigButton(height: .small))
         }
-        .font(.system(size: 14))
+        .font(.look(.body))
     }
 
     private func row(_ name: String, @ViewBuilder content: () -> some View) -> some View {
@@ -114,17 +115,18 @@ private struct StepGrid: View {
         return Button {
             model.send(.setHit(groove: groove.id, drum, beat: beat, strength: next))
         } label: {
-            RoundedRectangle(cornerRadius: 5)
+            RoundedRectangle(cornerRadius: Look.Radius.small)
                 .fill(isStrongBeat ? Look.raised : Look.ground)
                 .overlay {
                     if strength > 0 {
-                        RoundedRectangle(cornerRadius: 5)
+                        RoundedRectangle(cornerRadius: Look.Radius.small)
                             .fill(Look.color(of: .drums).opacity(0.25 + strength * 0.75))
                     }
                 }
                 .overlay {
                     if step == playingStep {
-                        RoundedRectangle(cornerRadius: 5).fill(.white.opacity(0.25))
+                        RoundedRectangle(cornerRadius: Look.Radius.small).fill(
+                            Look.ink.opacity(0.25))
                     }
                 }
                 .contentShape(.rect)
@@ -171,7 +173,7 @@ private struct DrumLabel: View {
             .help(ownFile == nil ? "Use a sound file of your own" : "Go back to the kit")
             .accessibilityLabel(ownFile == nil ? "Load a sound file" : "Remove the sound file")
         }
-        .font(.system(size: 13))
+        .font(.look(.small))
         .frame(width: 118)
         .dropDestination(for: URL.self) { files, _ in
             guard let file = files.first else { return false }

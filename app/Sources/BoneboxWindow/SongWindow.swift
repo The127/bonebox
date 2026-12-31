@@ -1,17 +1,20 @@
+import BoneboxLook
 import SwiftUI
 
 /// The whole window. There are two rooms: the song, where you build it, and the one
 /// where you play. Recording happens in the second one, and the tuner covers both.
-struct SongWindow: View {
-    @Bindable var model: AppModel
+package struct SongWindow: View {
+    @Bindable private var model: AppModel
 
-    var body: some View {
+    package init(model: AppModel) { self.model = model }
+
+    package var body: some View {
         VStack(spacing: 0) {
             Header(model: model)
             notice
             if let note = model.status?.note, !model.isRecording {
-                Notice(text: note) {
-                    Button("OK") { model.send(.closeNote) }.buttonStyle(BigButton(height: 36))
+                Notice(note) {
+                    Button("OK") { model.send(.closeNote) }.buttonStyle(BigButton(height: .medium))
                 }
             }
             if let export = model.status?.export, !model.isRecording {
@@ -45,39 +48,21 @@ struct SongWindow: View {
 
     @ViewBuilder private var notice: some View {
         if let problem = model.problem ?? model.status?.problem {
-            Notice(text: problem) {
+            Notice(problem) {
                 if model.status?.connected == nil {
                     Button("Connect") { Task { await model.connect() } }
-                        .buttonStyle(BigButton(fill: Look.bone, text: .black))
+                        .buttonStyle(BigButton(.filled))
                 }
             }
         } else if let input = model.betterInput, !model.isRecording {
             Notice(
-                text:
-                    "The sound comes from input \(input.index + 1), but this track listens to input \(input.other.index + 1)."
+                "The sound comes from input \(input.index + 1), but this track listens to input \(input.other.index + 1)."
             ) {
                 Button("Use input \(input.index + 1)") {
                     if let track = model.liveTrack { model.send(.setInput(track: track.id, input)) }
                 }
-                .buttonStyle(BigButton(fill: Look.bone, text: .black))
+                .buttonStyle(BigButton(.filled))
             }
         }
-    }
-}
-
-private struct Notice<Action: View>: View {
-    let text: String
-    @ViewBuilder let action: Action
-
-    var body: some View {
-        HStack(spacing: 14) {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Look.warning)
-            Text(text).font(.system(size: 14))
-            Spacer()
-            action
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 10)
-        .background(Look.raised)
     }
 }

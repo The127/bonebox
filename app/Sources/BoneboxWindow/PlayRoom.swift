@@ -1,3 +1,4 @@
+import BoneboxLook
 import SwiftUI
 
 /// Where you play. It's big enough to read from where you stand with your
@@ -55,7 +56,7 @@ private struct BigCount: View {
         let place = SongPlace(beat: model.beat)
         VStack(spacing: 24) {
             Text("\(model.activity == .countingIn ? place.beatInBar : place.bar)")
-                .font(.system(size: 190, weight: .heavy, design: .rounded))
+                .font(.stage(190))
                 .monospacedDigit()
                 .frame(height: 170)
             HStack(spacing: 16) {
@@ -102,23 +103,23 @@ private struct PlayBar: View {
                         model.send(.setTuning(track: track.id, tuning))
                         model.send(.setTuner(true))
                     }
-                    .buttonStyle(BigButton(fill: Look.bone, text: .black))
+                    .buttonStyle(BigButton(.filled))
                     .fixedSize()
                     .help(
                         "This goes lower than your tuning. Changes the tab and opens the tuner.")
                 }
                 Segments(
-                    options: [
+                    [
                         (false, track.instrument.hasFrets ? "Tab" : "Names"), (true, "Sheet"),
                     ],
-                    used: model.readsSheet.contains(track.instrument), height: 36
+                    used: model.readsSheet.contains(track.instrument)
                 ) { _ in model.toggleSheet(for: track.instrument) }
                 OnOffButton(
-                    name: "Highlight", isOn: model.status?.highlightedTrack == track.id,
+                    "Highlight", isOn: model.status?.highlightedTrack == track.id,
                     help: "This track stands out, and the others step back (H)"
                 ) { model.toggleHighlight(track.id) }
                 OnOffButton(
-                    name: "App plays it", isOn: track.playsNotes,
+                    "App plays it", isOn: track.playsNotes,
                     help: "The app plays these notes where you recorded nothing"
                 ) { model.send(.setPlaysNotes(track: track.id, !track.playsNotes)) }
             }
@@ -143,26 +144,9 @@ private struct PlayerButton: View {
                 Text(player.name).foregroundStyle(isUsed ? Look.ink : Look.soft)
             }
         }
-        .buttonStyle(BigButton(fill: isUsed ? Look.line : .clear))
+        .buttonStyle(BigButton(isUsed ? .chosen : .quiet))
         .fixedSize()
         .accessibilityAddTraits(isUsed ? .isSelected : [])
-    }
-}
-
-private struct OnOffButton: View {
-    let name: String
-    let isOn: Bool
-    let help: String
-    let change: () -> Void
-
-    var body: some View {
-        Button(name, action: change)
-            .buttonStyle(
-                BigButton(fill: isOn ? Look.bone : Look.raised, text: isOn ? .black : Look.ink)
-            )
-            .fixedSize()
-            .help(help)
-            .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 
@@ -176,7 +160,7 @@ private struct WhatsNext: View {
             Spacer()
             Text(next).foregroundStyle(Look.soft).monospacedDigit()
         }
-        .font(.system(size: 20, weight: .semibold))
+        .font(.look(.heading))
         .lineLimit(1)
         .padding(.horizontal, 24)
         .frame(height: 60)

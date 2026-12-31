@@ -1,3 +1,4 @@
+import BoneboxLook
 import SwiftUI
 
 /// Draws the loudness of a recording over time. The places where the interface

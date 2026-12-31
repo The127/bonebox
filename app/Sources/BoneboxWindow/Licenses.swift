@@ -1,3 +1,4 @@
+import BoneboxLook
 import SwiftUI
 
 /// Something that is part of the app, and what you may do with it. The build writes
@@ -21,20 +22,22 @@ struct License: Decodable, Identifiable {
 
 @MainActor
 @Observable
-final class LicenseList {
+package final class LicenseList {
     let licenses: [License]
     var chosen: License.ID?
 
-    init(file: URL? = Bundle.main.url(forResource: "Licenses", withExtension: "json")) {
+    package init(file: URL? = Bundle.main.url(forResource: "Licenses", withExtension: "json")) {
         licenses = License.all(in: file)
         chosen = licenses.first?.id
     }
 }
 
-struct LicensesView: View {
-    @Bindable var list: LicenseList
+package struct LicensesView: View {
+    @Bindable private var list: LicenseList
 
-    var body: some View {
+    package init(list: LicenseList) { self.list = list }
+
+    package var body: some View {
         HStack(spacing: 0) {
             ScrollView {
                 VStack(spacing: 2) {
@@ -66,14 +69,14 @@ struct LicensesView: View {
             list.chosen = license.id
         } label: {
             VStack(alignment: .leading, spacing: 2) {
-                Text(license.name).font(.system(size: 14, weight: .semibold))
-                Text(license.license).font(.system(size: 12)).foregroundStyle(Look.soft)
+                Text(license.name).font(.look(.body, isStrong: true))
+                Text(license.license).font(.look(.caption)).foregroundStyle(Look.soft)
             }
             .lineLimit(1)
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(isChosen ? Look.line : .clear, in: .rect(cornerRadius: 8))
+            .background(isChosen ? Look.line : .clear, in: .rect(cornerRadius: Look.Radius.medium))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -93,7 +96,7 @@ private struct LicenseText: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(license.name).font(.system(size: 22, weight: .bold))
+                    Text(license.name).font(.look(.heading))
                     if !origin.isEmpty { Text(origin).foregroundStyle(Look.soft) }
                     if let url = URL(string: license.url) {
                         Link(license.url, destination: url).tint(Look.bone)
@@ -101,11 +104,11 @@ private struct LicenseText: View {
                 }
                 if !license.note.isEmpty { Text(license.note) }
                 Text(license.text)
-                    .font(.system(size: 12, design: .monospaced))
+                    .font(.look(.caption).monospaced())
                     .foregroundStyle(Look.soft)
                     .padding(.top, 6)
             }
-            .font(.system(size: 14))
+            .font(.look(.body))
             .textSelection(.enabled)
             .padding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -114,12 +117,12 @@ private struct LicenseText: View {
 }
 
 /// Opens the list of everything that is part of the app.
-struct LicensesButton: View {
-    static let window = "licenses"
+package struct LicensesButton: View {
+    package static let window = "licenses"
 
     @Environment(\.openWindow) private var openWindow
 
-    var body: some View {
+    package var body: some View {
         Button("Licenses") { openWindow(id: Self.window) }
     }
 }

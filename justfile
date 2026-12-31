@@ -12,7 +12,7 @@ setup:
 # Build the app into target/Bonebox.app.
 build:
     cargo build --release -p bonebox-ffi
-    swift build --package-path app -c release -Xlinker -L{{justfile_directory()}}/target/release
+    swift build --package-path app -c release --product Bonebox -Xlinker -L{{justfile_directory()}}/target/release
     rm -rf {{app}}
     mkdir -p {{app}}/Contents/MacOS {{app}}/Contents/Resources
     cp app/bundle/Bonebox.icns {{app}}/Contents/Resources/
@@ -20,6 +20,21 @@ build:
     python3 app/licenses/make-licenses.py {{app}}/Contents/Resources/Licenses.json
     cp app/.build/release/Bonebox {{app}}/Contents/MacOS/
     codesign --force --sign - {{app}}
+
+# Write the colours and sizes again after you changed `app/look/tokens.json`.
+look:
+    python3 app/look/make-look.py
+    swift format --in-place app/Sources/BoneboxLook/Tokens.swift
+
+# Take a picture of every important view of the app.
+pictures folder="target/pictures":
+    cargo build --release -p bonebox-ffi
+    swift build --package-path app --product Pictures -Xlinker -L{{justfile_directory()}}/target/release
+    app/.build/debug/Pictures {{folder}} app/demo/night-drive.mid
+
+# Take the pictures of the documentation again.
+docs-pictures: (pictures "target/docs-pictures")
+    for name in song takes play record piano drums tuner export look; do sips -Z 2000 target/docs-pictures/$name.png --out docs/content/images/$name.png >/dev/null; done
 
 # Draw the icon again after you changed `app/icon/make-icon.swift`.
 icon:
@@ -43,6 +58,8 @@ lint:
     cargo fmt --all --check
     cargo clippy --workspace --all-targets -- -D warnings
     swift format lint --strict --recursive app/Package.swift app/Sources app/icon
+    python3 app/look/make-look.py --check
+    app/look/check-look.sh
     editorconfig-checker
 
 # Format the code in place.
