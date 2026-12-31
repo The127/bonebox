@@ -8,12 +8,12 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-bonebox-drums = { version = "0.1.0", path = "../drums" }
+bonebox-drums = { path = "../drums" }
 bonebox-engine = { path = "../engine" }
-bonebox-export = { version = "0.1.0", path = "../export" }
-bonebox-notes = { version = "0.1.0", path = "../notes" }
-bonebox-project = { version = "0.1.0", path = "../project" }
-bonebox-synth = { version = "0.1.0", path = "../synth" }
+bonebox-export = { path = "../export" }
+bonebox-notes = { path = "../notes" }
+bonebox-project = { path = "../project" }
+bonebox-synth = { path = "../synth" }
 serde = { version = "1.0.230", features = ["derive"] }
 
 [dev-dependencies]

@@ -67,28 +67,35 @@ package: build licenses
 licenses:
     cargo about generate --fail --manifest-path crates/ffi/Cargo.toml -o target/THIRD-PARTY.txt about.hbs
 
-# Fail if the version of the app isn't the one of the tag.
-check-version tag:
-    test "{{tag}}" = "v$(plutil -extract CFBundleShortVersionString raw app/bundle/Info.plist)"
-
-# Print what is new since the last release.
-release-notes tag:
+# Print the Homebrew cask for a packed release.
+cask version sha256:
     #!/usr/bin/env bash
-    set -euo pipefail
-    last=$(git describe --tags --abbrev=0 --match 'v*' "{{tag}}^" 2>/dev/null || true)
-    commits=$(git log --reverse --format=%s "${last:+$last..}{{tag}}")
-    section() {
-        local lines
-        lines=$(grep -E "^$1(\([^)]*\))?!?: " <<<"$commits" | sed -E 's/^[^:]*: /- /') || return 0
-        printf '## %s\n\n%s\n\n' "$2" "$lines"
-    }
-    section feat "New"
-    section fix "Fixed"
-    cat <<'NOTES'
-    ## Install
+    cat <<'CASK' | sed 's/VERSION/{{version}}/; s/SHA256/{{sha256}}/'
+    # The release workflow of The127/bonebox writes this file. Don't edit it here.
+    cask "bonebox" do
+      version "VERSION"
+      sha256 "SHA256"
 
-    You need a Mac with an M series chip and macOS 26 or later. Unpack `Bonebox.zip` and
-    move the app to your Applications folder. macOS blocks it the first time, because it
-    isn't signed with a paid developer account. Open System Settings, go to Privacy &
-    Security and click "Open Anyway".
-    NOTES
+      url "https://github.com/The127/bonebox/releases/download/v#{version}/Bonebox.zip"
+      name "Bonebox"
+      desc "Play and record your own songs"
+      homepage "https://github.com/The127/bonebox"
+
+      livecheck do
+        skip "Written on every release"
+      end
+
+      depends_on arch: :arm64
+      depends_on macos: ">= :tahoe"
+
+      app "Bonebox.app"
+
+      # macOS blocks a downloaded app that isn't signed with a paid developer account.
+      postflight do
+        system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{appdir}/Bonebox.app"]
+      end
+
+      # The songs in ~/Music/Bonebox always stay.
+      zap trash: "~/Library/Preferences/dev.bonebox.app.plist"
+    end
+    CASK

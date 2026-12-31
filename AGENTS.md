@@ -92,11 +92,11 @@ trailing period, with the crate or `app` as the scope. Sign it off with
 
 ## Releases
 
-- Work goes straight to `main`. A tag like `v0.2.0` builds the app on GitHub and
-  publishes it.
-- Before you tag, raise the version in `app/bundle/Info.plist` and `Cargo.toml`. The
-  release fails if the tag and `Info.plist` differ.
-- The notes of a release are the `feat` and `fix` commits since the last one, so a commit
-  message has to make sense to someone who only uses the app.
+- Work goes straight to `main`. release-please keeps a pull request open that raises the
+  version and writes the changelog. Merging it builds the app, signs its checksum,
+  publishes it and updates the cask in `The127/homebrew-tap`.
+- The changelog is made of the `feat` and `fix` commits, so a commit message has to make
+  sense to someone who only uses the app.
 - The workflows run on GitHub's machines. The repository is public, so a pull request
-  could run any code on a machine of our own.
+  could run any code on a machine of our own. A Mac there can take a few minutes to
+  start.

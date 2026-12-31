@@ -17,12 +17,29 @@ instrument can have notes that you play along to.
 
 You need a Mac with an M series chip, macOS 26 or later and a USB audio interface.
 
-First, download `Bonebox.zip` from the
-[latest release](https://github.com/The127/bonebox/releases/latest), unpack it and move
-the app to your Applications folder. Then open it. macOS blocks it the first time,
-because it isn't signed with a paid developer account. Open System Settings, go to
-Privacy & Security and click "Open Anyway". Finally, turn the Mac's volume down and
-allow the microphone. macOS counts the audio interface as one.
+Install it with [Homebrew](https://brew.sh):
+
+```sh
+brew install --cask the127/tap/bonebox
+```
+
+Then open it, turn the Mac's volume down and allow the microphone. macOS counts the
+audio interface as one.
+
+You can also download `Bonebox.zip` from the
+[latest release](https://github.com/The127/bonebox/releases/latest). macOS blocks the
+app the first time then, because it isn't signed with a paid developer account. Open
+System Settings, go to Privacy & Security and click "Open Anyway".
+
+The checksum of every release is signed by the workflow that built it. To check a
+download, get `SHA256SUMS` and `SHA256SUMS.sigstore.json` too and run:
+
+```sh
+cosign verify-blob SHA256SUMS --bundle SHA256SUMS.sigstore.json \
+  --certificate-identity https://github.com/The127/bonebox/.github/workflows/release.yaml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+shasum -a 256 -c SHA256SUMS
+```
 
 ## Build it yourself
 

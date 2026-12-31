@@ -25,7 +25,7 @@ dependencies = [
 
 [[package]]
 name = "bonebox-drums"
-version = "0.1.0"
+version = "0.0.0"
 dependencies = [
  "bonebox-project",
  "hound",
@@ -34,7 +34,7 @@ dependencies = [
 
 [[package]]
 name = "bonebox-engine"
-version = "0.1.0"
+version = "0.0.0"
 dependencies = [
  "assert_no_alloc",
  "objc2-core-audio",
@@ -45,7 +45,7 @@ dependencies = [
 
 [[package]]
 name = "bonebox-export"
-version = "0.1.0"
+version = "0.0.0"
 dependencies = [
  "hound",
  "mp3lame-encoder",
@@ -58,7 +58,7 @@ dependencies = [
 
 [[package]]
 name = "bonebox-ffi"
-version = "0.1.0"
+version = "0.0.0"
 dependencies = [
  "bonebox-studio",
  "serde_json",
@@ -66,7 +66,7 @@ dependencies = [
 
 [[package]]
 name = "bonebox-notes"
-version = "0.1.0"
+version = "0.0.0"
 dependencies = [
  "bonebox-project",
  "midly",
@@ -75,7 +75,7 @@ dependencies = [
 
 [[package]]
 name = "bonebox-project"
-version = "0.1.0"
+version = "0.0.0"
 dependencies = [
  "hound",
  "serde",
@@ -85,7 +85,7 @@ dependencies = [
 
 [[package]]
 name = "bonebox-studio"
-version = "0.1.0"
+version = "0.0.0"
 dependencies = [
  "bonebox-drums",
  "bonebox-engine",
@@ -101,7 +101,7 @@ dependencies = [
 
 [[package]]
 name = "bonebox-synth"
-version = "0.1.0"
+version = "0.0.0"
 dependencies = [
  "objc2-audio-toolbox",
  "objc2-core-audio-types",
