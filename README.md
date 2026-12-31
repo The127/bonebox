@@ -211,3 +211,9 @@ finish a recording.
 A new feature is only done when someone can use it without reading anything. The
 first test is to record a riff and put drums under it. If you have to stop and
 search, the app is wrong.
+
+## License
+
+bonebox is under the [LGPL 3.0](COPYING.LESSER) or any later version. The LGPL builds on
+the [GPL 3.0](COPYING), so both texts are here. The recorded drums are free for
+everything (CC0), see [their README](crates/drums/kits/README.md).
