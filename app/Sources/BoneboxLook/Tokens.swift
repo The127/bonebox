@@ -20,7 +20,7 @@ package enum Look {
     package static let bone = Color(red: 0.9137, green: 0.8745, blue: 0.7843)
     /// Text on bone, red and the instruments.
     package static let onBright = Color(red: 0.0902, green: 0.0863, blue: 0.1059)
-    /// Recording, and sound that is too loud.
+    /// Recording and clipping.
     package static let record = Color(red: 1.0000, green: 0.3529, blue: 0.3020)
     /// A problem, or something close to one.
     package static let warning = Color(red: 1.0000, green: 0.7059, blue: 0.3294)

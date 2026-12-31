@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Where you play. It's big enough to read from where you stand with your
 /// instrument. Recording happens here too, and then nothing else is left.
-struct PlayRoom: View {
+struct PerformRoom: View {
     let model: AppModel
 
     /// Nobody plays the drums by hand yet, so there is always another track.
@@ -14,7 +14,7 @@ struct PlayRoom: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if !model.isRecording { PlayBar(model: model, track: track) }
+            if !model.isRecording { PerformBar(model: model, track: track) }
             Group {
                 if let track, let part = model.notes(of: track) {
                     PlayAlongView(model: model, track: track, part: part)
@@ -41,7 +41,7 @@ struct PlayRoom: View {
                     .frame(height: 60)
                     .padding(.horizontal, 60)
             } else if !model.isRecording, let track {
-                Button("Load notes to play from MIDI…") { model.chooseNotes(for: track) }
+                Button("Import MIDI…") { model.chooseNotes(for: track) }
                     .buttonStyle(BigButton())
             }
         }
@@ -72,7 +72,7 @@ private struct BigCount: View {
 }
 
 /// Chooses whose notes you see and who plays them.
-private struct PlayBar: View {
+private struct PerformBar: View {
     let model: AppModel
     let track: Status.Track?
 
@@ -106,22 +106,22 @@ private struct PlayBar: View {
                     .buttonStyle(BigButton(.filled))
                     .fixedSize()
                     .help(
-                        "This goes lower than your tuning. Changes the tab and opens the tuner.")
+                        "This part goes below your tuning. Changes the tab and opens the tuner.")
                 }
                 Segments(
                     [
-                        (false, track.instrument.hasFrets ? "Tab" : "Names"), (true, "Sheet"),
+                        (false, track.instrument.hasFrets ? "Tab" : "Notes"), (true, "Score"),
                     ],
                     used: model.readsSheet.contains(track.instrument)
                 ) { _ in model.toggleSheet(for: track.instrument) }
                 OnOffButton(
-                    "Highlight", isOn: model.status?.highlightedTrack == track.id,
-                    help: "This track stands out, and the others step back (H)"
-                ) { model.toggleHighlight(track.id) }
+                    "Focus", isOn: model.status?.focusedTrack == track.id,
+                    help: "Lowers all other tracks by 12 dB (H)"
+                ) { model.toggleFocus(track.id) }
                 OnOffButton(
-                    "App plays it", isOn: track.playsNotes,
-                    help: "The app plays these notes where you recorded nothing"
-                ) { model.send(.setPlaysNotes(track: track.id, !track.playsNotes)) }
+                    "MIDI playback", isOn: track.midiPlayback,
+                    help: "Plays the MIDI notes of this track, except where there is a recording"
+                ) { model.send(.setMidiPlayback(track: track.id, !track.midiPlayback)) }
             }
         }
         .padding(.horizontal, 20)

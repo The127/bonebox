@@ -28,9 +28,9 @@ pub struct Status {
     /// Beats per minute.
     pub tempo: f64,
     /// Whether the click is on.
-    pub click: bool,
+    pub metronome: bool,
     /// How many seconds "keep" would save now.
-    pub keepable_seconds: Option<f64>,
+    pub capturable_seconds: Option<f64>,
     /// Whether there is a change to undo.
     pub can_undo: bool,
     /// Whether there is a change to redo.
@@ -46,7 +46,7 @@ pub struct Status {
     /// you play its notes on the computer's keyboard.
     pub record_track: u32,
     /// The id of the track that is louder than the others.
-    pub highlighted_track: Option<u32>,
+    pub focused_track: Option<u32>,
     /// The clip that got a take last.
     pub newest_clip: Option<u32>,
     /// The export that runs, or the result of the last one.

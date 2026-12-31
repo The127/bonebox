@@ -12,8 +12,8 @@ an idea to a recording. bonebox only covers the first part: play, record, loop, 
 keep the good takes. When a song needs a real mix, you export the tracks to another
 program.
 
-It records guitar, bass, violin and voice, plays drums and keys, tunes your instrument and
-shows tabs or sheet music to play along to. It leaves out a mixing console, plugins by
+It records guitar, bass, violin and voice, has a step sequencer for drums and MIDI
+instruments, tunes your instrument and shows tabs or a score to play along to. It leaves out a mixing console, plugins by
 other companies and mastering.
 
 ## Install
@@ -33,8 +33,8 @@ Everything else is at **[the127.github.io/bonebox](https://the127.github.io/bone
 
 - [Your first song](https://the127.github.io/bonebox/first-song/) is the best place to
   start.
-- [Keys](https://the127.github.io/bonebox/shortcuts/) lists all shortcuts.
-- [When something is wrong](https://the127.github.io/bonebox/troubleshooting/) helps if you
+- [Keyboard shortcuts](https://the127.github.io/bonebox/shortcuts/) lists them all.
+- [Troubleshooting](https://the127.github.io/bonebox/troubleshooting/) helps if you
   hear nothing.
 - [Work on bonebox](https://the127.github.io/bonebox/development/) shows how to build it.
 

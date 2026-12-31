@@ -14,9 +14,9 @@ struct Header: View {
                 } else {
                     HStack(spacing: 16) {
                         Segments(
-                            [(.song, "Song"), (.play, "Play")], used: model.room
+                            [(.arrange, "Arrange"), (.perform, "Perform")], used: model.room
                         ) { model.room = $0 }
-                        .help("Switch with N")
+                        .help("Switch view (N)")
                         SongMenu(model: model)
                     }
                 }
@@ -25,6 +25,7 @@ struct Header: View {
 
             HStack(spacing: 12) {
                 if !model.isRecording {
+                    metronome
                     loop
                     play
                 }
@@ -33,11 +34,8 @@ struct Header: View {
             }
 
             HStack(spacing: 14) {
-                if model.status?.keepableSeconds != nil, !model.tunerIsOn, !model.isRecording {
-                    ViewThatFits(in: .horizontal) {
-                        keep(label: "Keep the last")
-                        keep(label: "Keep")
-                    }
+                if model.status?.capturableSeconds != nil, !model.tunerIsOn, !model.isRecording {
+                    capture
                 }
                 // The letter keys are always equally loud.
                 if model.pianoTrack == nil {
@@ -78,6 +76,19 @@ struct Header: View {
         .accessibilityLabel(model.activity == .playing ? "Stop" : "Play")
     }
 
+    private var metronome: some View {
+        let isOn = model.status?.metronome ?? true
+        return Button {
+            model.send(.setMetronome(!isOn))
+        } label: {
+            Image(systemName: "metronome.fill")
+        }
+        .buttonStyle(RoundButton(isOn ? .on : .normal, size: 44))
+        .help("Metronome (C). The count-in always clicks.")
+        .accessibilityLabel("Metronome")
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+
     private var loop: some View {
         let isOn = model.status?.loopBars != nil
         return Button {
@@ -95,19 +106,19 @@ struct Header: View {
                 }
             }
         }
-        .help("Repeat this section (L). Right-click for a number of bars from the playhead on.")
+        .help("Loop this section (L). Right-click to loop a number of bars.")
         .accessibilityLabel("Loop")
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
-    private func keep(label: String) -> some View {
+    private var capture: some View {
         Button {
-            model.keep()
+            model.capture()
         } label: {
             HStack(spacing: 6) {
-                Text(label)
+                Text("Capture")
                 Text(
-                    Duration.seconds(model.status?.keepableSeconds ?? 0),
+                    Duration.seconds(model.status?.capturableSeconds ?? 0),
                     format: .time(pattern: .minuteSecond)
                 )
                 .monospacedDigit()
@@ -116,7 +127,7 @@ struct Header: View {
         }
         .buttonStyle(BigButton(.filled))
         .fixedSize()
-        .help("Turns what you just played into a take (K)")
+        .help("Turns what you just played into a take, without having recorded (K)")
     }
 
     private var tune: some View {
@@ -129,8 +140,8 @@ struct Header: View {
             BigButton(model.tunerIsOn ? .filled : .normal)
         )
         .fixedSize()
-        .help(model.tunerIsOn ? "Close the tuner (T)" : "Tune (T)")
-        .accessibilityLabel(model.tunerIsOn ? "Close the tuner" : "Tune")
+        .help(model.tunerIsOn ? "Close the tuner (T)" : "Tuner (T)")
+        .accessibilityLabel(model.tunerIsOn ? "Close the tuner" : "Tuner")
     }
 }
 
@@ -146,7 +157,7 @@ private struct RecordingLabel: View {
 
     private var text: String {
         let track = model.recordTrack?.name ?? ""
-        if model.activity == .countingIn { return "Get ready, \(track)" }
+        if model.activity == .countingIn { return "Count-in, \(track)" }
         return model.status?.loopBars == nil
             ? "Recording \(track)" : "Recording \(track), take \(model.pass)"
     }
@@ -176,8 +187,8 @@ private struct Position: View {
         .buttonStyle(.plain)
         // Not `disabled`, because that would dim the number when you need it most.
         .allowsHitTesting(!model.isRecording)
-        .help("Change the speed, or tap it with B")
-        .accessibilityLabel("Bar \(place.bar), \(tempo). Change the speed")
+        .help("Tempo. Press B to tap it.")
+        .accessibilityLabel("Bar \(place.bar), \(tempo). Change the tempo")
         .popover(isPresented: $model.showsTempo) { TempoPopover(model: model) }
     }
 
@@ -227,16 +238,16 @@ private struct InputLevel: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .help("How loud you play into the interface. Click to measure again.")
+        .help("Input level. Click to reset the peak.")
         .accessibilityLabel("Input level: \(verdict.word)")
     }
 
     private var verdict: (word: String, color: Color) {
         let level = model.inputMeter
-        if level.wasOver { return ("Too loud", Look.record) }
-        if level.highest > MeterLevel.hot { return ("Very loud", Look.warning) }
+        if level.wasOver { return ("Clipping", Look.record) }
+        if level.highest > MeterLevel.hot { return ("Hot", Look.warning) }
         if level.highest >= MeterLevel.aim.lowerBound { return ("Good", Look.good) }
-        return (level.highest > -50 ? "Quiet" : "", Look.soft)
+        return (level.highest > -50 ? "Low" : "", Look.soft)
     }
 }
 

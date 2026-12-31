@@ -69,7 +69,7 @@ struct LevelMeter: View {
         }
         .accessibilityElement()
         .accessibilityValue(
-            Text("\(Int(level.decibels)) decibels\(level.wasOver ? ", was too loud" : "")"))
+            Text("\(Int(level.decibels)) decibels\(level.wasOver ? ", clipped" : "")"))
     }
 
     private func x(_ decibels: Double, _ width: Double) -> Double {
@@ -128,11 +128,11 @@ struct PeakReadout: View {
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .help("The highest peak. Aim for about -12 dB when you play hard. Click to start over.")
+        .help("Peak level. Aim for about -12 dB when you play hard. Click to reset.")
     }
 
     private var text: String {
-        if level.wasOver { return "Over 0 dB" }
+        if level.wasOver { return "Clipped" }
         if level.highest <= MeterLevel.floor { return "Peak –" }
         return "Peak \(level.highest.formatted(.number.precision(.fractionLength(0)))) dB"
     }

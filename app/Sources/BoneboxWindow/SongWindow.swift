@@ -24,8 +24,8 @@ package struct SongWindow: View {
                 TunerView(model: model, tuner: tuner)
             } else {
                 if model.hasContent { SectionStrip(model: model) }
-                if model.isRecording || model.room == .play {
-                    PlayRoom(model: model)
+                if model.isRecording || model.room == .perform {
+                    PerformRoom(model: model)
                 } else {
                     Timeline(model: model)
                     if let track = model.track { TrackPanel(model: model, track: track) }
@@ -35,7 +35,7 @@ package struct SongWindow: View {
         .foregroundStyle(Look.ink)
         .background(Look.ground)
         .ignoresSafeArea()
-        .frame(minWidth: 960, minHeight: 620)
+        .frame(minWidth: 1100, minHeight: 620)
         .preferredColorScheme(.dark)
         .dropDestination(for: URL.self) { files, _ in
             guard let file = files.first(where: Midi.isMidi), !model.isRecording else {
@@ -56,7 +56,7 @@ package struct SongWindow: View {
             }
         } else if let input = model.betterInput, !model.isRecording {
             Notice(
-                "The sound comes from input \(input.index + 1), but this track listens to input \(input.other.index + 1)."
+                "There is a signal on input \(input.index + 1), but this track uses input \(input.other.index + 1)."
             ) {
                 Button("Use input \(input.index + 1)") {
                     if let track = model.liveTrack { model.send(.setInput(track: track.id, input)) }

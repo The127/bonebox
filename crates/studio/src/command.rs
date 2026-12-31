@@ -23,7 +23,7 @@ pub enum Command {
     Stop,
     /// Turns what was played since the last long pause into a take, even though
     /// nobody pressed Record. It goes to the track that was active then.
-    Keep,
+    Capture,
     /// Moves the playhead.
     SetPlayhead {
         /// The bar it goes to.
@@ -55,7 +55,7 @@ pub enum Command {
         value: f64,
     },
     /// Turns the click on or off. The count-in always clicks.
-    SetClick {
+    SetMetronome {
         /// Whether it clicks.
         on: bool,
     },
@@ -157,7 +157,7 @@ pub enum Command {
         path: PathBuf,
     },
     /// Sets whether the app plays the notes of a track where there is no recording.
-    SetPlaysNotes {
+    SetMidiPlayback {
         /// The id of the track.
         track: u32,
         /// Whether it plays them.
@@ -219,7 +219,7 @@ pub enum Command {
     },
     /// Sets whether you hear yourself while you play. A microphone close to the
     /// speakers howls then.
-    SetHearYourself {
+    SetMonitoring {
         /// The id of the track.
         track: u32,
         /// Whether you hear yourself.
@@ -233,7 +233,7 @@ pub enum Command {
         on: bool,
     },
     /// Makes one track stand out. The others stay audible but step back.
-    Highlight {
+    Focus {
         /// The id of the track, or nothing to make all equal again.
         track: Option<u32>,
     },
@@ -327,10 +327,10 @@ pub enum Command {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ExportWhat {
     /// Everything together, like you hear it.
-    Song,
+    Mixdown,
     /// Each track in a file of its own, and the whole song too. All files start at the
     /// first bar and keep their loudness, so together they are the song again.
-    EveryTrack,
+    Stems,
     /// One track alone.
     Track {
         /// The id of the track.

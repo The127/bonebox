@@ -25,10 +25,10 @@ package final class AppModel {
     var asksForInstrument = false
     var showsRename = false
     var showsExport = false
-    var exportScope = ExportScope.song
+    var exportScope = ExportScope.mixdown
     var exportFormat = SoundFormat.mp3
     var typedName = ""
-    var room = Room.song {
+    var room = Room.arrange {
         didSet { releaseAllKeys() }
     }
     /// The note of the lowest letter key, as a MIDI number.
@@ -40,7 +40,7 @@ package final class AppModel {
     var namedMarker: Song.Marker?
     var typedSection = ""
     private var chosenTab = PanelTab.sound
-    /// The instruments that show sheet music instead of a tab or names. Singers see
+    /// The instruments that show a score instead of a tab or names. Singers see
     /// best there how a melody rises and how long a note is.
     private(set) var readsSheet: Set<Instrument>
     /// Whether the timeline follows the song. It stops when you scroll yourself.
@@ -135,7 +135,7 @@ package final class AppModel {
     /// How strongly a track is drawn, just like it sounds.
     func presence(of track: Status.Track) -> Double {
         if isSilent(track) { return 0.35 }
-        let highlighted = status?.highlightedTrack
+        let highlighted = status?.focusedTrack
         return highlighted == nil || highlighted == track.id ? 1 : 0.55
     }
 
@@ -189,14 +189,14 @@ package final class AppModel {
         if !isRecording { resetMeters() }
         send(isRecording ? .stop : .record)
         if !isRecording {
-            room = .song
+            room = .arrange
             if recordTrack?.instrument == .keys { open(.notes) } else { selectNewestClip() }
         }
     }
 
-    func keep() {
-        send(.keep)
-        room = .song
+    func capture() {
+        send(.capture)
+        room = .arrange
         selectNewestClip()
     }
 
@@ -292,12 +292,12 @@ package final class AppModel {
         return isPlain && playPiano(event)
     }
 
-    // The letter keys as a piano.
+    // The computer keyboard as a MIDI keyboard.
 
-    /// The track that the letter keys play. Only the Play room has this, so that the
+    /// The track that the letter keys play. Only Perform has this, so that the
     /// same keys can be shortcuts everywhere else.
     var pianoTrack: Status.Track? {
-        guard room == .play || isRecording, !tunerIsOn, recordTrack?.instrument == .keys else {
+        guard room == .perform || isRecording, !tunerIsOn, recordTrack?.instrument == .keys else {
             return nil
         }
         return recordTrack
@@ -357,8 +357,8 @@ package final class AppModel {
         UserDefaults.standard.set(readsSheet.map(\.rawValue), forKey: Self.readsSheetKey)
     }
 
-    func toggleHighlight(_ track: Int?) {
-        send(.highlight(status?.highlightedTrack == track ? nil : track))
+    func toggleFocus(_ track: Int?) {
+        send(.focus(status?.focusedTrack == track ? nil : track))
     }
 
     // Following the song.
@@ -384,13 +384,13 @@ package final class AppModel {
             send(.setTuner(false))
         } else if isRecording {
             recordOrStop()
-        } else if room == .play {
-            room = .song
+        } else if room == .perform {
+            room = .arrange
         } else if problem != nil || status?.problem != nil, status?.connected != nil {
             // Any command clears an old problem.
             send(.connect)
-        } else if status?.highlightedTrack != nil {
-            send(.highlight(nil))
+        } else if status?.focusedTrack != nil {
+            send(.focus(nil))
         } else if selectedClip != nil {
             selectedClip = nil
         } else if activity != .stopped {
@@ -402,7 +402,7 @@ package final class AppModel {
     }
 
     func toggleRoom() {
-        room = room == .song ? .play : .song
+        room = room == .arrange ? .perform : .arrange
     }
 
     func chooseMidiSong() {
@@ -430,14 +430,14 @@ package final class AppModel {
         let what: ExportWhat
         var name = status.song
         switch exportScope {
-        case .song: what = .song
-        case .everyTrack: what = .everyTrack
+        case .mixdown: what = .mixdown
+        case .stems: what = .stems
         case .activeTrack:
             guard let track else { return }
             what = .track(track.id)
             name += " \(track.name)"
         }
-        let panel = exportScope == .everyTrack ? folderPanel() : filePanel(name: name)
+        let panel = exportScope == .stems ? folderPanel() : filePanel(name: name)
         guard panel.runModal() == .OK, let url = panel.url else { return }
         send(.export(what, exportFormat, path: url.path(percentEncoded: false)))
     }
@@ -669,7 +669,7 @@ package final class AppModel {
             steady.connected?.inputLevels = [0, 0]
             steady.connected?.outputLevel = 0
             // The button only shows whole seconds.
-            steady.keepableSeconds = current.keepableSeconds?.rounded(.down)
+            steady.capturableSeconds = current.capturableSeconds?.rounded(.down)
             if steady != status { status = steady }
         } catch {
             problem = error.localizedDescription
@@ -714,5 +714,5 @@ package final class AppModel {
 
 /// The two views of a song: one to build it and one to play it.
 enum Room {
-    case song, play
+    case arrange, perform
 }

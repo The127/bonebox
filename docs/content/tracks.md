@@ -3,24 +3,24 @@
 A song has up to 16 tracks. You choose what a track is for when you add it, and can change
 it later in the "⋯" menu. Only drums stay drums.
 
-| Track | You play it with | Sound | Tuner | Notes show as |
+| Track | You play it with | Sound | Tuner | MIDI shows as |
 | --- | --- | --- | --- | --- |
 | Guitar | Audio interface | Amp with distortion | Yes | Tab |
 | Bass | Audio interface | Bass amp | Yes | Tab |
 | Violin | Audio interface | Clean | Yes | Tab with fingers |
-| Voice | Audio interface | Clean | No | Sheet music |
-| Drums | Clicks on the steps | Rusty or Ritual | No | Steps |
-| Keys | Letter keys | Ten instruments | No | Names |
+| Voice | Audio interface | Clean | No | Score |
+| Drums | Step sequencer | Rusty or Ritual | No | Steps |
+| Keys | Computer keyboard | Ten instruments | No | Note names |
 
 ## Buttons on a track
 
 | Button | What it does |
 | --- | --- |
-| Red dot | Record goes here |
+| Red dot | The track is armed for recording |
 | Slider | Volume of the track. The active track shows it. |
 | M | Mutes the track |
 | S | Solo. You only hear tracks that have this on. |
-| Flashlight | The track is highlighted. Click it to stop. |
+| Flashlight | Focus is on. Click it to stop. |
 
 ## Sounds for keys
 
@@ -32,8 +32,8 @@ with macOS.
 | Tuning | Guitar | Bass |
 | --- | --- | --- |
 | Standard | E A D G B E | E A D G |
-| Half step down | D# G# C# F# A# D# | D# G# C# F# |
-| Whole step down | D G C F A D | D G C F |
+| E♭ standard | E♭ A♭ D♭ G♭ B♭ E♭ | E♭ A♭ D♭ G♭ |
+| D standard | D G C F A D | D G C F |
 | Drop D | D A D G B E | D A D G |
 | Drop C | C G C F A D | C G C F |
 

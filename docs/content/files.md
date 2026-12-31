@@ -6,7 +6,7 @@ Every song is a folder in `Music/Bonebox`:
 
 | Path | What it is |
 | --- | --- |
-| `project.json` | [The song](song-file.md): tracks, takes, notes, beats and sections |
+| `project.json` | [The song](song-file.md): tracks, takes, MIDI notes, patterns and sections |
 | `takes/` | Your recordings as WAV files, without the amp |
 | `samples/` | Drum sounds that you added |
 | `backups/` | How the song was the last five times that you opened it |
@@ -36,12 +36,12 @@ song. It doesn't change volume, gain and other settings of a track.
 | --- | --- |
 | Tracks | 16 |
 | Sections | 20 starts |
-| Speed | 40 to 240 BPM, one for the whole song |
+| Tempo | 40 to 240 BPM, one for the whole song |
 | Time signature | 4/4 |
 | Loop | 1 to 64 bars |
-| "Keep the last" | 5 minutes |
-| Beat of the drums | 1 or 2 bars, in sixteenths |
-| MIDI files | Notes, instruments and speed |
-| Sheet music | Sixteenths. Triplets look wrong. |
+| Capture | 5 minutes |
+| Drum pattern | 1 or 2 bars, in sixteenths |
+| MIDI import | Notes, instruments and tempo |
+| Score | Sixteenths. Triplets look wrong. |
 
 bonebox works without the internet. It has no account and sends nothing.

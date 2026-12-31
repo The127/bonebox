@@ -499,16 +499,16 @@ impl Opening {
                 self.leftovers.keep_fields(place("input"), input.extra);
                 (input.socket, input.hear_yourself)
             });
-            let (input, hear_yourself) = input.unwrap_or((first.input, first.hear_yourself));
+            let (input, hear_yourself) = input.unwrap_or((first.input, first.monitoring));
             Settings {
                 gain: gain.unwrap_or(first.gain),
                 volume: mixer.volume,
                 input,
-                hear_yourself,
+                monitoring: hear_yourself,
                 muted: mixer.muted,
                 solo: mixer.solo,
                 tuning: track.tuning.unwrap_or_default(),
-                plays_notes: track.plays_notes.unwrap_or(first.plays_notes),
+                midi_playback: track.plays_notes.unwrap_or(first.midi_playback),
             }
         });
         let track = crate::Track {
@@ -581,7 +581,7 @@ impl Track {
             name: track.name.clone(),
             instrument: track.instrument,
             tuning: settings.map(|settings| settings.tuning),
-            plays_notes: settings.map(|settings| settings.plays_notes),
+            plays_notes: settings.map(|settings| settings.midi_playback),
             mixer: settings.map(|settings| Mixer {
                 volume: settings.volume,
                 muted: settings.muted,
@@ -590,7 +590,7 @@ impl Track {
             }),
             input: settings.map(|settings| Input {
                 socket: settings.input,
-                hear_yourself: settings.hear_yourself,
+                hear_yourself: settings.monitoring,
                 extra: fields("input"),
             }),
             chain,

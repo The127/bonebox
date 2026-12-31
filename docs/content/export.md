@@ -1,4 +1,4 @@
-# Export your song
+# Export
 
 Press ++cmd+e++, choose what you want and as what, and click "Export…".
 
@@ -6,30 +6,29 @@ Press ++cmd+e++, choose what you want and as what, and click "Export…".
 
 ## To send it to someone
 
-Choose "Whole song" and "MP3". You get what you hear, without the click and without muted
+Choose "Mixdown" and "MP3". You get what you hear, without the metronome and without muted
 tracks. It's as loud as it can be without distorting.
 
-## To mix it in another program
+## To mix it in another DAW
 
-Choose "Every track" and "WAV". You get a folder with a file for each track and one for
-the whole song.
+Choose "Stems" and "WAV". You get a folder with one file per track, and the mixdown.
 
 All files start at the first bar and are equally long. Put them on top of each other in FL
-Studio or any other program, all at the very start, and you have the same song again. A
-muted track gets a file too, but it isn't in the whole song.
+Studio or any other DAW, all at the very start, and you have the same song again. A
+muted track gets a file too, but it isn't in the mixdown.
 
 The tracks have the sound of the app, with its amp. If you want your guitar without the
 amp, the plain recordings are in the [folder of the song](files.md).
 
 ## To get one instrument
 
-Click the track first, and choose "Only" with its name.
+Click the track first, and choose the button with its name, like "Bass only".
 
 ## Which format
 
 | Format | Use it for | Quality |
 | --- | --- | --- |
 | MP3 | Friends, phones, everywhere | 320 kbit/s |
-| WAV | Other music programs | 24 bit, nothing gets lost |
+| WAV | Other DAWs | 24 bit, nothing gets lost |
 | FLAC | Archives | Same as WAV, but smaller |
 | M4A | Apple devices | 256 kbit/s AAC |

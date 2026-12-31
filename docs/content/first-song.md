@@ -15,7 +15,7 @@ says "Good" when you play hard.
 
 Press ++t++. The tuner shows the head of the guitar. Play one string.
 
-The string that you play swings, and the text says which way to turn its peg. It turns
+The string that you play swings, and the text says whether to tune it up or down. It turns
 green when it's in tune. Do this for all strings, and press ++t++ again to close the
 tuner.
 
@@ -23,23 +23,23 @@ tuner.
 
 Think of a short riff, about four bars long. Then press ++r++.
 
-Everything disappears except a big number. It counts to four, and then it shows the bar
-that you're in. Play your riff, and press ++space++ when you're done.
+Everything disappears except a big number. It counts in for one bar, and then it shows the
+bar that you're in. Play your riff, and press ++space++ when you're done.
 
 You're back in your song, and your riff is there as an orange wave. Press ++space++ to
 hear it.
 
 !!! tip "That was too fast?"
-    Click the number of beats at the top, "120 BPM", and type a slower one. Do it before you
-    record, because a recording keeps its speed.
+    Click the tempo at the top, "120 BPM", and type a lower one. Do it before you record,
+    because recordings aren't time-stretched.
 
 ## Put drums under it
 
 Press ++a++ and choose Drums.
 
-A rock beat appears under your riff. Press ++space++ to hear both together. While they
+A rock pattern appears under your riff. Press ++space++ to hear both together. While they
 play, click a few of the squares at the bottom. You hear each change the next time the
-beat comes around.
+pattern comes around.
 
 ## Try it again
 
@@ -52,7 +52,7 @@ better. The other one stays there, in case you change your mind.
 
 ## Share it
 
-Press ++cmd+e++. Leave it at "Whole song" and "MP3", and click "Export…". Choose where
+Press ++cmd+e++. Leave it at "Mixdown" and "MP3", and click "Export…". Choose where
 the file goes.
 
 After a moment the app says that it's done. Click "Show in Finder", and there is your
@@ -63,4 +63,4 @@ plays everywhere. From here, you can:
 
 - [record in a loop](record.md#record-in-a-loop) and try a riff again and again
 - [change the drums](drums.md) for the chorus
-- [add a piano](keys.md) with the letters of your keyboard
+- [add a piano](keys.md) with your computer keyboard

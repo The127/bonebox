@@ -49,49 +49,51 @@ package struct SongCommands: Commands {
                 .keyboardShortcut(.space, modifiers: [])
             Button(model.isRecording ? "Stop Recording" : "Record") { model.recordOrStop() }
                 .keyboardShortcut("r", modifiers: [])
-            Button("Keep That") { model.keep() }
+            Button("Capture Last Performance") { model.capture() }
                 .keyboardShortcut("k", modifiers: [])
-                .disabled(model.status?.keepableSeconds == nil)
+                .disabled(model.status?.capturableSeconds == nil)
             Button("Tuner") { model.send(.setTuner(!model.tunerIsOn)) }
                 .keyboardShortcut("t", modifiers: [])
                 .disabled(model.isRecording || !(model.track?.canTune ?? false))
-            Button(model.room == .song ? "Go to Play" : "Go to Song") { model.toggleRoom() }
-                .keyboardShortcut("n", modifiers: [])
-                .disabled(model.isRecording)
-            Button("Highlight Track") { model.toggleHighlight(model.track?.id) }
+            Button(model.room == .arrange ? "Go to Perform" : "Go to Arrange") {
+                model.toggleRoom()
+            }
+            .keyboardShortcut("n", modifiers: [])
+            .disabled(model.isRecording)
+            Button("Focus Track") { model.toggleFocus(model.track?.id) }
                 .keyboardShortcut("h", modifiers: [])
                 .disabled(model.isRecording)
-            Button("Follow the Song") { model.followAgain() }
+            Button("Follow Playhead") { model.followAgain() }
                 .keyboardShortcut("f", modifiers: [])
                 .disabled(model.isRecording || model.follows)
             Button("Add Track…") { model.asksForInstrument = true }
                 .keyboardShortcut("a", modifiers: [])
                 .disabled(model.isRecording)
             Divider()
-            Button("Loop On or Off") { model.toggleLoop() }
+            Button("Loop") { model.toggleLoop() }
                 .keyboardShortcut("l", modifiers: [])
                 .disabled(model.isRecording)
-            Button("Tap the Beat") { model.tapTempo() }
+            Button("Tap Tempo") { model.tapTempo() }
                 .keyboardShortcut("b", modifiers: [])
                 .disabled(model.isRecording)
-            Button("Click On or Off") { model.send(.setClick(!(model.status?.click ?? true))) }
+            Button("Metronome") { model.send(.setMetronome(!(model.status?.metronome ?? true))) }
                 .keyboardShortcut("c", modifiers: [])
-            Button("One Bar Back") { model.movePlayhead(by: -1) }
+            Button("Previous Bar") { model.movePlayhead(by: -1) }
                 .keyboardShortcut(.leftArrow, modifiers: [])
                 .disabled(model.isRecording)
-            Button("One Bar Forward") { model.movePlayhead(by: 1) }
+            Button("Next Bar") { model.movePlayhead(by: 1) }
                 .keyboardShortcut(.rightArrow, modifiers: [])
                 .disabled(model.isRecording)
             Divider()
-            Button("New Section…") { model.addSection() }
+            Button("Add Section…") { model.addSection() }
                 .disabled(model.isRecording || model.markerHere != nil)
-            Button("Set or Remove Marker") { model.send(.toggleMarker) }
+            Button("Add or Remove Section") { model.send(.toggleMarker) }
                 .keyboardShortcut("m", modifiers: [])
                 .disabled(model.isRecording)
-            Menu("Go to Marker") {
+            Menu("Go to Section") {
                 ForEach(model.song.markers) { marker in
                     Button(
-                        "\(marker.name ?? "Marker \(marker.number)")  (\(MarkerKeys.label(for: marker.number)))"
+                        "\(marker.name ?? "Section \(marker.number)")  (\(MarkerKeys.label(for: marker.number)))"
                     ) {
                         model.send(.goToMarker(marker.number))
                     }
@@ -100,18 +102,18 @@ package struct SongCommands: Commands {
             .disabled(model.isRecording || model.song.markers.isEmpty)
             Divider()
             ForEach(1..<10) { number in
-                Button("Play Take \(number)") { model.chooseTake(number: number) }
+                Button("Take \(number)") { model.chooseTake(number: number) }
                     .keyboardShortcut(KeyEquivalent(Character("\(number)")), modifiers: [])
                     .disabled(number > (model.clip?.takes.count ?? 0) || model.isRecording)
             }
-            Button("Track Above") { model.chooseTrack(by: -1) }
+            Button("Previous Track") { model.chooseTrack(by: -1) }
                 .keyboardShortcut(.upArrow, modifiers: [])
                 .disabled(model.isRecording)
-            Button("Track Below") { model.chooseTrack(by: 1) }
+            Button("Next Track") { model.chooseTrack(by: 1) }
                 .keyboardShortcut(.downArrow, modifiers: [])
                 .disabled(model.isRecording)
             Divider()
-            Button("Remove Recording from Song") { model.removeSelectedClip() }
+            Button("Remove Clip") { model.removeSelectedClip() }
                 .keyboardShortcut(.delete, modifiers: [])
                 .disabled(model.selectedClip == nil || model.isRecording)
         }

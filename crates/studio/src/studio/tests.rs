@@ -239,10 +239,10 @@ fn keeps_what_was_played_without_recording() {
     // arrange
     let mut room = Room::new(Plays::Tone);
     room.run(&[Command::Connect]);
-    room.wait_until(|status| status.keepable_seconds.is_some_and(|seconds| seconds > 2.0));
+    room.wait_until(|status| status.capturable_seconds.is_some_and(|seconds| seconds > 2.0));
 
     // act
-    room.run(&[Command::Keep]);
+    room.run(&[Command::Capture]);
 
     // assert
     assert!(room.studio.song().tracks[0].clips[0].takes[0].beats > 8.0);
@@ -259,7 +259,7 @@ fn something_kept_while_the_song_played_lands_where_it_was_played() {
     // act
     room.plays.store(Plays::Tone as u8, Relaxed);
     room.wait_until(|status| status.beat > 16.0);
-    room.run(&[Command::Keep]);
+    room.run(&[Command::Capture]);
 
     // assert
     let start = room.studio.song().tracks[0].clips[0].takes[0].start_beat;
@@ -295,7 +295,7 @@ fn jumps_to_a_marker() {
 
     // assert
     assert_eq!(playhead, 7);
-    assert_eq!(missing, Err(Refused("There is no marker 2 yet. Press M to set one.".to_owned())));
+    assert_eq!(missing, Err(Refused("There is no section 2 yet. Press M to add one.".to_owned())));
 }
 
 #[test]
@@ -311,7 +311,7 @@ fn the_name_of_a_marker_is_still_there_after_a_restart() {
 
     // assert
     assert_eq!(reopened.song().markers[0].name.as_deref(), Some("Chorus"));
-    assert_eq!(missing, Err(Refused("There is no marker 2 yet. Press M to set one.".to_owned())));
+    assert_eq!(missing, Err(Refused("There is no section 2 yet. Press M to add one.".to_owned())));
 }
 
 #[test]
@@ -403,7 +403,7 @@ fn nothing_can_change_the_song_while_recording() {
     room.run(&[Command::Record]);
 
     // act
-    let results = [Command::Undo, Command::SetTempo { value: 90.0 }, Command::Keep]
+    let results = [Command::Undo, Command::SetTempo { value: 90.0 }, Command::Capture]
         .map(|command| room.studio.execute(command));
 
     // assert
@@ -416,7 +416,7 @@ fn the_tuner_is_silent_until_you_record() {
     // arrange
     let mut room = Room::new(Plays::Tone);
     let track = room.studio.active_track;
-    room.run(&[Command::SetClick { on: false }, Command::SetVolume { track, value: 10.0 }]);
+    room.run(&[Command::SetMetronome { on: false }, Command::SetVolume { track, value: 10.0 }]);
 
     // act
     room.run(&[Command::SetTuner { on: true }]);
@@ -451,7 +451,7 @@ fn you_hear_the_other_tracks_while_you_record() {
     // arrange
     let mut room = Room::new(Plays::Tone);
     let guitar = room.studio.active_track;
-    room.run(&[Command::SetClick { on: false }, Command::Record]);
+    room.run(&[Command::SetMetronome { on: false }, Command::Record]);
     room.wait_until(|status| status.beat > 40.0);
     room.run(&[Command::Stop, Command::AddTrack { instrument: Instrument::Voice }]);
     room.plays.store(Plays::Nothing as u8, Relaxed);
@@ -484,17 +484,17 @@ fn something_played_before_changing_the_track_is_kept_on_the_old_one() {
     // arrange
     let mut room = Room::new(Plays::Tone);
     room.run(&[Command::Connect]);
-    room.wait_until(|status| status.keepable_seconds.is_some_and(|seconds| seconds > 1.0));
+    room.wait_until(|status| status.capturable_seconds.is_some_and(|seconds| seconds > 1.0));
 
     // act
     room.plays.store(Plays::Nothing as u8, Relaxed);
     room.listen_for(0.02);
-    room.run(&[Command::AddTrack { instrument: Instrument::Bass }, Command::Keep]);
+    room.run(&[Command::AddTrack { instrument: Instrument::Bass }, Command::Capture]);
 
     // assert
     let clips: Vec<_> = room.studio.song().tracks.iter().map(|t| t.clips.len()).collect();
     assert_eq!(clips, [1, 0]);
-    assert_eq!(room.studio.status().keepable_seconds, None);
+    assert_eq!(room.studio.status().capturable_seconds, None);
 }
 
 #[test]
@@ -502,7 +502,7 @@ fn a_muted_track_and_every_track_next_to_a_solo_are_silent() {
     // arrange
     let mut room = Room::new(Plays::Tone);
     let guitar = room.studio.active_track;
-    room.run(&[Command::SetClick { on: false }, Command::Record]);
+    room.run(&[Command::SetMetronome { on: false }, Command::Record]);
     room.wait_until(|status| status.beat > 8.0);
     room.run(&[Command::Stop, Command::AddTrack { instrument: Instrument::Voice }]);
     let voice = room.studio.active_track;
@@ -534,13 +534,13 @@ fn a_microphone_starts_on_the_other_input_and_out_of_the_speakers() {
 
     // assert
     let voice = room.studio.status().tracks[1].settings;
-    assert_eq!((voice.input, voice.hear_yourself), (Socket::One, false));
+    assert_eq!((voice.input, voice.monitoring), (Socket::One, false));
 }
 
 /// A song with drums, and the ids of their track and their groove.
 fn with_drums() -> (Room, u32, u32) {
     let mut room = Room::new(Plays::Nothing);
-    room.run(&[Command::SetClick { on: false }]);
+    room.run(&[Command::SetMetronome { on: false }]);
     room.run(&[Command::AddTrack { instrument: Instrument::Drums }]);
     let track = room.studio.active_track;
     room.run(&[Command::SetVolume { track, value: 10.0 }]);
@@ -675,7 +675,7 @@ fn with_band() -> Room {
     let band = [(0, "Rhythm guitar", 29, 40), (1, "Choir", 52, 60), (9, "Drums", 0, 36)];
     let path = midi_file(room.library.path(), &band);
     room.run(&[Command::ImportSong { path, name: "Let Go".to_owned() }]);
-    room.run(&[Command::SetClick { on: false }]);
+    room.run(&[Command::SetMetronome { on: false }]);
     room
 }
 
@@ -729,7 +729,7 @@ fn the_app_plays_the_notes_until_there_is_a_recording() {
 }
 
 #[test]
-fn a_highlighted_track_stands_out_but_the_others_stay() {
+fn a_focused_track_stands_out_but_the_others_stay() {
     // arrange
     let mut room = with_band();
     let [guitar, choir, drums] = [0, 1, 2].map(|index| room.studio.status().tracks[index].id);
@@ -750,9 +750,9 @@ fn a_highlighted_track_stands_out_but_the_others_stay() {
     let equal = loudest(&mut room);
 
     // act
-    room.run(&[Command::Highlight { track: Some(choir) }]);
+    room.run(&[Command::Focus { track: Some(choir) }]);
     let behind = loudest(&mut room);
-    room.run(&[Command::Highlight { track: None }]);
+    room.run(&[Command::Focus { track: None }]);
     let again = loudest(&mut room);
 
     // assert
@@ -862,7 +862,7 @@ fn all_exported_tracks_together_are_the_song_again() {
     room.run(&[Command::SetMuted { track: choir, on: true }]);
 
     // act
-    let folder = export(&mut room, ExportWhat::EveryTrack, "");
+    let folder = export(&mut room, ExportWhat::Stems, "");
 
     // assert
     let mut names: Vec<_> = std::fs::read_dir(&folder)
@@ -890,7 +890,7 @@ fn an_exported_song_is_loud_and_ends_soon_after_the_last_sound() {
     let mut room = with_band();
 
     // act
-    let song = read_wav(&export(&mut room, ExportWhat::Song, "Let Go.wav"));
+    let song = read_wav(&export(&mut room, ExportWhat::Mixdown, "Let Go.wav"));
 
     // assert
     let peak = song.iter().fold(0.0_f64, |peak, sample| peak.max(sample.abs()));
@@ -906,11 +906,11 @@ fn an_empty_song_cant_be_exported() {
     let path = room.library.path().join("a.wav");
 
     // act
-    let export = Command::Export { what: ExportWhat::Song, format: Format::Wav, path };
+    let export = Command::Export { what: ExportWhat::Mixdown, format: Format::Wav, path };
     let result = room.studio.execute(export);
 
     // assert
-    assert_eq!(result, Err(Refused("There is nothing to hear yet.".to_owned())));
+    assert_eq!(result, Err(Refused("There is nothing to export yet.".to_owned())));
     assert_eq!(room.studio.status().export, None);
 }
 

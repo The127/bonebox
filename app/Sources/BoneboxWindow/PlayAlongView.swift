@@ -48,7 +48,7 @@ struct PlayAlongView: View {
         }
         .overlay(alignment: .bottomTrailing) {
             if !isSheet, part.notes.contains(where: { $0.octaves > 0 }) {
-                Text("Some of this is too low for your tuning, so you see it an octave higher")
+                Text("Notes below your tuning are shown an octave higher")
                     .font(.look(.small)).foregroundStyle(Look.soft).padding(12)
             }
         }
@@ -71,7 +71,7 @@ struct PlayAlongView: View {
         let isPlaying = part.notes.contains { $0.beat <= beat && beat < $0.beat + $0.beats }
         let next = part.notes.first { $0.beat > beat }
         guard !isPlaying, next.map({ $0.beat > beat + ahead }) ?? true else { return }
-        let text = next.map { "You're on again in bar \(Int($0.beat / 4) + 1)" } ?? "That's the end"
+        let text = next.map { "Rest until bar \(Int($0.beat / 4) + 1)" } ?? "End"
         let label = Text(text).font(.look(.readout)).foregroundStyle(Look.soft)
         context.draw(label, at: CGPoint(x: size.width * 0.6, y: size.height / 2))
     }
@@ -141,7 +141,7 @@ struct PlayAlongView: View {
                 continue
             }
             if let last = hand, abs(next - last) >= 3, chord[0].beat > beat {
-                let hint = Text("Hand to fret \(next)")
+                let hint = Text("Position \(next)")
                     .font(.look(.body, isStrong: true)).foregroundStyle(Look.bone)
                 context.draw(
                     hint, at: CGPoint(x: place, y: y(part.strings.count - 1) - 42), anchor: .leading

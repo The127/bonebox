@@ -15,8 +15,8 @@ enum HelpPage: String, CaseIterable {
         switch self {
         case .start: "Bonebox Help"
         case .firstSong: "Your First Song"
-        case .keys: "All Keys"
-        case .troubleshooting: "When Something Is Wrong"
+        case .keys: "Keyboard Shortcuts"
+        case .troubleshooting: "Troubleshooting"
         }
     }
 

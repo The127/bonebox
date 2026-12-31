@@ -1,11 +1,11 @@
-# Play along to notes
+# Play along with a tab or score
 
 If you have a song as a MIDI file, bonebox shows you what to play and plays the other
 instruments.
 
 1. Click the name of the song at the top, and choose "New Song from MIDI…". You can also
    drop the file on the window.
-2. Click your instrument, and press ++n++ to go to Play.
+2. Click your instrument, and press ++n++ to go to Perform.
 3. Press ++space++. The notes move towards the line, and you play each one when it gets
    there.
 
@@ -15,12 +15,14 @@ instruments.
 
 Guitar, bass and violin show a tab. The numbers are frets, and for a violin they are
 fingers. Other instruments show the names of the notes. Every instrument can switch to
-sheet music, and a voice starts with it.
+the score, and a voice starts with it.
 
 ## Choose what you hear
 
-- "App plays it" lets the app play your part too. Turn it off when you can play it alone.
-- "Highlight" makes your part stand out while the others step back. ++h++ does the same.
+- "MIDI playback" plays the notes of this track with the sounds of the app. Turn it off to
+  play the part yourself.
+- "Focus" lowers all other tracks by 12 dB, so that you hear your part better. ++h++ does
+  the same.
 
 ## Record your part
 
@@ -30,10 +32,9 @@ your recording, and the app plays the rest.
 ## Practise a hard part
 
 If the song has [sections](sections.md), click the hard one and press ++l++ to repeat it.
-To slow everything down, click the speed at the top. Do this before you record, because
-recordings keep their speed.
+To slow everything down, click the tempo at the top. Do this before you record, because
+recordings aren't time-stretched.
 
-## Give one track its notes
+## Import MIDI into one track
 
-If you only want notes for one track, open its Notes tab and click "Load notes from
-MIDI…".
+Open the MIDI tab of the track, and click "Import MIDI…".

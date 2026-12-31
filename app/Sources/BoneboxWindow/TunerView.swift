@@ -35,7 +35,8 @@ struct TunerView: View {
                 if tuner.tunings.count > 1 { tunings.padding(.top, 12) }
                 Text(
                     tuner.held == nil
-                        ? "Click a peg to stay on that string." : "Click the peg again to let go."
+                        ? "Click a peg to lock the tuner to that string."
+                        : "Click the peg again to unlock."
                 )
                 .font(.look(.body))
                 .foregroundStyle(Look.soft)
@@ -77,11 +78,11 @@ struct TunerView: View {
 
     private var advice: String {
         guard let heard = tuner.heard else {
-            return isDone ? "All in tune. Play!" : "Play one string"
+            return isDone ? "All strings in tune" : "Play a string"
         }
         if tuner.isGood { return "In tune" }
-        let much = abs(heard.cents) > 100 ? "Much too" : "Too"
-        return heard.cents < 0 ? "\(much) low, tighten" : "\(much) high, loosen"
+        let much = abs(heard.cents) > 100 ? "Far too" : "Too"
+        return heard.cents < 0 ? "\(much) low, tune up" : "\(much) high, tune down"
     }
 }
 
@@ -89,8 +90,8 @@ extension Tuning {
     var name: String {
         switch self {
         case .standard: "Standard"
-        case .halfStepDown: "Half step down"
-        case .wholeStepDown: "Whole step down"
+        case .halfStepDown: "E♭ standard"
+        case .wholeStepDown: "D standard"
         case .dropD: "Drop D"
         case .dropC: "Drop C"
         }

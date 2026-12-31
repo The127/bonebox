@@ -3,13 +3,13 @@ import Foundation
 
 /// The commands of `crates/studio`.
 enum Command: Encodable {
-    case connect, record, play, stop, keep, undo, redo, newSong, toggleMarker
+    case connect, record, play, stop, capture, undo, redo, newSong, toggleMarker
     case goToMarker(Int)
     case nameMarker(Int, String)
     case setPlayhead(bar: Int)
     case setLoop(bars: Int?)
     case setTempo(Double)
-    case setClick(Bool)
+    case setMetronome(Bool)
     case setTuner(Bool)
     case chooseTake(clip: Int, take: Int)
     case removeClip(Int)
@@ -23,7 +23,7 @@ enum Command: Encodable {
     case pressKey(track: Int, pitch: Int, strength: Double)
     case releaseKey(pitch: Int)
     case removeNotes(track: Int)
-    case setPlaysNotes(track: Int, Bool)
+    case setMidiPlayback(track: Int, Bool)
     case setProgram(track: Int, Int)
     case setInstrument(track: Int, Instrument)
     case holdString(Int?)
@@ -34,10 +34,10 @@ enum Command: Encodable {
     case setGain(track: Int, Float)
     case setVolume(track: Int, Float)
     case setInput(track: Int, Socket)
-    case setHearYourself(track: Int, Bool)
+    case setMonitoring(track: Int, Bool)
     case setMuted(track: Int, Bool)
     case setSolo(track: Int, Bool)
-    case highlight(Int?)
+    case focus(Int?)
     case addGroove(track: Int, bar: Int, bars: Int, like: Int?)
     case setGrooveBars(groove: Int, Int)
     case setPatternBars(groove: Int, Int)
@@ -63,7 +63,7 @@ enum Command: Encodable {
         case .record: try name("record")
         case .play: try name("play")
         case .stop: try name("stop")
-        case .keep: try name("keep")
+        case .capture: try name("capture")
         case .undo: try name("undo")
         case .redo: try name("redo")
         case .newSong: try name("new_song")
@@ -84,8 +84,8 @@ enum Command: Encodable {
         case .setTempo(let value):
             try name("set_tempo")
             try json.encode(value, forKey: .value)
-        case .setClick(let on):
-            try name("set_click")
+        case .setMetronome(let on):
+            try name("set_metronome")
             try json.encode(on, forKey: .on)
         case .setTuner(let on):
             try name("set_tuner")
@@ -129,8 +129,8 @@ enum Command: Encodable {
             try name("import_notes")
             try json.encode(track, forKey: .track)
             try json.encode(path, forKey: .path)
-        case .setPlaysNotes(let track, let on):
-            try name("set_plays_notes")
+        case .setMidiPlayback(let track, let on):
+            try name("set_midi_playback")
             try json.encode(track, forKey: .track)
             try json.encode(on, forKey: .on)
         case .setProgram(let track, let program):
@@ -169,8 +169,8 @@ enum Command: Encodable {
             try name("set_input")
             try json.encode(track, forKey: .track)
             try json.encode(input, forKey: .input)
-        case .setHearYourself(let track, let on):
-            try name("set_hear_yourself")
+        case .setMonitoring(let track, let on):
+            try name("set_monitoring")
             try json.encode(track, forKey: .track)
             try json.encode(on, forKey: .on)
         case .setMuted(let track, let on):
@@ -181,8 +181,8 @@ enum Command: Encodable {
             try name("set_solo")
             try json.encode(track, forKey: .track)
             try json.encode(on, forKey: .on)
-        case .highlight(let track):
-            try name("highlight")
+        case .focus(let track):
+            try name("focus")
             try json.encode(track, forKey: .track)
         case .addGroove(let track, let bar, let bars, let like):
             try name("add_groove")
@@ -259,8 +259,8 @@ struct ExportWhat: Encodable {
     var kind: String
     var id: Int?
 
-    static let song = ExportWhat(kind: "song")
-    static let everyTrack = ExportWhat(kind: "every_track")
+    static let mixdown = ExportWhat(kind: "mixdown")
+    static let stems = ExportWhat(kind: "stems")
     static func track(_ id: Int) -> ExportWhat { ExportWhat(kind: "track", id: id) }
 }
 
@@ -293,15 +293,15 @@ struct Status: Decodable, Equatable {
     var playheadBar: Int
     var loopBars: Int?
     var tempo: Double
-    var click: Bool
-    var keepableSeconds: Double?
+    var metronome: Bool
+    var capturableSeconds: Double?
     var canUndo: Bool
     var canRedo: Bool
     var tracks: [Track]
     var activeTrack: Int
     var liveTrack: Int
     var recordTrack: Int
-    var highlightedTrack: Int?
+    var focusedTrack: Int?
     var newestClip: Int?
     var export: Export?
     var note: String?
@@ -319,10 +319,10 @@ struct Status: Decodable, Equatable {
         var gain: Float
         var volume: Float
         var input: Socket
-        var hearYourself: Bool
+        var monitoring: Bool
         var muted: Bool
         var solo: Bool
-        var playsNotes: Bool
+        var midiPlayback: Bool
     }
 
     enum Activity: String, Decodable {

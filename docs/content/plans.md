@@ -4,7 +4,7 @@ These are plans and not promises, and the order can change.
 
 - Import audio files.
 - Record from a MIDI keyboard, and change single notes in a small piano roll.
-- Print sheet music. The app can show it already.
+- Print the score. The app can show it already.
 - Let sections bring their own drums, and move a section with everything in it.
 - Better amp sounds with [Neural Amp Modeler](https://www.neuralampmodeler.com).
 - Play on electronic drums.

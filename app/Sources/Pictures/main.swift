@@ -41,7 +41,7 @@ func picture(_ name: String, of view: some View, width: Double? = nil, height: D
 
 @MainActor
 func window(_ name: String, _ model: AppModel, isSmall: Bool = false) {
-    let (width, height) = isSmall ? (960.0, 620.0) : (1360.0, 850.0)
+    let (width, height) = isSmall ? (1100.0, 620.0) : (1360.0, 850.0)
     picture(name, of: SongWindow(model: model), width: width, height: height)
 }
 
@@ -83,12 +83,12 @@ func show() {
             status.connected = Status.Connected(
                 interface: "Scarlett Solo 4th Gen", output: "MacBook Air Speakers",
                 inputLevels: [0.2, 0], outputLevel: 0.2, delay: .init(totalMs: 19.7))
-            status.keepableSeconds = 42
+            status.capturableSeconds = 42
             change(&status)
         }
     }
 
-    play { $0.keepableSeconds = nil }
+    play { $0.capturableSeconds = nil }
     window("empty", model)
 
     model.importSong(demo)
@@ -112,16 +112,16 @@ func show() {
     play(beat: 70)
     window("takes", model)
 
-    model.room = .play
+    model.room = .perform
     play(beat: 70.5)
     window("play", model)
-    play(beat: 70.5) { ($0.activity, $0.keepableSeconds) = (.recording, nil) }
+    play(beat: 70.5) { ($0.activity, $0.capturableSeconds) = (.recording, nil) }
     window("record", model)
-    play(beat: 61.2) { ($0.activity, $0.keepableSeconds) = (.countingIn, nil) }
+    play(beat: 61.2) { ($0.activity, $0.capturableSeconds) = (.countingIn, nil) }
     window("count-in", model)
     model.pretend { $0.activity = .stopped }
 
-    model.room = .song
+    model.room = .arrange
     play { status in
         let strings = [("E", 2, true), ("A", 2, true), ("D", 3, false), ("G", 3, false)]
         status.tuner = Status.Tuner(
@@ -136,7 +136,7 @@ func show() {
 
     model.go(to: model.sections[0])
     model.select(track: track("Piano"))
-    model.room = .play
+    model.room = .perform
     // Q, E and T on every keyboard.
     for key: UInt16 in [12, 14, 17] {
         let event = NSEvent.keyEvent(
@@ -147,7 +147,7 @@ func show() {
     }
     play(beat: 0)
     window("piano", model)
-    model.room = .song
+    model.room = .arrange
 
     model.go(to: model.sections[1])
     model.select(track: track("Drums"))
@@ -157,7 +157,7 @@ func show() {
     model.pretend { $0.problem = "No audio interface found. Plug it in with USB." }
     window("problem", model)
 
-    (model.exportScope, model.exportFormat) = (.everyTrack, .wav)
+    (model.exportScope, model.exportFormat) = (.stems, .wav)
     picture("export", of: ExportPopover(model: model).preferredColorScheme(.dark))
     picture("add-track", of: AddTrackPopover(model: model).preferredColorScheme(.dark))
     model.openTempo()

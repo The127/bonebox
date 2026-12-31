@@ -1,6 +1,6 @@
-# Why you hear a delay
+# About latency
 
-When you play a note, it takes a detour before you hear it. It goes through the cable into
+Latency is the time between playing a note and hearing it. It goes through the cable into
 the audio interface, over USB into the Mac, through the amp in the app, and back out to
 the speakers. Every stop takes a few milliseconds.
 
@@ -13,8 +13,7 @@ The app itself needs very little. It works in pieces of 64 samples, which is a b
 than a millisecond.
 
 The surprise is the speakers. For the ones in a MacBook Air, macOS reports about 13 ms.
-Headphones with a cable avoid that part, so they're the easiest way to make the delay
-smaller.
+Headphones with a cable avoid that part, so they're the easiest way to lower the latency.
 
 Bluetooth is the opposite. It packs the sound, sends it and unpacks it, and that takes so
 long that nobody can play to it. That's why bonebox refuses it instead of letting you
@@ -25,11 +24,11 @@ wonder why you can't keep time.
 You play to what you hear, and what you hear is already late. If the app simply wrote down
 when your note arrived, every recording would sit a little behind the drums.
 
-bonebox knows the delay, so it moves each recording back by exactly that much. It ends up
-where you heard yourself play it. The same is true for the letter keys.
+bonebox knows the latency, so it moves each recording back by exactly that much. It ends up
+where you heard yourself play it. The same is true for MIDI from the computer keyboard.
 
 ## How sure the number is
 
-The Sound tab shows the delay. It's what macOS and the audio interface report, added up.
+The Sound tab shows the latency. It's what macOS and the audio interface report, added up.
 Nobody measured it with a microphone, so if a device reports a wrong number, bonebox can't
 know.

@@ -57,7 +57,7 @@ struct Timeline: View {
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "arrow.right.to.line")
-                        Text("Follow the song")
+                        Text("Follow playhead")
                         KeyHint("F")
                     }
                 }
@@ -101,7 +101,7 @@ struct Timeline: View {
                         width: Double(bars) * pointsPerBar, pointsPerBeat: model.pointsPerBeat
                     )
                     .equatable()
-                    .opacity((track.playsNotes ? 0.8 : 0.3) * model.presence(of: track))
+                    .opacity((track.midiPlayback ? 0.8 : 0.3) * model.presence(of: track))
                     .frame(height: row - 10)
                     .offset(y: Self.rulerHeight + row * Double(index) + 5)
                     .allowsHitTesting(false)
@@ -258,7 +258,7 @@ private struct TrackHeader: View {
                             .foregroundStyle(isActive ? Look.ink : Look.soft)
                         if isLive {
                             Circle().fill(Look.record).frame(width: 7, height: 7)
-                                .help("Record goes here")
+                                .help("Armed for recording")
                         }
                     }
                     .font(.look(.body, isStrong: true))
@@ -273,20 +273,20 @@ private struct TrackHeader: View {
                 if isActive { volume }
             }
             .padding(.leading, 4)
-            if track.id == model.status?.highlightedTrack {
+            if track.id == model.status?.focusedTrack {
                 SmallOnOffButton(
-                    .symbol("flashlight.on.fill"), isOn: true, help: "Stop highlighting (H)"
+                    .symbol("flashlight.on.fill"), isOn: true, help: "Focus off (H)"
                 ) {
-                    model.toggleHighlight(track.id)
+                    model.toggleFocus(track.id)
                 }
             }
             SmallOnOffButton(
                 .letter("M"), isOn: track.muted,
-                help: track.muted ? "Let it play" : "Silence this track"
+                help: track.muted ? "Unmute" : "Mute"
             ) { model.send(.setMuted(track: track.id, !track.muted)) }
             SmallOnOffButton(
                 .letter("S"), isOn: track.solo,
-                help: track.solo ? "Hear all tracks" : "Hear only this track"
+                help: track.solo ? "Unsolo" : "Solo"
             ) { model.send(.setSolo(track: track.id, !track.solo)) }
         }
         .padding(.leading, 20)
@@ -294,7 +294,7 @@ private struct TrackHeader: View {
         .background(isActive ? Look.raised : .clear)
         .overlay(alignment: .top) { Look.raised.frame(height: 1) }
         .contextMenu {
-            Button("Highlight") { model.toggleHighlight(track.id) }
+            Button("Focus") { model.toggleFocus(track.id) }
         }
     }
 
@@ -420,7 +420,7 @@ private struct GrooveBox: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Beat, \(groove.bars) bars")
+        .accessibilityLabel("Pattern, \(groove.bars) bars")
     }
 
     private func draw(in context: GraphicsContext, size: CGSize, part: ClosedRange<Double>) {
@@ -460,7 +460,7 @@ private struct ClipBox: View {
                 .overlay(alignment: .topLeading) { badge }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Recording with \(clip.takes.count) takes")
+        .accessibilityLabel("Clip with \(clip.takes.count) takes")
     }
 
     @ViewBuilder private var badge: some View {
@@ -485,20 +485,18 @@ private struct FirstSteps: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            Text("Just play.").font(.look(.readout))
+            Text("Ready to record").font(.look(.readout))
             HStack(spacing: 6) {
+                Text("Press")
+                KeyHint("R")
                 if isKeys {
-                    Text("Press")
-                    KeyHint("R")
-                    Text("to record with the letter keys, or")
+                    Text("to record with the computer keyboard, or")
                     KeyHint("N")
-                    Text("to try them out.")
+                    Text("to try the sound.")
                 } else {
-                    Text("If it was good, press")
+                    Text("to record. Or just play, and press")
                     KeyHint("K")
-                    Text("to keep it. Or press")
-                    KeyHint("R")
-                    Text("to record with a click.")
+                    Text("to capture it afterwards.")
                 }
             }
             .font(.look(.body))

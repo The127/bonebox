@@ -65,7 +65,7 @@ fn nothing_of_the_fifth_format_gets_lost() {
     assert_eq!(names, [(4, guitar), (5, voice), (6, drums), (8, keys)]);
     let guitar = settings[&4];
     assert_eq!((guitar.gain, guitar.input, guitar.tuning), (7.5, Socket::Two, Tuning::DropD));
-    assert!(!guitar.plays_notes);
+    assert!(!guitar.midi_playback);
     assert_eq!(settings.len(), 1, "the others were never changed");
     let kit = song.tracks[2].drums.as_ref().unwrap();
     assert_eq!((kit.kit, kit.own[&Drum::Snare].as_str()), (KitName::Ritual, "clap.wav"));

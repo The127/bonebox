@@ -63,7 +63,7 @@ To change one, edit it there and run `just look`.
 | `soft` | <span class="swatch" style="background: #b3adba"></span> `#b3adba` | Text that is less important |
 | `bone` | <span class="swatch" style="background: #e9dfc8"></span> `#e9dfc8` | What is switched on, and the one thing that the app suggests |
 | `onBright` | <span class="swatch" style="background: #17161b"></span> `#17161b` | Text on bone, red and the instruments |
-| `record` | <span class="swatch" style="background: #ff5a4d"></span> `#ff5a4d` | Recording, and sound that is too loud |
+| `record` | <span class="swatch" style="background: #ff5a4d"></span> `#ff5a4d` | Recording and clipping |
 | `warning` | <span class="swatch" style="background: #ffb454"></span> `#ffb454` | A problem, or something close to one |
 | `good` | <span class="swatch" style="background: #79cfa0"></span> `#79cfa0` | In tune, or a good level |
 | `guitar` | <span class="swatch" style="background: #ff9f63"></span> `#ff9f63` | Music of this instrument, and nothing else |
@@ -102,10 +102,26 @@ frame.
 
 ## Words
 
-The words in the app follow the same rules as the ones on this site:
+People who record music know the terms from other DAWs. Use those terms, in simple
+sentences:
 
-- Use everyday words. "Tap the beat" and not "Tap tempo".
-- Say what to do. "Too low, tighten" and not "-18 cents".
-- A button says what happens: "Add a beat at bar 9".
+- If there is an established term, use it: "Metronome", "Monitoring", "Stems", "Latency".
+  Don't invent a friendlier one.
+- If a term needs an explanation, put it into the help text of the button. The button itself
+  stays short.
+- A button says what it does or what it switches: "Add pattern at bar 9", "MIDI playback".
 - If something goes wrong, say what and how to fix it. Never blame anybody.
-- Write names like a sentence, "Load other notes…", and only menus Like This.
+- Write names like a sentence, "Import MIDI…", and only menus Like This.
+
+These are ours:
+
+| Term | What it means |
+| --- | --- |
+| Arrange | The view with the timeline |
+| Perform | The view with the tab or score, and the piano |
+| Capture | Turns what was played into a take, without having recorded |
+| Focus | Lowers all other tracks by 12 dB |
+| MIDI playback | The app plays the notes of a track, except where there is a recording |
+| Section | A part of the song, from one marker to the next |
+| Clip | A place with recordings. It holds one or more takes. |
+| Pattern | Drum steps that repeat for some bars |

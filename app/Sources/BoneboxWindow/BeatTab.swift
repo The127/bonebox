@@ -19,8 +19,8 @@ struct BeatTab: View {
             }
         } else {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Click a beat in the song to change it.").foregroundStyle(Look.soft)
-                Button("Add a beat at bar \((model.status?.playheadBar ?? 0) + 1)") {
+                Text("Select a pattern in the timeline to edit it.").foregroundStyle(Look.soft)
+                Button("Add pattern at bar \((model.status?.playheadBar ?? 0) + 1)") {
                     model.addGroove(on: track.id)
                 }
                 .buttonStyle(BigButton(.filled))
@@ -35,7 +35,7 @@ struct BeatTab: View {
                 ForEach(Style.allCases, id: \.self) { style in
                     Button(style.name) { model.send(.setStyle(groove: groove.id, style)) }
                         .buttonStyle(BigButton(height: .small))
-                        .help("Starts over with this beat")
+                        .help("Replaces the pattern with this preset")
                 }
             }
             row("Length") {
@@ -43,11 +43,11 @@ struct BeatTab: View {
                     [(1, "1 bar"), (2, "2 bars")], used: groove.pattern.bars
                 ) { model.send(.setPatternBars(groove: groove.id, $0)) }
             }
-            row("Plays") {
+            row("Repeat") {
                 Button("−") {
                     model.send(.setGrooveBars(groove: groove.id, max(groove.bars - 1, 1)))
                 }
-                .accessibilityLabel("One bar less")
+                .accessibilityLabel("One bar fewer")
                 Text(groove.bars == 1 ? "1 bar" : "\(groove.bars) bars")
                     .monospacedDigit()
                     .lineLimit(1)
@@ -55,8 +55,8 @@ struct BeatTab: View {
                 Button("+") { model.send(.setGrooveBars(groove: groove.id, groove.bars + 1)) }
                     .accessibilityLabel("One bar more")
                 Spacer(minLength: 0)
-                Button("Copy after") { model.repeatGroove(groove, on: track.id) }
-                    .help("Puts a copy behind it, which you can change on its own.")
+                Button("Duplicate") { model.repeatGroove(groove, on: track.id) }
+                    .help("Adds an independent copy after this one.")
             }
             .buttonStyle(BigButton(height: .small))
         }
@@ -156,7 +156,7 @@ private struct DrumLabel: View {
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .help("Click to hear it. Drop a sound file here to use your own.")
+            .help("Click to preview. Drop an audio file here to replace the sample.")
             Button {
                 if ownFile == nil {
                     chooseFile()
@@ -170,8 +170,8 @@ private struct DrumLabel: View {
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .help(ownFile == nil ? "Use a sound file of your own" : "Go back to the kit")
-            .accessibilityLabel(ownFile == nil ? "Load a sound file" : "Remove the sound file")
+            .help(ownFile == nil ? "Replace the sample" : "Restore the sample of the kit")
+            .accessibilityLabel(ownFile == nil ? "Replace the sample" : "Restore the sample")
         }
         .font(.look(.small))
         .frame(width: 118)
@@ -185,7 +185,7 @@ private struct DrumLabel: View {
     private func chooseFile() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.audio]
-        panel.message = "Choose a sound for the \(drum.name.lowercased())"
+        panel.message = "Choose a sample for the \(drum.name.lowercased())"
         if panel.runModal() == .OK, let file = panel.url {
             model.loadSample(file, track: track, drum: drum)
         }

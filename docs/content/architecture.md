@@ -28,7 +28,7 @@ it's late once, you hear a crack. So it never waits for anything, reads no files
 for no memory.
 
 Your input always goes to a tape that holds the last five minutes. A recording is nothing
-but a range on that tape. That's why "Keep the last" works: the tape was running anyway,
+but a range on that tape. That's why Capture works: the tape was running anyway,
 and the app only has to decide later that a piece of it matters.
 
 ## Nothing gets lost

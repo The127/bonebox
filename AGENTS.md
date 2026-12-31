@@ -12,6 +12,21 @@ clever the code is. If a change doesn't help them, question it.
 Three things must never happen, in this order: a recording gets lost, the sound cracks or
 gets painfully loud, the app does something they didn't ask for.
 
+## Words
+
+Write simple technical English for the right audience. That means two things at once: short
+sentences and plain grammar, but the correct technical terms of the people who read it.
+
+- In the app and its documentation, the audience records music. They know a DAW. Write
+  "Metronome", "Monitoring", "Stems" and "Latency". Don't invent an easier word like "Hear
+  yourself" for a term that they know, because then they have to guess what it means.
+- In the code, commits and this file, the audience writes software. Use the terms of the
+  domain there too, and the same ones as in the app.
+- Simple is about the sentence and not about the reader. Never talk down to anybody.
+- Use one term for one thing everywhere: on the button, in the help, in the documentation
+  and in the code. The list of our own terms is in
+  [How bonebox looks](docs/content/look.md#words).
+
 ## How to work here
 
 1. Say what you understood and what you plan before you start. If the request is wrong or
@@ -190,7 +205,7 @@ The pictures come from `just docs-pictures`. Take them again if the window chang
 ## Decisions
 
 - The app opens ready to record. There is no dialog for a new project, and Record,
-  Stop and "Keep that" each work with one key, because your hands are on the
+  Stop and Capture each work with one key, because your hands are on the
   instrument.
 - A recording is never overwritten or deleted, not by you by accident and not by
   an AI. An edit only changes which part of it plays when.

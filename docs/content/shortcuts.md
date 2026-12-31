@@ -1,7 +1,7 @@
-# Keys
+# Keyboard shortcuts
 
 A button shows its key when you point at it. All single keys rest while you type in a
-field. On a keys track in Play and while you record on it, the letters are
+field. On a keys track in Perform and while you record on it, the letters are
 [notes](keys.md) instead.
 
 ## Play and record
@@ -10,22 +10,22 @@ field. On a keys track in Play and while you record on it, the letters are
 | --- | --- |
 | ++space++ | Plays or stops |
 | ++r++ | Counts in one bar and records, or stops |
-| ++k++ | Turns what you just played into a take |
-| ++l++ | Repeats the section, or four bars without sections |
-| ++c++ | Turns the click on or off |
-| ++b++ | Tap it with the beat to set the speed. It needs three taps or more. |
+| ++k++ | Captures what you just played as a take |
+| ++l++ | Loops the section, or four bars without sections |
+| ++c++ | Turns the metronome on or off |
+| ++b++ | Taps the tempo. It needs three taps or more. |
 | ++t++ | Opens or closes the tuner |
 
 ## Move around
 
 | Key | What it does |
 | --- | --- |
-| ++n++ | Switches between Song and Play |
+| ++n++ | Switches between Arrange and Perform |
 | ++arrow-left++ ++arrow-right++ | Moves the playhead by one bar |
 | ++arrow-up++ ++arrow-down++ | Goes to the track above or below |
 | ++option+1++ to ++option+0++ | Goes to the sections 1 to 10 |
 | ++shift+option+1++ to ++shift+option+0++ | Goes to the sections 11 to 20 |
-| ++f++ | Follows the song again, after you scrolled away |
+| ++f++ | Follows the playhead again, after you scrolled away |
 | ++esc++ | Goes one step back, out of whatever is open |
 
 ## Change the song
@@ -34,9 +34,9 @@ field. On a keys track in Play and while you record on it, the letters are
 | --- | --- |
 | ++a++ | Adds a track |
 | ++m++ | Starts a section at the playhead, or removes the start that is there |
-| ++h++ | Highlights the track, or stops it |
+| ++h++ | Focuses the track, or stops it |
 | ++1++ to ++9++ | Chooses a take of the selected recording |
-| ++backspace++ | Takes the selected recording or beat out of the song |
+| ++backspace++ | Removes the selected clip or pattern |
 | ++cmd+z++ | Undoes the last change |
 | ++shift+cmd+z++ | Does it again |
 
@@ -49,7 +49,7 @@ field. On a keys track in Play and while you record on it, the letters are
 | ++cmd+e++ | Exports |
 | ++cmd+"?"++ | Opens this documentation. The Help menu has it too. |
 
-## Letters as notes
+## Computer keyboard as MIDI keyboard
 
 By the place of the keys on an American keyboard. On a German one, Y and Z are swapped.
 

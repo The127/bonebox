@@ -77,7 +77,7 @@ struct PianoView: View {
     var body: some View {
         VStack(spacing: 10) {
             HStack(spacing: 10) {
-                Text("The letter keys play. Esc goes back to Song, where R records.")
+                Text("Play with the computer keyboard. To record, press Esc and then R.")
                     .foregroundStyle(Look.soft)
                     .opacity(model.isRecording ? 0 : 1)
                 Spacer()

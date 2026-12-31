@@ -146,7 +146,7 @@ pub struct Settings {
     /// Where the instrument is plugged in.
     pub input: Socket,
     /// Whether you hear yourself while you play.
-    pub hear_yourself: bool,
+    pub monitoring: bool,
     /// Whether the recordings of this track are silent.
     pub muted: bool,
     /// Whether only this track plays, together with others that have it on.
@@ -156,7 +156,7 @@ pub struct Settings {
     pub tuning: Tuning,
     /// Whether the app plays the notes where there is no recording.
     #[serde(default = "yes")]
-    pub plays_notes: bool,
+    pub midi_playback: bool,
 }
 
 fn yes() -> bool {
@@ -198,11 +198,11 @@ impl Settings {
             volume: 5.0,
             input,
             // A microphone close to the speakers howls.
-            hear_yourself: instrument != Instrument::Voice,
+            monitoring: instrument != Instrument::Voice,
             muted: false,
             solo: false,
             tuning: Tuning::Standard,
-            plays_notes: true,
+            midi_playback: true,
         }
     }
 }

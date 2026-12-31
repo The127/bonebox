@@ -1,4 +1,4 @@
-# Set your level
+# Set the input gain
 
 The gain knob of your audio interface decides how loud your instrument goes in. If it's
 too loud there, the recording is damaged and nothing can repair it.
@@ -7,9 +7,9 @@ too loud there, the recording is damaged and nothing can repair it.
 2. Play as hard as you will in the song.
 3. Turn the gain knob until the bar reaches the green range, around -12 dB.
 
-The word at the top right helps: aim for "Good". If you see "Too loud", it was above
-0 dB, where the interface cuts the sound off. Turn the knob down, and click the word to
-measure again.
+The word at the top right helps: aim for "Good". "Hot" is close to the limit. "Clipping" means that it was above 0 dB,
+where the interface cuts the sound off. Turn the knob down, and click the word to
+reset it.
 
 If you recorded something too loud, the take shows those places in red.
 

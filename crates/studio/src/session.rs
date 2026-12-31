@@ -331,7 +331,7 @@ impl Session {
         let wanted = song.tracks.iter().filter(|track| {
             !track.notes.is_empty()
                 && without != Some(track.id)
-                && self.settings(track.id).plays_notes
+                && self.settings(track.id).midi_playback
         });
         wanted
             .map(|track| {

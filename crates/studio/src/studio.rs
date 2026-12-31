@@ -20,7 +20,7 @@ use crate::{
 };
 
 const SAVE_SETTINGS_AFTER: Duration = Duration::from_secs(1);
-/// How loud the other tracks are while one is highlighted. It's about 12 dB less.
+/// How loud the other tracks are while one is focused. It's about 12 dB less.
 const STEP_BACK: f32 = 0.4;
 const START_PATIENCE: Duration = Duration::from_millis(500);
 /// A pass shorter than this is only the moment until you hit the key.
@@ -39,7 +39,7 @@ pub struct Studio<C: Clock = SystemClock> {
     /// Where you hear yourself and record. It's the active track, except while
     /// that is a drum track.
     live_track: u32,
-    highlighted: Option<u32>,
+    focused: Option<u32>,
     export: Option<Export>,
     newest_clip: Option<u32>,
     keyboard: Keyboard,
@@ -105,7 +105,7 @@ impl<C: Clock> Studio<C> {
             start_player,
             player: None,
             running: None,
-            highlighted: None,
+            focused: None,
             export: None,
             newest_clip: None,
             keyboard: Keyboard::default(),
@@ -145,7 +145,7 @@ impl<C: Clock> Studio<C> {
             Command::Record => self.record(),
             Command::Play => self.play(),
             Command::Stop => self.stop(),
-            Command::Keep => self.keep(),
+            Command::Capture => self.capture(),
             Command::SetPlayhead { bar } => self.go_to(bar),
             Command::ToggleMarker => self.toggle_marker(),
             Command::GoToMarker { number } => self.go_to_marker(number),
@@ -157,7 +157,7 @@ impl<C: Clock> Studio<C> {
             }
             Command::SetLoop { bars } => self.set_loop(bars),
             Command::SetTempo { value } => self.set_tempo(value),
-            Command::SetClick { on } => {
+            Command::SetMetronome { on } => {
                 self.click = on;
                 self.tell_player(|player| player.deck().set_click(on));
                 Ok(())
@@ -212,9 +212,9 @@ impl<C: Clock> Studio<C> {
                 let song = import::notes(self.session.song(), track, &path)?;
                 self.change_song(song)
             }
-            Command::SetPlaysNotes { track, on } => {
+            Command::SetMidiPlayback { track, on } => {
                 self.not_while_recording()?;
-                self.change_settings(track, |settings| settings.plays_notes = on)?;
+                self.change_settings(track, |settings| settings.midi_playback = on)?;
                 self.go_on_playing(self.session.song().tempo)
             }
             Command::SetProgram { track, program } => {
@@ -228,7 +228,7 @@ impl<C: Clock> Studio<C> {
             Command::SetInstrument { track, instrument } => {
                 self.not_while_recording()?;
                 let song = self.session.song().with_instrument(track, instrument);
-                let refused = || Refused("This track can't become that.".into());
+                let refused = || Refused("This track can't change to that instrument.".into());
                 self.change_song(song.ok_or_else(refused)?)?;
                 self.choose_track(self.active_track)
             }
@@ -248,15 +248,15 @@ impl<C: Clock> Studio<C> {
                 self.not_while_recording()?;
                 self.change_settings(track, |settings| settings.input = input)
             }
-            Command::SetHearYourself { track, on } => {
-                self.change_settings(track, |settings| settings.hear_yourself = on)
+            Command::SetMonitoring { track, on } => {
+                self.change_settings(track, |settings| settings.monitoring = on)
             }
             Command::SetMuted { track, on } => {
                 self.change_settings(track, |settings| settings.muted = on)
             }
-            Command::Highlight { track } => {
+            Command::Focus { track } => {
                 track.map_or(Ok(()), |track| self.find_track(track))?;
-                self.highlighted = track;
+                self.focused = track;
                 self.apply_settings();
                 Ok(())
             }
@@ -272,7 +272,7 @@ impl<C: Clock> Studio<C> {
             }
             Command::SetPatternBars { groove, bars } => {
                 if !(1..=Pattern::MOST_BARS).contains(&bars) {
-                    return Err(Refused("A beat has 1 or 2 bars.".into()));
+                    return Err(Refused("A pattern has 1 or 2 bars.".into()));
                 }
                 self.change_groove(groove, |groove| groove.pattern.set_bars(bars))
             }
@@ -317,15 +317,15 @@ impl<C: Clock> Studio<C> {
             playhead_bar: self.playhead,
             loop_bars: self.loop_bars,
             tempo: song.tempo.0,
-            click: self.click,
-            keepable_seconds: self.keepable_seconds(),
+            metronome: self.click,
+            capturable_seconds: self.capturable_seconds(),
             can_undo: self.session.history().can_undo(),
             can_redo: self.session.history().can_redo(),
             tracks: self.track_statuses(),
             active_track: self.active_track,
             live_track: self.live_track,
             record_track: self.record_track(),
-            highlighted_track: self.highlighted,
+            focused_track: self.focused,
             newest_clip: self.newest_clip,
             export: self.export.as_ref().map(Export::status),
             tuner: self.tuner.as_ref().map(Tuner::status),
@@ -359,7 +359,7 @@ impl<C: Clock> Studio<C> {
         go(&mut self.session).map_err(Refused::because)?;
         self.playhead = 0;
         self.loop_bars = None;
-        self.highlighted = None;
+        self.focused = None;
         self.newest_clip = None;
         self.live_track = first_recorded(self.session.song());
         self.active_track = self.live_track;
@@ -490,7 +490,7 @@ impl<C: Clock> Studio<C> {
             self.clock.sleep(Duration::from_millis(1));
         }
         self.halt();
-        Err(Refused("The audio interface doesn't answer. Unplug it and plug it in again.".into()))
+        Err(Refused("The audio interface isn't responding. Unplug it and plug it in again.".into()))
     }
 
     fn stop(&mut self) -> Result<(), Refused> {
@@ -549,9 +549,9 @@ impl<C: Clock> Studio<C> {
         passes
     }
 
-    fn keep(&mut self) -> Result<(), Refused> {
+    fn capture(&mut self) -> Result<(), Refused> {
         self.not_while_recording()?;
-        let nothing = || Refused("There is nothing to keep yet. Play something first.".into());
+        let nothing = || Refused("There is nothing to capture yet. Play something first.".into());
         let phrase = self.phrase().ok_or_else(nothing)?;
         let player = self.player.as_ref().ok_or_else(nothing)?;
         let rate = self.sample_rate();
@@ -599,7 +599,7 @@ impl<C: Clock> Studio<C> {
         self.tell_player(|player| player.deck().end_phrase());
     }
 
-    fn keepable_seconds(&self) -> Option<f64> {
+    fn capturable_seconds(&self) -> Option<f64> {
         if self.is_recording() {
             return None;
         }
@@ -637,7 +637,7 @@ impl<C: Clock> Studio<C> {
         let pattern = like.and_then(|id| song.groove(id)).map(|(_, groove)| groove.pattern.clone());
         let pattern = pattern.unwrap_or_else(|| Style::Rock.pattern());
         let added = song.with_groove(track, bar_start(bar), bars, pattern);
-        let no_room = || Refused("Drums play there already, or this isn't a drum track.".into());
+        let no_room = || Refused("There is a pattern already, or this isn't a drum track.".into());
         let (song, groove) = added.ok_or_else(no_room)?;
         self.change_song(song)?;
         self.newest_clip = Some(groove);
@@ -651,7 +651,7 @@ impl<C: Clock> Studio<C> {
     ) -> Result<(), Refused> {
         self.not_while_recording()?;
         let song = self.session.song().with_changed_groove(groove, change);
-        self.change_song(song.ok_or_else(|| Refused("This groove doesn't exist.".into()))?)
+        self.change_song(song.ok_or_else(|| Refused("This pattern doesn't exist.".into()))?)
     }
 
     fn set_hit(&mut self, groove: u32, hit: Hit) -> Result<(), Refused> {
@@ -659,7 +659,7 @@ impl<C: Clock> Studio<C> {
         let track = found.map(|(track, _)| track.id);
         let bars = found.map_or(0, |(_, groove)| groove.pattern.bars);
         if !(0.0..bar_start(bars).0).contains(&hit.at.0) {
-            return Err(Refused(format!("This beat has {bars} bars.")));
+            return Err(Refused(format!("This pattern has {bars} bars.")));
         }
         if !(0.0..=1.0).contains(&hit.strength) {
             return Err(Refused("The strength goes from 0 to 1.".into()));
@@ -843,12 +843,12 @@ impl<C: Clock> Studio<C> {
         for (index, TrackStatus { id, instrument, settings, .. }) in tracks.iter().enumerate() {
             let is_heard = !settings.muted && (settings.solo || !any_solo);
             let mut amp = player::amp(*instrument, settings, is_heard);
-            if self.highlighted.is_some_and(|highlighted| highlighted != *id) {
+            if self.focused.is_some_and(|focused| focused != *id) {
                 amp.volume *= STEP_BACK;
             }
             deck.set_track(index, amp);
             if *id == self.live_track {
-                let hears_yourself = settings.hear_yourself && self.tuner.is_none();
+                let hears_yourself = settings.monitoring && self.tuner.is_none();
                 deck.set_live(player::amp(*instrument, settings, hears_yourself));
                 deck.set_input(player::input(settings.input));
             }
@@ -901,7 +901,7 @@ impl<C: Clock> Studio<C> {
     /// Undo can take away the track that you are on.
     fn after_song_changed(&mut self) {
         let song = self.session.song();
-        self.highlighted = self.highlighted.filter(|track| song.track(*track).is_some());
+        self.focused = self.focused.filter(|track| song.track(*track).is_some());
         if song.track(self.live_track).is_none() {
             self.live_track = first_recorded(song);
         }
@@ -941,7 +941,7 @@ impl<C: Clock> Studio<C> {
         self.not_while_recording()?;
         let bar = self.bar_you_hear().unwrap_or(self.playhead);
         let song = self.session.song().with_marker_toggled(bar_start(bar));
-        let song = song.ok_or_else(|| Refused("All 20 markers are used.".into()))?;
+        let song = song.ok_or_else(|| Refused("A song has 20 sections at most.".into()))?;
         self.session.change(song).map_err(Refused::because)
     }
 
@@ -976,13 +976,13 @@ impl<C: Clock> Studio<C> {
         let track = self.session.song().track(self.active_track);
         let instrument = track.map_or(Instrument::Voice, |track| track.instrument);
         Tuner::new(instrument, self.session.settings(self.active_track).tuning)
-            .ok_or_else(|| Refused("This track has no strings to tune.".into()))
+            .ok_or_else(|| Refused("This track has no tuner.".into()))
     }
 
     fn set_tuning(&mut self, track: u32, tuning: Tuning) -> Result<(), Refused> {
         let instrument = self.session.song().track(track).map(|track| track.instrument);
         if instrument.is_some_and(|instrument| !instrument.tunings().contains(&tuning)) {
-            return Err(Refused("This instrument isn't tuned like that.".into()));
+            return Err(Refused("This instrument doesn't have that tuning.".into()));
         }
         self.change_settings(track, |settings| settings.tuning = tuning)?;
         self.session.notes_changed();
@@ -1128,7 +1128,7 @@ fn no_such_track() -> Refused {
 }
 
 fn missing_marker(number: u8) -> Refused {
-    Refused(format!("There is no marker {number} yet. Press M to set one."))
+    Refused(format!("There is no section {number} yet. Press M to add one."))
 }
 
 fn bar_start(bar: u32) -> Beats {
@@ -1145,7 +1145,7 @@ fn in_bars(bars: u32) -> Result<u32, Refused> {
     if (1..=256).contains(&bars) {
         Ok(bars)
     } else {
-        Err(Refused("It can play for 1 to 256 bars.".into()))
+        Err(Refused("A pattern repeats for 1 to 256 bars.".into()))
     }
 }
 

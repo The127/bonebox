@@ -1,4 +1,4 @@
-# Divide a song into sections
+# Arrange sections
 
 Sections are the parts of a song, like verse and chorus. The strip at the top shows all of
 them, so you always see the whole song.
@@ -16,7 +16,7 @@ bar that you hear, and you can name it later.
   Point at a section to see its number. It never changes when you add others.
 - Press ++l++ to repeat the section that you're in.
 
-In Play, the bottom of the window says how long it is until the next one, like "Chorus in
+In Perform, the bottom of the window says how long it is until the next one, like "Chorus in
 2 bars".
 
 ## Rename or remove one

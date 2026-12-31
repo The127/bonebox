@@ -46,8 +46,8 @@ enum PanelTab {
         switch self {
         case .sound: "Sound"
         case .takes: "Takes"
-        case .notes: "Notes"
-        case .beat: "Beat"
+        case .notes: "MIDI"
+        case .beat: "Pattern"
         }
     }
 }
@@ -60,7 +60,7 @@ private struct TrackMenu: View {
     var body: some View {
         Menu {
             if track.instrument != .drums {
-                Menu("This track is for") {
+                Menu("Instrument") {
                     ForEach(Instrument.allCases.filter { $0 != .drums }, id: \.self) { instrument in
                         Button(instrument.name) {
                             model.send(.setInstrument(track: track.id, instrument))
@@ -70,12 +70,12 @@ private struct TrackMenu: View {
                 Divider()
             }
             if model.selectedClip != nil {
-                Button(track.instrument == .drums ? "Remove beat" : "Remove recording from song") {
+                Button(track.instrument == .drums ? "Remove pattern" : "Remove clip") {
                     model.removeSelectedClip()
                 }
             }
             if track.hasNotes {
-                Button("Remove all notes") { model.send(.removeNotes(track: track.id)) }
+                Button("Remove all MIDI notes") { model.send(.removeNotes(track: track.id)) }
             }
             Button("Remove track") { model.send(.removeTrack(track.id)) }
                 .disabled((model.status?.tracks.count ?? 0) < 2)
@@ -90,7 +90,7 @@ private struct TrackMenu: View {
         .menuIndicator(.hidden)
         .buttonStyle(.plain)
         .fixedSize()
-        .help("More. Recordings always stay on your disk, and you can undo everything.")
+        .help("More. You can undo everything, and recordings always stay on disk.")
         .accessibilityLabel("More for this track")
     }
 }
@@ -131,7 +131,7 @@ private struct SoundTab: View {
                     model.send(.setVolume(track: track.id, $0))
                 }
                 if hasInput {
-                    Text("Changes also apply to what you already recorded.")
+                    Text("Non-destructive. Also applies to existing recordings.")
                         .font(.look(.small)).foregroundStyle(Look.soft)
                 }
             }
@@ -160,20 +160,20 @@ private struct InputSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Plugged into")
+                Text("Input")
                 Spacer()
                 Segments(
                     [(Socket.one, "Input 1"), (.two, "Input 2")], used: track.input
                 ) { model.send(.setInput(track: track.id, $0)) }
             }
             HStack {
-                Text("Hear yourself")
+                Text("Monitoring")
                 Spacer()
                 Toggle(
-                    "Hear yourself",
+                    "Monitoring",
                     isOn: Binding(
-                        get: { track.hearYourself },
-                        set: { model.send(.setHearYourself(track: track.id, $0)) })
+                        get: { track.monitoring },
+                        set: { model.send(.setMonitoring(track: track.id, $0)) })
                 )
                 .labelsHidden()
                 .toggleStyle(.switch)
@@ -194,13 +194,13 @@ private struct InputSettings: View {
 
     private var advice: String {
         if track.instrument == .voice {
-            return track.hearYourself
-                ? "Use headphones, or the microphone howls."
-                : "Many studio microphones need the 48V button on the interface."
+            return track.monitoring
+                ? "Use headphones to avoid feedback."
+                : "Condenser microphones need 48V phantom power."
         }
         guard let connected = model.status?.connected else { return "Not connected" }
         guard let delay = connected.delay else { return connected.interface }
-        return "\(connected.interface), \(Int(delay.totalMs.rounded())) ms delay"
+        return "\(connected.interface), \(Int(delay.totalMs.rounded())) ms latency"
     }
 }
 
@@ -213,26 +213,26 @@ private struct NotesTab: View {
         VStack(alignment: .leading, spacing: 18) {
             if track.hasNotes {
                 Toggle(
-                    "The app plays them where you recorded nothing",
+                    "MIDI playback, except where there is a recording",
                     isOn: Binding(
-                        get: { track.playsNotes },
-                        set: { model.send(.setPlaysNotes(track: track.id, $0)) })
+                        get: { track.midiPlayback },
+                        set: { model.send(.setMidiPlayback(track: track.id, $0)) })
                 )
                 .toggleStyle(.switch)
                 .tint(Look.bone)
             } else {
                 Text(
                     track.instrument == .keys
-                        ? "Press R and play with the letter keys, or load a MIDI file."
-                        : "Load a MIDI file, and you see here what to play and can play along."
+                        ? "Press R to record with the computer keyboard, or import a MIDI file."
+                        : "Import a MIDI file to see its tab or score in Perform."
                 )
                 .foregroundStyle(Look.soft)
             }
             HStack(spacing: 10) {
                 if track.hasNotes || track.instrument == .keys {
-                    Button("Open in Play") { model.room = .play }.buttonStyle(BigButton())
+                    Button("Open in Perform") { model.room = .perform }.buttonStyle(BigButton())
                 }
-                Button(track.hasNotes ? "Load other notes…" : "Load notes from MIDI…") {
+                Button(track.hasNotes ? "Replace MIDI…" : "Import MIDI…") {
                     model.chooseNotes(for: track)
                 }
                 .buttonStyle(BigButton())
@@ -264,13 +264,13 @@ private struct TakesTab: View {
                         row(number: item.offset + 1, take: item.element, of: clip)
                     }
                     if clip.takes.count == 1 {
-                        Text("Record here again to get another take to choose from.")
+                        Text("Record here again to add a take.")
                             .font(.look(.small)).foregroundStyle(Look.soft).padding(.top, 6)
                     }
                 }
             }
         } else {
-            Text("Nothing recorded on this track yet. Press R to start.")
+            Text("No recordings yet. Press R to record.")
                 .font(.look(.body)).foregroundStyle(Look.soft)
         }
     }
@@ -284,7 +284,7 @@ private struct TakesTab: View {
                 Text("Take \(number)").font(.look(.body, isStrong: true))
                     .frame(width: 60, alignment: .leading)
                 Waveform(peaks: take.peaks, color: isPlaying ? color : Look.soft.opacity(0.6))
-                Text(isPlaying ? "In the song" : "")
+                Text(isPlaying ? "Active" : "")
                     .font(.look(.small)).frame(width: 76, alignment: .trailing)
                 TakePeak(take: take)
             }
@@ -312,14 +312,14 @@ private struct TakePeak: View {
         let isOver = peak >= MeterLevel.over
         let decibels = MeterLevel.decibels(of: peak).formatted(
             .number.precision(.fractionLength(0)))
-        Text(isOver ? "Too loud" : "\(decibels) dB")
+        Text(isOver ? "Clipping" : "\(decibels) dB")
             .font(.look(.small, isStrong: isOver))
             .monospacedDigit()
             .foregroundStyle(isOver ? Look.record : Look.soft)
             .frame(width: 64, alignment: .trailing)
             .help(
                 isOver
-                    ? "It was louder than the interface can take in where the wave is red."
-                    : "The highest peak")
+                    ? "The input clipped where the waveform is red."
+                    : "Peak level")
     }
 }

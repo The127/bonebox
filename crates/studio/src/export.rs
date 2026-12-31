@@ -55,16 +55,16 @@ impl Export {
     ) -> Result<Self, Refused> {
         sources.retain(|source| {
             let is_wanted = match what {
-                ExportWhat::Song => source.is_in_song,
-                ExportWhat::EveryTrack => true,
+                ExportWhat::Mixdown => source.is_in_song,
+                ExportWhat::Stems => true,
                 ExportWhat::Track { id } => source.id == id,
             };
             is_wanted && end_of(source) > 0
         });
         if sources.is_empty() {
-            return Err(Refused("There is nothing to hear yet.".into()));
+            return Err(Refused("There is nothing to export yet.".into()));
         }
-        let files = if what == ExportWhat::EveryTrack { sources.len() + 1 } else { 1 };
+        let files = if what == ExportWhat::Stems { sources.len() + 1 } else { 1 };
         let shared = Arc::new(Shared {
             steps: sources.len() + files,
             done: AtomicUsize::new(0),
@@ -121,8 +121,8 @@ impl Work {
     fn run(self, shared: &Shared) -> Option<Result<PathBuf, String>> {
         let tracks = self.play(shared)?;
         match self.what {
-            ExportWhat::EveryTrack => self.write_folder(tracks, shared),
-            ExportWhat::Song | ExportWhat::Track { .. } => {
+            ExportWhat::Stems => self.write_folder(tracks, shared),
+            ExportWhat::Mixdown | ExportWhat::Track { .. } => {
                 let mut samples = sum(tracks.iter());
                 drop(tracks);
                 let gain = PEAK / peak_of(&samples).max(f32::MIN_POSITIVE);

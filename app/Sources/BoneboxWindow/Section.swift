@@ -13,7 +13,7 @@ struct Section: Equatable, Identifiable {
 
     var name: String {
         guard let marker else { return "Start" }
-        return marker.name ?? "Part \(marker.number)"
+        return marker.name ?? "Section \(marker.number)"
     }
 
     static func all(markers: [Song.Marker], songBars: Int) -> [Section] {
@@ -67,7 +67,7 @@ struct SectionStrip: View {
         return Button {
             model.go(to: section)
         } label: {
-            Text(model.song.markers.isEmpty ? "Press M where a new part starts" : section.name)
+            Text(model.song.markers.isEmpty ? "Press M at the start of each section" : section.name)
                 .font(.look(.small, isStrong: true))
                 .lineLimit(1)
                 .foregroundStyle(isLooped ? Look.onBright : isHere ? Look.ink : Look.soft)
@@ -99,7 +99,7 @@ struct SectionStrip: View {
         }
         .buttonStyle(BigButton(height: .small))
         .frame(width: 92, alignment: .trailing)
-        .help(marker == nil ? "Starts a new section at the playhead (M)" : "Names this section")
+        .help(marker == nil ? "Add a section at the playhead (M)" : "Rename this section")
         .popover(
             isPresented: Binding(
                 get: { model.namedMarker != nil }, set: { if !$0 { model.namedMarker = nil } }),
@@ -131,7 +131,7 @@ private struct SectionPopover: View {
     ]
 
     var body: some View {
-        PopoverFrame("What starts here?") {
+        PopoverFrame("Section name") {
             ForEach(Self.names, id: \.self) { row in
                 HStack(spacing: 8) {
                     ForEach(row, id: \.self) { name in
@@ -140,7 +140,7 @@ private struct SectionPopover: View {
                 }
             }
             HStack(spacing: 8) {
-                TextField("Another name", text: $model.typedSection)
+                TextField("Custom name", text: $model.typedSection)
                     .textFieldStyle(.roundedBorder)
                     .controlSize(.large)
                     .onSubmit { model.nameSection(model.typedSection) }

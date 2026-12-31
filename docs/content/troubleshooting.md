@@ -1,4 +1,4 @@
-# When something is wrong
+# Troubleshooting
 
 bonebox tells you at the top of the window when it has a problem. Here is what to do.
 
@@ -26,13 +26,13 @@ be painfully loud. What you recorded until then is safe.
 
 1. Look at the bar at the top right. If it doesn't move when you play, check the cable and
    the gain knob.
-2. If bonebox says that the sound comes from the other input, click the button next to it.
-3. Open the Sound tab and check that "Hear yourself" is on and Volume is up.
+2. If bonebox says that there is a signal on the other input, click the button next to it.
+3. Open the Sound tab and check that Monitoring is on and Volume is up.
 4. Check that no other track has its S lit, because then you only hear that one.
 
-## The microphone howls
+## The microphone gives feedback
 
-It hears the speakers. Turn "Hear yourself" off, or use headphones.
+It hears the speakers. Turn Monitoring off, or use headphones.
 
 ## "This song was recorded at …, but the audio interface runs at …"
 
@@ -41,8 +41,8 @@ the message names.
 
 ## The keys do something else than expected
 
-On a keys track in Play, the letters are [notes](keys.md). Press ++esc++ to get back to
-Song.
+On a keys track in Perform, the letters are [notes](keys.md). Press ++esc++ to get back to
+Arrange.
 
 ## Something else
 

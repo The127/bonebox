@@ -10,14 +10,14 @@ struct ExportPopover: View {
         PopoverFrame("Export \(model.status?.song ?? "")", width: 480) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
-                    choice("Whole song", isUsed: model.exportScope == .song) {
-                        model.exportScope = .song
+                    choice("Mixdown", isUsed: model.exportScope == .mixdown) {
+                        model.exportScope = .mixdown
                     }
-                    choice("Every track", isUsed: model.exportScope == .everyTrack) {
-                        model.exportScope = .everyTrack
+                    choice("Stems", isUsed: model.exportScope == .stems) {
+                        model.exportScope = .stems
                     }
                     if let track = model.track {
-                        choice("Only \(track.name)", isUsed: model.exportScope == .activeTrack) {
+                        choice("\(track.name) only", isUsed: model.exportScope == .activeTrack) {
                             model.exportScope = .activeTrack
                         }
                     }
@@ -56,15 +56,15 @@ struct ExportPopover: View {
 }
 
 enum ExportScope {
-    case song, everyTrack, activeTrack
+    case mixdown, stems, activeTrack
 
     var hint: String {
         switch self {
-        case .song: "What you hear, without the click. Muted tracks are left out."
-        case .everyTrack:
-            "A file for each track and one for the whole song. "
-                + "Stack the tracks in another program and you get the same song."
-        case .activeTrack: "This track alone, as loud as possible."
+        case .mixdown: "The full mix without the metronome. Muted tracks are left out."
+        case .stems:
+            "One file per track, plus the mixdown. "
+                + "All start at bar 1 and add up to the mix in any DAW."
+        case .activeTrack: "This track alone, normalized to -1 dB."
         }
     }
 }
@@ -74,10 +74,10 @@ extension SoundFormat {
 
     var hint: String {
         switch self {
-        case .mp3: "For sending to friends. Plays everywhere."
-        case .wav: "For FL Studio and every other music program. Best quality, big files."
-        case .flac: "The same quality as WAV in half the size."
-        case .m4a: "For Apple devices. Small and good."
+        case .mp3: "320 kbit/s. Plays everywhere."
+        case .wav: "24 bit, uncompressed. For any other DAW."
+        case .flac: "24 bit, lossless, about half the size of WAV."
+        case .m4a: "AAC, 256 kbit/s. For Apple devices."
         }
     }
 
@@ -111,7 +111,7 @@ struct ExportNotice: View {
                 close("Done")
             }
         case .failed:
-            Notice(export.reason ?? "The export didn't work.") { close("OK") }
+            Notice(export.reason ?? "The export failed.") { close("OK") }
         }
     }
 

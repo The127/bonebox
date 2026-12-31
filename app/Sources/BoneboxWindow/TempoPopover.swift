@@ -11,7 +11,7 @@ struct TempoPopover: View {
     var body: some View {
         PopoverFrame(width: 380) {
             HStack(spacing: 10) {
-                TextField("Speed", text: $model.typedTempo)
+                TextField("Tempo", text: $model.typedTempo)
                     .textFieldStyle(.plain)
                     .font(.stage(40))
                     .monospacedDigit()
@@ -35,12 +35,8 @@ struct TempoPopover: View {
                 .frame(maxWidth: .infinity)
             }
             .buttonStyle(BigButton(.filled, height: .huge))
-            Toggle(
-                "Click while playing and recording",
-                isOn: Binding(
-                    get: { model.status?.click ?? true }, set: { model.send(.setClick($0)) }))
             if !model.clips.isEmpty {
-                Text("Your recordings keep their speed. Only the bars and the drums move.")
+                Text("Recordings aren't time-stretched. Only MIDI and drums follow the tempo.")
                     .font(.look(.small))
                     .fixedSize(horizontal: false, vertical: true)
                     .foregroundStyle(Look.soft)
@@ -52,7 +48,7 @@ struct TempoPopover: View {
 
     private var tapLabel: String {
         switch model.taps.count {
-        case 0: "Tap the beat"
+        case 0: "Tap tempo"
         case 1, 2: "Keep tapping"
         default: "\(Int(model.taps.beatsPerMinute ?? tempo)) BPM"
         }

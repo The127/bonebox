@@ -16,7 +16,7 @@ Finally, allow the microphone when macOS asks for it. macOS counts the audio int
 a microphone.
 
 You hear your guitar as soon as the app is open. If you don't, see
-[When something is wrong](troubleshooting.md).
+[Troubleshooting](troubleshooting.md).
 
 ## Without Homebrew
 

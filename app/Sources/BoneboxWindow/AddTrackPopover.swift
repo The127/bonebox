@@ -7,7 +7,7 @@ struct AddTrackPopover: View {
     let model: AppModel
 
     var body: some View {
-        PopoverFrame("What is the track for?") {
+        PopoverFrame("Add track") {
             HStack(spacing: 12) {
                 ForEach(Instrument.allCases, id: \.self) { instrument in
                     Button {
