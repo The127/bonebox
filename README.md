@@ -1,3 +1,5 @@
+<img src="docs/icon.png" alt="" width="128">
+
 # bonebox
 
 bonebox is a Mac app for playing and recording your own songs. You plug in a

@@ -14,10 +14,16 @@ build:
     cargo build --release -p bonebox-ffi
     swift build --package-path app -c release -Xlinker -L{{justfile_directory()}}/target/release
     rm -rf {{app}}
-    mkdir -p {{app}}/Contents/MacOS
+    mkdir -p {{app}}/Contents/MacOS {{app}}/Contents/Resources
+    cp app/bundle/Bonebox.icns {{app}}/Contents/Resources/
     cp app/bundle/Info.plist {{app}}/Contents/
     cp app/.build/release/Bonebox {{app}}/Contents/MacOS/
     codesign --force --sign - {{app}}
+
+# Draw the icon again after you changed `app/icon/make-icon.swift`.
+icon:
+    swift app/icon/make-icon.swift target/Bonebox.iconset
+    iconutil -c icns target/Bonebox.iconset -o app/bundle/Bonebox.icns
 
 # Build the app and open it.
 run: build
@@ -35,13 +41,13 @@ test:
 lint:
     cargo fmt --all --check
     cargo clippy --workspace --all-targets -- -D warnings
-    swift format lint --strict --recursive app/Package.swift app/Sources
+    swift format lint --strict --recursive app/Package.swift app/Sources app/icon
     editorconfig-checker
 
 # Format the code in place.
 fmt:
     cargo fmt --all
-    swift format --in-place --recursive app/Package.swift app/Sources
+    swift format --in-place --recursive app/Package.swift app/Sources app/icon
 
 # Check the dependencies for known vulnerabilities and licenses.
 deny:
@@ -56,7 +62,6 @@ ci: lint test deny secrets build
 
 # Build the app and pack it for a release.
 package: build licenses
-    mkdir -p {{app}}/Contents/Resources
     cp COPYING COPYING.LESSER target/THIRD-PARTY.txt {{app}}/Contents/Resources/
     codesign --force --sign - {{app}}
     codesign --verify --strict {{app}}
