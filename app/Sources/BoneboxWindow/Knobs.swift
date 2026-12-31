@@ -46,11 +46,18 @@ struct VolumeSlider: View {
 
 struct GainSlider: View {
     let model: AppModel
-    let track: Int
+    let track: Status.Track
 
     var body: some View {
-        NamedSlider("Gain", value: model.knobs(of: track).gain) {
-            model.send(.setGain(track: track, $0))
+        NamedSlider(name, value: model.knobs(of: track.id).gain) {
+            model.send(.setGain(track: track.id, $0))
+        }
+    }
+
+    private var name: String {
+        switch track.instrument {
+        case .guitar, .bass: "Distortion"
+        default: "Gain"
         }
     }
 }

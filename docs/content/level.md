@@ -20,5 +20,6 @@ knob is for the recording, and Volume is for your ears.
 
 ## If you change the sound later
 
-Gain and Volume in the Sound tab also apply to what you already recorded. bonebox
-stores your guitar without the amp, so you can still change your mind.
+The Sound tab has two sliders. For guitar and bass they are Distortion and Volume. For
+voice and violin they are Gain and Volume. Both also apply to what you already recorded.
+bonebox stores your guitar without the amp, so you can still change your mind.

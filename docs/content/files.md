@@ -29,7 +29,7 @@ To go back to an older state yourself, first close bonebox. Then copy a file fro
 ## Undo
 
 Undo goes back to when you opened the song. It ends when you close the app or open another
-song. It doesn't change volume, gain and other settings of a track.
+song. It doesn't change volume, distortion and other settings of a track.
 
 ## Limits
 

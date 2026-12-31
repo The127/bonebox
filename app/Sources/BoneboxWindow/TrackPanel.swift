@@ -123,7 +123,7 @@ private struct SoundTab: View {
                             )
                         })
                 } else {
-                    GainSlider(model: model, track: track.id)
+                    GainSlider(model: model, track: track)
                 }
                 VolumeSlider(model: model, track: track.id)
                 if hasInput {
