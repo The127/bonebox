@@ -106,11 +106,7 @@ impl Studio {
             Command::Play => self.play(),
             Command::Stop => self.stop(),
             Command::Keep => self.keep(),
-            Command::SetPlayhead { bar } => {
-                self.stop()?;
-                self.playhead = bar;
-                Ok(())
-            }
+            Command::SetPlayhead { bar } => self.go_to(bar),
             Command::SetLoop { bars } => self.set_loop(bars),
             Command::SetTempo { value } => self.set_tempo(value),
             Command::SetClick { on } => {
@@ -370,6 +366,15 @@ impl Studio {
             None => vec![Pass { tape: phrase, start: self.frames(bar_start(self.playhead)) }],
         };
         self.session.add_recording(&name, written, &passes, rate).map_err(Refused::because)
+    }
+
+    /// If the song plays, it goes on from there.
+    fn go_to(&mut self, bar: u32) -> Result<(), Refused> {
+        self.not_while_recording()?;
+        let was_playing = self.running.is_some();
+        self.stop()?;
+        self.playhead = bar;
+        if was_playing { self.play() } else { Ok(()) }
     }
 
     fn set_tuner(&mut self, on: bool) -> Result<(), Refused> {

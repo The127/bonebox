@@ -236,6 +236,21 @@ fn something_kept_while_the_song_played_lands_where_it_was_played() {
 }
 
 #[test]
+fn moving_the_playhead_while_the_song_plays_goes_on_from_there() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    room.run(&[Command::Play]);
+
+    // act
+    room.run(&[Command::SetPlayhead { bar: 100 }]);
+    let status = room.studio.status();
+
+    // assert
+    assert_eq!(status.activity, Activity::Playing);
+    assert!(status.beat >= 400.0);
+}
+
+#[test]
 fn undo_takes_a_recording_out_and_redo_brings_it_back() {
     // arrange
     let mut room = Room::new(Plays::Tone);
