@@ -1,16 +1,18 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use bonebox_engine::Part;
-use bonebox_project::{Folder, FolderError, History, NewTake, RecordingFile, Song, Sound, Take};
+use bonebox_project::{
+    Clip, Folder, FolderError, History, Instrument, NewTake, RecordingFile, Settings, Socket, Song,
+    Take,
+};
 
 use crate::passes::{Pass, best};
 use crate::writer::Written;
-use crate::{ClipView, MarkerView, SongView, TakeView};
+use crate::{ClipView, MarkerView, SongView, TakeView, TrackView};
 
 const PEAKS_PER_SECOND: f64 = 40.0;
-const STANDARD_SOUND: Sound = Sound { gain: 5.0, volume: 3.0 };
 
 /// The open song, with its folder, its undo tree and its recordings in memory.
 pub(crate) struct Session {
@@ -18,8 +20,9 @@ pub(crate) struct Session {
     folder: Folder,
     history: History,
     recordings: HashMap<String, Arc<[f32]>>,
-    pub(crate) sound: Sound,
-    saved_sound: Sound,
+    /// By the id of the track. Removed tracks keep theirs for undo.
+    settings: BTreeMap<u32, Settings>,
+    saved_settings: BTreeMap<u32, Settings>,
     revision: u64,
 }
 
@@ -34,15 +37,19 @@ impl Session {
         self.save()?;
         let folder = Folder::create(&self.library)?;
         let next = Self::with_folder(self.library.clone(), folder)?;
-        let (sound, revision) = (self.sound, self.revision + 1);
-        *self = Self { sound, revision, ..next };
+        *self = Self { revision: self.revision + 1, ..next };
         self.save()
     }
 
     fn with_folder(library: PathBuf, folder: Folder) -> Result<Self, FolderError> {
-        let (song, sound) = folder.load()?.unwrap_or((Song::default(), STANDARD_SOUND));
+        let saved = folder.load()?;
+        if saved.is_none() {
+            // The next start has to find this folder, or it makes another one.
+            folder.save(&Song::default(), &BTreeMap::new())?;
+        }
+        let (song, settings) = saved.unwrap_or_default();
         let mut recordings = HashMap::new();
-        for take in song.clips.iter().flat_map(|clip| &clip.takes) {
+        for take in clips(&song).flat_map(|clip| &clip.takes) {
             // A missing file must not stop you from opening the rest.
             if !recordings.contains_key(&take.recording)
                 && let Ok(samples) = folder.read_recording(&take.recording)
@@ -51,7 +58,8 @@ impl Session {
             }
         }
         let history = History::new(song);
-        Ok(Self { library, folder, history, recordings, sound, saved_sound: sound, revision: 1 })
+        let saved_settings = settings.clone();
+        Ok(Self { library, folder, history, recordings, settings, saved_settings, revision: 1 })
     }
 
     pub(crate) fn name(&self) -> String {
@@ -87,13 +95,32 @@ impl Session {
     }
 
     pub(crate) fn save(&mut self) -> Result<(), FolderError> {
-        self.folder.save(self.history.song(), self.sound)?;
-        self.saved_sound = self.sound;
+        self.folder.save(self.history.song(), &self.settings)?;
+        self.saved_settings.clone_from(&self.settings);
         Ok(())
     }
 
-    pub(crate) fn sound_is_saved(&self) -> bool {
-        self.sound == self.saved_sound
+    pub(crate) fn settings_are_saved(&self) -> bool {
+        self.settings == self.saved_settings
+    }
+
+    pub(crate) fn settings(&self, track: u32) -> Settings {
+        self.settings.get(&track).copied().unwrap_or_else(|| self.first_settings(track))
+    }
+
+    pub(crate) fn set(&mut self, track: u32, settings: Settings) {
+        self.settings.insert(track, settings);
+    }
+
+    /// Guitar, bass and violin share a cable, so they start at the input of the
+    /// first track. A microphone has a socket of its own.
+    fn first_settings(&self, track: u32) -> Settings {
+        let song = self.song();
+        let first = song.tracks[0].id;
+        let shared = self.settings.get(&first).map_or(Socket::One, |settings| settings.input);
+        let instrument = song.track(track).map_or(Instrument::Guitar, |track| track.instrument);
+        let input = if instrument == Instrument::Voice { shared.other() } else { shared };
+        Settings::for_instrument(instrument, input)
     }
 
     pub(crate) fn new_recording(
@@ -103,14 +130,16 @@ impl Session {
         self.folder.new_recording(sample_rate)
     }
 
-    /// Puts the passes of a finished recording into the song.
+    /// Puts the passes of a finished recording into the song. Returns the id of
+    /// their clip.
     pub(crate) fn add_recording(
         &mut self,
+        track: u32,
         name: &str,
         written: Written,
         passes: &[Pass],
         sample_rate: f64,
-    ) -> Result<(), FolderError> {
+    ) -> Result<Option<u32>, FolderError> {
         let song = self.history.song();
         let takes = passes
             .iter()
@@ -121,51 +150,69 @@ impl Session {
                 start: song.tempo.to_beats(pass.start, sample_rate),
             })
             .collect();
-        let song = song.with_takes(sample_rate, takes, best(passes));
+        let added = song.with_takes(track, sample_rate, takes, best(passes));
         self.recordings.insert(name.to_owned(), written.samples.into());
-        self.change(song)
+        let Some((song, clip)) = added else { return Ok(None) };
+        self.change(song)?;
+        Ok(Some(clip))
     }
 
-    /// The takes that play, for the audio engine.
-    pub(crate) fn parts(&self, sample_rate: f64) -> Vec<Part> {
+    /// The takes that play on each track, for the audio engine. `without` is the
+    /// track that is being recorded.
+    pub(crate) fn parts(&self, sample_rate: f64, without: Option<u32>) -> Vec<Vec<Part>> {
         let song = self.song();
-        let takes = song.clips.iter().filter_map(|clip| clip.playing_take());
-        takes
-            .filter_map(|take| {
-                Some(Part {
-                    start: song.tempo.to_frames(take.start, sample_rate),
-                    source: Arc::clone(self.recordings.get(&take.recording)?),
-                    frames: range(take),
-                })
+        let part = |take: &Take| {
+            Some(Part {
+                start: song.tempo.to_frames(take.start, sample_rate),
+                source: Arc::clone(self.recordings.get(&take.recording)?),
+                frames: range(take),
             })
-            .collect()
+        };
+        let tracks = song.tracks.iter().map(|track| {
+            let clips = track.clips.iter().filter(|_| without != Some(track.id));
+            clips.filter_map(Clip::playing_take).filter_map(part).collect()
+        });
+        tracks.collect()
     }
 
     pub(crate) fn view(&self) -> SongView {
         let song = self.song();
-        let sample_rate = song.sample_rate.unwrap_or(48_000.0);
-        let view_take = |take: &Take| {
-            let recording = self.recordings.get(&take.recording);
-            let samples = recording.and_then(|samples| samples.get(range(take)));
-            TakeView {
-                id: take.id,
-                start_beat: take.start.0,
-                beats: song.tempo.to_beats(take.frames.cast_signed(), sample_rate).0,
-                peaks: samples.map_or_default(|samples| peaks(samples, sample_rate)),
-                missing: samples.is_none(),
-            }
-        };
-        let clips = song.clips.iter().map(|clip| ClipView {
-            id: clip.id,
-            playing: clip.playing,
-            takes: clip.takes.iter().map(view_take).collect(),
+        let tracks = song.tracks.iter().map(|track| TrackView {
+            id: track.id,
+            clips: track.clips.iter().map(|clip| self.view_clip(clip)).collect(),
         });
         let markers = song.markers.iter();
         SongView {
-            clips: clips.collect(),
+            tracks: tracks.collect(),
             markers: markers.map(|m| MarkerView { number: m.number, beat: m.start.0 }).collect(),
         }
     }
+
+    fn view_clip(&self, clip: &Clip) -> ClipView {
+        ClipView {
+            id: clip.id,
+            playing: clip.playing,
+            takes: clip.takes.iter().map(|take| self.view_take(take)).collect(),
+        }
+    }
+
+    fn view_take(&self, take: &Take) -> TakeView {
+        let song = self.song();
+        let sample_rate = song.sample_rate.unwrap_or(48_000.0);
+        let recording = self.recordings.get(&take.recording);
+        let samples = recording.and_then(|samples| samples.get(range(take)));
+        TakeView {
+            id: take.id,
+            start_beat: take.start.0,
+            beats: song.tempo.to_beats(take.frames.cast_signed(), sample_rate).0,
+            peaks: samples.map_or_default(|samples| peaks(samples, sample_rate)),
+            missing: samples.is_none(),
+        }
+    }
+}
+
+fn clips(song: &Song) -> impl Iterator<Item = &Clip> {
+    song.tracks.iter().flat_map(|track| &track.clips)
 }
 
 fn range(take: &Take) -> std::ops::Range<usize> {

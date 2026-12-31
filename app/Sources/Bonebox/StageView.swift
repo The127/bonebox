@@ -15,7 +15,7 @@ struct StageView: View {
     var body: some View {
         VStack(spacing: 24) {
             Spacer()
-            Text(isCountingIn ? "Get ready" : headline)
+            Text(isCountingIn ? "Get ready, \(model.track?.name ?? "")" : headline)
                 .font(.system(size: 28, weight: .semibold))
                 .foregroundStyle(isCountingIn ? Look.soft : Look.record)
             Text(isCountingIn ? "\(beatInBar)" : "\(bar + 1)")
@@ -47,6 +47,7 @@ struct StageView: View {
     }
 
     private var headline: String {
-        model.status?.loopBars == nil ? "Recording, bar" : "Recording take \(model.pass), bar"
+        "Recording \(model.track?.name ?? "")"
+            + (model.status?.loopBars == nil ? ", bar" : ", take \(model.pass), bar")
     }
 }

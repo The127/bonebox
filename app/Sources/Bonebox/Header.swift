@@ -55,7 +55,7 @@ struct Header: View {
                     .buttonStyle(BigButton(fill: Look.bone, text: .black))
                     .help("Turns what you just played into a take")
                 }
-                LevelMeter(level: model.inputMeters[status?.input.index ?? 0])
+                LevelMeter(level: model.inputMeters[model.track?.input.index ?? 0])
                     .frame(width: 80)
                     .accessibilityLabel("Input level")
                 Button {
@@ -139,7 +139,7 @@ private struct TempoPopover: View {
                 "Click while playing and recording",
                 isOn: Binding(
                     get: { model.status?.click ?? true }, set: { model.send(.setClick($0)) }))
-            if !model.song.clips.isEmpty {
+            if !model.clips.isEmpty {
                 Text("Your recordings keep their speed. Only the bars move.")
                     .font(.callout)
                     .foregroundStyle(.secondary)

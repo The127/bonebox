@@ -1,21 +1,24 @@
+use std::ops::Range;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use bonebox_engine::{Connection, Engine, Roll};
-use bonebox_project::{Beats, History, Sound, Tempo};
+use bonebox_engine::{Connection, Engine, MAX_TRACKS, Part, Roll};
+use bonebox_project::{Beats, History, Song, Tempo};
 
 use crate::passes::{Pass, RollMap};
-use crate::player::Player;
+use crate::player::{self, Player};
 use crate::session::Session;
 use crate::writer::Writer;
-use crate::{Activity, Command, Note, Refused, Socket, SongView, Status};
+use crate::{
+    Activity, Command, Instrument, Note, Refused, Settings, SongView, Status, TrackStatus,
+};
 
-const SAVE_SOUND_AFTER: Duration = Duration::from_secs(1);
+const SAVE_SETTINGS_AFTER: Duration = Duration::from_secs(1);
 const START_PATIENCE: Duration = Duration::from_millis(500);
 /// A pass shorter than this is only the moment until you hit the key.
 const SHORTEST_PASS: Beats = Beats(1.0);
 
-type StartPlayer = Box<dyn Fn(Sound, Socket) -> Result<Box<dyn Player>, String> + Send>;
+type StartPlayer = Box<dyn Fn() -> Result<Box<dyn Player>, String> + Send>;
 
 /// The app without its window.
 pub struct Studio {
@@ -23,12 +26,15 @@ pub struct Studio {
     start_player: StartPlayer,
     player: Option<Box<dyn Player>>,
     running: Option<Running>,
-    input: Socket,
+    active_track: u32,
+    newest_clip: Option<u32>,
+    /// What was played on a track before you went to another one.
+    earlier_phrase: Option<Phrase>,
     click: bool,
     playhead: u32,
     loop_bars: Option<u32>,
     tuner: bool,
-    sound_changed: Option<Instant>,
+    settings_changed: Option<Instant>,
     problem: Option<String>,
 }
 
@@ -38,7 +44,13 @@ struct Running {
     recording: Option<Recording>,
 }
 
+struct Phrase {
+    track: u32,
+    tape: Range<u64>,
+}
+
 struct Recording {
+    track: u32,
     name: String,
     writer: Writer,
     /// The song position after the count-in.
@@ -54,28 +66,28 @@ impl Studio {
     pub fn open(library: PathBuf) -> Result<Self, Refused> {
         Self::with_player(
             library,
-            Box::new(|sound, input| {
-                let engine = Engine::start(input.into(), sound.gain / 10.0, sound.volume / 10.0);
-                match engine {
-                    Ok(engine) => Ok(Box::new(engine)),
-                    Err(error) => Err(error.to_string()),
-                }
+            Box::new(|| match Engine::start() {
+                Ok(engine) => Ok(Box::new(engine)),
+                Err(error) => Err(error.to_string()),
             }),
         )
     }
 
     fn with_player(library: PathBuf, start_player: StartPlayer) -> Result<Self, Refused> {
+        let session = Session::open(library).map_err(Refused::because)?;
         Ok(Self {
-            session: Session::open(library).map_err(Refused::because)?,
+            active_track: session.song().tracks[0].id,
+            session,
             start_player,
             player: None,
             running: None,
-            input: Socket::One,
+            newest_clip: None,
+            earlier_phrase: None,
             click: true,
             playhead: 0,
             loop_bars: None,
             tuner: false,
-            sound_changed: None,
+            settings_changed: None,
             problem: None,
         })
     }
@@ -132,35 +144,43 @@ impl Studio {
             Command::NewSong => {
                 self.stop()?;
                 self.playhead = 0;
-                self.session.start_new_song().map_err(Refused::because)
-            }
-            Command::SetGain { value } => {
-                self.session.sound.gain = in_range("Gain", value)?;
-                self.sound_changed = Some(Instant::now());
-                self.tell_player(|player| player.deck().set_gain(value / 10.0));
+                self.keep_nothing_else();
+                self.session.start_new_song().map_err(Refused::because)?;
+                self.after_song_changed();
                 Ok(())
             }
-            Command::SetVolume { value } => {
-                self.session.sound.volume = in_range("Volume", value)?;
-                self.sound_changed = Some(Instant::now());
-                let volume = self.heard_volume();
-                self.tell_player(|player| player.deck().set_volume(volume));
-                Ok(())
+            Command::AddTrack { instrument } => self.add_track(instrument),
+            Command::RemoveTrack { track } => self.remove_track(track),
+            Command::ChooseTrack { track } => self.choose_track(track),
+            Command::SetGain { track, value } => {
+                let gain = in_range("Gain", value)?;
+                self.change_settings(track, |settings| settings.gain = gain)
             }
-            Command::SetInput { input } => {
+            Command::SetVolume { track, value } => {
+                let volume = in_range("Volume", value)?;
+                self.change_settings(track, |settings| settings.volume = volume)
+            }
+            Command::SetInput { track, input } => {
                 self.not_while_recording()?;
-                self.input = input;
-                self.tell_player(|player| player.deck().set_input(input.into()));
-                Ok(())
+                self.change_settings(track, |settings| settings.input = input)
+            }
+            Command::SetHearYourself { track, on } => {
+                self.change_settings(track, |settings| settings.hear_yourself = on)
+            }
+            Command::SetMuted { track, on } => {
+                self.change_settings(track, |settings| settings.muted = on)
+            }
+            Command::SetSolo { track, on } => {
+                self.change_settings(track, |settings| settings.solo = on)
             }
         }
     }
 
     /// Tells what the app is doing. Call it regularly, because it also notices
-    /// when a device is gone and saves the sound after you changed it.
+    /// when a device is gone and saves the settings after you changed them.
     pub fn status(&mut self) -> Status {
         self.stop_if_disconnected();
-        self.save_sound_when_settled();
+        self.save_settings_when_settled();
 
         let song = self.session.song();
         let position = self.player.as_ref().and_then(|player| player.deck().position());
@@ -180,9 +200,9 @@ impl Studio {
             keepable_seconds: self.keepable_seconds(),
             can_undo: self.session.history().can_undo(),
             can_redo: self.session.history().can_redo(),
-            gain: self.session.sound.gain,
-            volume: self.session.sound.volume,
-            input: self.input,
+            tracks: self.track_statuses(),
+            active_track: self.active_track,
+            newest_clip: self.newest_clip,
             tuner: self.tuner,
             note: self.note(),
             connected: self.player.as_ref().map(|player| player.describe()),
@@ -216,7 +236,7 @@ impl Studio {
         if self.player.is_some() {
             return Ok(());
         }
-        let player = (self.start_player)(self.session.sound, self.input).map_err(Refused)?;
+        let player = (self.start_player)().map_err(Refused)?;
         let rate = player.deck().sample_rate();
         if let Some(song_rate) = self.session.song().sample_rate
             && (song_rate - rate).abs() > 1.0
@@ -227,8 +247,8 @@ impl Studio {
             )));
         }
         player.deck().set_click(self.click);
-        player.deck().set_volume(self.heard_volume());
         self.player = Some(player);
+        self.apply_settings();
         Ok(())
     }
 
@@ -236,7 +256,7 @@ impl Studio {
         self.stop()?;
         self.set_tuner(false)?;
         let from = self.frames(bar_start(self.playhead));
-        let parts = self.session.parts(self.sample_rate());
+        let parts = self.session.parts(self.sample_rate(), None);
         let map = self.roll(from, from, parts)?;
         self.running = Some(Running { map, recording: None });
         Ok(())
@@ -248,8 +268,11 @@ impl Studio {
         self.connect()?;
         let from = self.frames(bar_start(self.playhead));
         let count_in = self.frames(Beats::PER_BAR);
-        // The old takes are silent, because the new one takes their place.
-        let map = self.roll(from - count_in, from, Vec::new())?;
+        // The old takes of the track are silent, because the new one takes their
+        // place.
+        let track = self.active_track;
+        let parts = self.session.parts(self.sample_rate(), Some(track));
+        let map = self.roll(from - count_in, from, parts)?;
 
         let rate = self.sample_rate();
         let started = self.session.new_recording(rate).map_err(Refused::because);
@@ -262,7 +285,8 @@ impl Studio {
         };
         let tape = self.playing()?.deck().tape();
         let writer = Writer::start(tape, map.tape_at(from), file);
-        self.running = Some(Running { map, recording: Some(Recording { name, writer, from }) });
+        self.running =
+            Some(Running { map, recording: Some(Recording { track, name, writer, from }) });
         Ok(())
     }
 
@@ -271,7 +295,7 @@ impl Studio {
         &mut self,
         from: i64,
         count_in_until: i64,
-        parts: Vec<bonebox_engine::Part>,
+        tracks: Vec<Vec<Part>>,
     ) -> Result<RollMap, Refused> {
         self.connect()?;
         let rate = self.sample_rate();
@@ -285,7 +309,7 @@ impl Studio {
             count_in_until,
             repeat: repeat.clone(),
             frames_per_beat,
-            parts,
+            tracks,
         });
 
         let asked = Instant::now();
@@ -335,8 +359,9 @@ impl Studio {
         let range = first..first + written.samples.len() as u64;
         let passes = self.long_enough(running.map.passes(range, recording.from));
         if !passes.is_empty() {
-            self.session
-                .add_recording(&recording.name, written, &passes, rate)
+            self.newest_clip = self
+                .session
+                .add_recording(recording.track, &recording.name, written, &passes, rate)
                 .map_err(Refused::because)?;
         }
         problem.map_or(Ok(()), |problem| Err(Refused(problem)))
@@ -351,23 +376,149 @@ impl Studio {
     fn keep(&mut self) -> Result<(), Refused> {
         self.not_while_recording()?;
         let nothing = || Refused("There is nothing to keep yet. Play something first.".into());
+        let phrase = self.phrase().ok_or_else(nothing)?;
         let player = self.player.as_ref().ok_or_else(nothing)?;
-        let phrase = player.deck().phrase().ok_or_else(nothing)?;
         let rate = self.sample_rate();
 
         let (name, file) = self.session.new_recording(rate).map_err(Refused::because)?;
-        let written = Writer::start(player.deck().tape(), phrase.start, file).finish(phrase.end);
+        let tape = player.deck().tape();
+        let written = Writer::start(tape, phrase.tape.start, file).finish(phrase.tape.end);
         if let Some(problem) = written.problem {
             return Err(Refused::because(problem));
         }
-        player.deck().end_phrase();
 
         let played_along = self.running.as_ref().map(|running| &running.map);
-        let passes = match played_along.filter(|map| phrase.start >= map.tape_start) {
-            Some(map) => map.passes(phrase, i64::MIN / 2),
-            None => vec![Pass { tape: phrase, start: self.frames(bar_start(self.playhead)) }],
+        let passes = match played_along.filter(|map| phrase.tape.start >= map.tape_start) {
+            Some(map) => map.passes(phrase.tape, i64::MIN / 2),
+            None => vec![Pass { tape: phrase.tape, start: self.frames(bar_start(self.playhead)) }],
         };
-        self.session.add_recording(&name, written, &passes, rate).map_err(Refused::because)
+        if player.deck().phrase().is_some() {
+            player.deck().end_phrase();
+        } else {
+            self.earlier_phrase = None;
+        }
+        self.newest_clip = self
+            .session
+            .add_recording(phrase.track, &name, written, &passes, rate)
+            .map_err(Refused::because)?;
+        Ok(())
+    }
+
+    /// What "keep" would keep: the newest phrase, or else the one from before you
+    /// went to another track.
+    fn phrase(&self) -> Option<Phrase> {
+        let deck = self.player.as_ref()?.deck();
+        if let Some(tape) = deck.phrase() {
+            return Some(Phrase { track: self.active_track, tape });
+        }
+        let earlier = self.earlier_phrase.as_ref()?;
+        self.session.song().track(earlier.track)?;
+        let tape = earlier.tape.start.max(deck.tape().start())..earlier.tape.end;
+        (!tape.is_empty()).then_some(Phrase { track: earlier.track, tape })
+    }
+
+    fn keep_nothing_else(&mut self) {
+        self.earlier_phrase = None;
+        self.tell_player(|player| player.deck().end_phrase());
+    }
+
+    fn keepable_seconds(&self) -> Option<f64> {
+        if self.is_recording() {
+            return None;
+        }
+        let tape = self.phrase()?.tape;
+        #[expect(clippy::cast_precision_loss, reason = "the tape holds a few minutes")]
+        let frames = (tape.end - tape.start) as f64;
+        Some(frames / self.sample_rate())
+    }
+
+    fn add_track(&mut self, instrument: Instrument) -> Result<(), Refused> {
+        self.not_while_recording()?;
+        if self.session.song().tracks.len() == MAX_TRACKS {
+            return Err(Refused(format!("A song has {MAX_TRACKS} tracks at most.")));
+        }
+        let (song, track) = self.session.song().with_track(instrument);
+        self.change_song(song)?;
+        self.choose_track(track)
+    }
+
+    fn remove_track(&mut self, track: u32) -> Result<(), Refused> {
+        self.not_while_recording()?;
+        self.find_track(track)?;
+        let song = self.session.song().without_track(track);
+        self.change_song(song.ok_or_else(|| Refused("A song needs at least one track.".into()))?)
+    }
+
+    fn choose_track(&mut self, track: u32) -> Result<(), Refused> {
+        self.not_while_recording()?;
+        self.find_track(track)?;
+        if track != self.active_track {
+            // It was played on the old track, so it has to be kept there.
+            if let Some(deck) = self.player.as_ref().map(|player| player.deck())
+                && let Some(tape) = deck.phrase()
+            {
+                self.earlier_phrase = Some(Phrase { track: self.active_track, tape });
+                deck.end_phrase();
+            }
+            self.active_track = track;
+        }
+        self.apply_settings();
+        Ok(())
+    }
+
+    fn find_track(&self, track: u32) -> Result<(), Refused> {
+        let found = self.session.song().track(track);
+        found.map(|_| ()).ok_or_else(|| Refused("This track doesn't exist.".into()))
+    }
+
+    fn change_settings(
+        &mut self,
+        track: u32,
+        change: impl FnOnce(&mut Settings),
+    ) -> Result<(), Refused> {
+        self.find_track(track)?;
+        let mut settings = self.session.settings(track);
+        change(&mut settings);
+        self.session.set(track, settings);
+        self.settings_changed = Some(Instant::now());
+        self.apply_settings();
+        Ok(())
+    }
+
+    /// Tells the engine how everything should sound now.
+    fn apply_settings(&self) {
+        let Some(player) = &self.player else { return };
+        let deck = player.deck();
+        let tracks = self.track_statuses();
+        let any_solo = tracks.iter().any(|track| track.settings.solo);
+        for (index, TrackStatus { id, instrument, settings, .. }) in tracks.iter().enumerate() {
+            let is_heard = !settings.muted && (settings.solo || !any_solo);
+            deck.set_track(index, player::amp(*instrument, settings, is_heard));
+            if *id == self.active_track {
+                let hears_yourself = settings.hear_yourself && !self.tuner;
+                deck.set_live(player::amp(*instrument, settings, hears_yourself));
+                deck.set_input(player::input(settings.input));
+            }
+        }
+    }
+
+    fn track_statuses(&self) -> Vec<TrackStatus> {
+        let tracks = self.session.song().tracks.iter().map(|track| TrackStatus {
+            id: track.id,
+            name: track.name.clone(),
+            instrument: track.instrument,
+            settings: self.session.settings(track.id),
+        });
+        tracks.collect()
+    }
+
+    /// Undo can take away the track that you are on.
+    fn after_song_changed(&mut self) {
+        let song = self.session.song();
+        if song.track(self.active_track).is_none() {
+            self.active_track = song.tracks[song.tracks.len() - 1].id;
+        }
+        self.apply_settings();
     }
 
     /// If the song plays, it goes on from there.
@@ -406,28 +557,13 @@ impl Studio {
             self.connect()?;
         }
         self.tuner = on;
-        let volume = self.heard_volume();
-        self.tell_player(|player| player.deck().set_volume(volume));
+        self.apply_settings();
         Ok(())
     }
 
     fn note(&self) -> Option<Note> {
         let deck = self.player.as_ref().filter(|_| self.tuner)?.deck();
         bonebox_engine::pitch(&deck.tape(), deck.sample_rate()).map(Note::closest_to)
-    }
-
-    fn heard_volume(&self) -> f32 {
-        if self.tuner { 0.0 } else { self.session.sound.volume / 10.0 }
-    }
-
-    fn keepable_seconds(&self) -> Option<f64> {
-        if self.is_recording() {
-            return None;
-        }
-        let phrase = self.player.as_ref()?.deck().phrase()?;
-        #[expect(clippy::cast_precision_loss, reason = "the tape holds a few minutes")]
-        let frames = (phrase.end - phrase.start) as f64;
-        Some(frames / self.sample_rate())
     }
 
     fn set_loop(&mut self, bars: Option<u32>) -> Result<(), Refused> {
@@ -452,16 +588,20 @@ impl Studio {
         self.not_while_recording()?;
         self.stop()?;
         match self.session.step(step) {
-            Ok(true) => Ok(()),
+            Ok(true) => {
+                self.after_song_changed();
+                Ok(())
+            }
             Ok(false) => Err(Refused(nothing.to_owned())),
             Err(error) => Err(Refused::because(error)),
         }
     }
 
-    fn change_song(&mut self, song: bonebox_project::Song) -> Result<(), Refused> {
+    fn change_song(&mut self, song: Song) -> Result<(), Refused> {
         let was_playing = self.running.is_some();
         self.stop()?;
         self.session.change(song).map_err(Refused::because)?;
+        self.after_song_changed();
         if was_playing { self.play() } else { Ok(()) }
     }
 
@@ -487,10 +627,10 @@ impl Studio {
         self.player = None;
     }
 
-    fn save_sound_when_settled(&mut self) {
-        let settled = self.sound_changed.is_some_and(|at| at.elapsed() > SAVE_SOUND_AFTER);
-        if settled && !self.session.sound_is_saved() {
-            self.sound_changed = None;
+    fn save_settings_when_settled(&mut self) {
+        let settled = self.settings_changed.is_some_and(|at| at.elapsed() > SAVE_SETTINGS_AFTER);
+        if settled && !self.session.settings_are_saved() {
+            self.settings_changed = None;
             if let Err(error) = self.session.save() {
                 self.problem = Some(error.to_string());
             }

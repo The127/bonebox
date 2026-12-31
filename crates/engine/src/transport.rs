@@ -20,8 +20,9 @@ pub struct Roll {
     pub repeat: Option<Range<i64>>,
     /// The tempo.
     pub frames_per_beat: f64,
-    /// The recordings to play. Where two overlap, only the later one plays.
-    pub parts: Vec<Part>,
+    /// The recordings of each track, in the order of the tracks. Where two parts
+    /// of a track overlap, only the later one plays.
+    pub tracks: Vec<Vec<Part>>,
 }
 
 /// A piece of a recording at a place in the song.
@@ -48,13 +49,6 @@ impl Part {
     }
 }
 
-/// What the song adds to one frame.
-#[derive(Clone, Copy, Default)]
-pub(crate) struct Moment {
-    pub(crate) recording: f32,
-    pub(crate) click: f32,
-}
-
 /// Runs through a roll frame by frame on the audio thread.
 pub(crate) struct Transport {
     /// Goes back to the deck in the end, because freeing memory can take too
@@ -73,9 +67,13 @@ impl Transport {
         self.position
     }
 
-    pub(crate) fn next(&mut self, click_on: bool) -> Moment {
+    /// Puts what each track recorded for this frame into `tracks`, and returns
+    /// the click.
+    pub(crate) fn next(&mut self, click_on: bool, tracks: &mut [f32]) -> f32 {
         let position = self.position;
-        let recording = self.roll.parts.iter().rev().find_map(|part| part.at(position));
+        for (sample, parts) in tracks.iter_mut().zip(&self.roll.tracks) {
+            *sample = parts.iter().rev().find_map(|part| part.at(position)).unwrap_or(0.0);
+        }
         let clicks = click_on || position < self.roll.count_in_until;
         let click = if clicks { self.click(position) } else { 0.0 };
 
@@ -85,7 +83,7 @@ impl Transport {
         {
             self.position = repeat.start;
         }
-        Moment { recording: recording.unwrap_or(0.0), click }
+        click
     }
 
     #[expect(clippy::cast_precision_loss, clippy::cast_possible_truncation, reason = "audio")]
@@ -110,37 +108,48 @@ mod tests {
         vec![level; frames].into()
     }
 
-    fn run(roll: Roll, frames: usize, click: bool) -> Vec<Moment> {
+    struct Moment {
+        tracks: [f32; 2],
+        click: f32,
+    }
+
+    fn run(roll: Roll, frames: usize, click_on: bool) -> Vec<Moment> {
         let mut transport = Transport::new(Box::new(roll), 1_000.0);
-        (0..frames).map(|_| transport.next(click)).collect()
+        let mut next = || {
+            let mut tracks = [0.0; 2];
+            let click = transport.next(click_on, &mut tracks);
+            Moment { tracks, click }
+        };
+        (0..frames).map(|_| next()).collect()
     }
 
     #[test]
     fn plays_a_recording_at_its_place() {
         // arrange
         let part = Part { start: 1_000, source: recording(2_000, 0.5), frames: 500..1_500 };
-        let roll = Roll { frames_per_beat: 500.0, parts: vec![part], ..Roll::default() };
+        let roll = Roll { frames_per_beat: 500.0, tracks: vec![vec![part]], ..Roll::default() };
 
         // act
         let moments = run(roll, 3_000, false);
 
         // assert
-        assert_eq!(moments[999].recording, 0.0);
-        assert_eq!(moments[1_500].recording, 0.5);
-        assert_eq!(moments[2_000].recording, 0.0);
+        assert_eq!(moments[999].tracks[0], 0.0);
+        assert_eq!(moments[1_500].tracks[0], 0.5);
+        assert_eq!(moments[2_000].tracks[0], 0.0);
     }
 
     #[test]
     fn only_the_later_of_two_overlapping_recordings_plays() {
         // arrange
         let part = |start, level| Part { start, source: recording(1_000, level), frames: 0..1_000 };
-        let parts = vec![part(0, 0.5), part(400, 0.25)];
+        let tracks = vec![vec![part(0, 0.5), part(400, 0.25)], vec![part(0, 0.125)]];
 
         // act
-        let moments = run(Roll { frames_per_beat: 500.0, parts, ..Roll::default() }, 1_000, false);
+        let moments = run(Roll { frames_per_beat: 500.0, tracks, ..Roll::default() }, 1_000, false);
 
         // assert
-        assert_eq!((moments[200].recording, moments[700].recording), (0.5, 0.25));
+        assert_eq!((moments[200].tracks[0], moments[700].tracks[0]), (0.5, 0.25));
+        assert_eq!(moments[700].tracks[1], 0.125, "the other track isn't affected");
     }
 
     #[test]
@@ -153,7 +162,7 @@ mod tests {
         // act
         let positions: Vec<_> = (0..61)
             .map(|_| {
-                transport.next(false);
+                transport.next(false, &mut []);
                 transport.position()
             })
             .collect();

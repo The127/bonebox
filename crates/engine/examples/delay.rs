@@ -4,10 +4,10 @@
 use std::thread::sleep;
 use std::time::Duration;
 
-use bonebox_engine::{Engine, EngineError, Input};
+use bonebox_engine::{Engine, EngineError};
 
 fn main() -> Result<(), EngineError> {
-    let engine = Engine::start(Input::One, 0.5, 0.0)?;
+    let engine = Engine::start()?;
     println!("{} -> {}", engine.interface_name(), engine.output_name());
     for _ in 0..4 {
         sleep(Duration::from_millis(500));

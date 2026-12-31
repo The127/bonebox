@@ -4,10 +4,10 @@ use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
-use bonebox_engine::{Deck, Input, Processor};
+use bonebox_engine::{Deck, Processor};
 
 use super::*;
-use crate::Delay;
+use crate::{Delay, Socket};
 
 const RATE: f64 = 48_000.0;
 const BLOCK: usize = 64;
@@ -35,8 +35,8 @@ struct FakeRoom {
 }
 
 impl FakeRoom {
-    fn open(volume: f32, plays: Arc<AtomicU8>) -> Self {
-        let (deck, processor) = Deck::new(RATE, Input::One, 0.0, volume);
+    fn open(plays: Arc<AtomicU8>) -> Self {
+        let (deck, processor) = Deck::new(RATE);
         let leave = Arc::new(Mutex::new(false));
         let room = std::thread::spawn({
             let (plays, leave) = (Arc::clone(&plays), Arc::clone(&leave));
@@ -104,7 +104,8 @@ impl Room {
         let library = tempfile::tempdir().unwrap();
         let plays = Arc::new(AtomicU8::new(plays as u8));
         let mut studio = open(library.path().to_owned(), &plays);
-        studio.execute(Command::SetVolume { value: 0.0 }).unwrap();
+        let track = studio.active_track;
+        studio.execute(Command::SetVolume { track, value: 0.0 }).unwrap();
         studio.execute(Command::SetTempo { value: 240.0 }).unwrap();
         Self { studio, plays, library }
     }
@@ -125,7 +126,7 @@ impl Room {
 
     fn samples(&self, clip: usize, take: usize) -> Vec<f32> {
         let song = self.studio.session.song();
-        let take = &song.clips[clip].takes[take];
+        let take = &song.tracks[0].clips[clip].takes[take];
         let folder = bonebox_project::Folder::open_latest(self.library.path()).unwrap();
         let recording = folder.read_recording(&take.recording).unwrap();
         recording[take.first_frame as usize..(take.first_frame + take.frames) as usize].to_vec()
@@ -134,13 +135,8 @@ impl Room {
 
 fn open(library: PathBuf, plays: &Arc<AtomicU8>) -> Studio {
     let plays = Arc::clone(plays);
-    Studio::with_player(
-        library,
-        Box::new(move |sound, _| {
-            Ok(Box::new(FakeRoom::open(sound.volume / 10.0, Arc::clone(&plays))))
-        }),
-    )
-    .unwrap()
+    Studio::with_player(library, Box::new(move || Ok(Box::new(FakeRoom::open(Arc::clone(&plays))))))
+        .unwrap()
 }
 
 fn first_sound(samples: &[f32]) -> Option<usize> {
@@ -160,7 +156,7 @@ fn a_take_played_in_time_starts_exactly_on_the_beat() {
 
     // assert
     let song = room.studio.song();
-    assert_eq!(song.clips[0].takes[0].start_beat, 8.0);
+    assert_eq!(song.tracks[0].clips[0].takes[0].start_beat, 8.0);
     // The very first sample of a click is zero.
     assert_eq!(first_sound(&room.samples(0, 0)), Some(1));
 }
@@ -196,8 +192,8 @@ fn every_pass_of_a_loop_is_a_take() {
 
     // assert
     let song = room.studio.song();
-    assert_eq!(song.clips.len(), 1);
-    let clip = &song.clips[0];
+    assert_eq!(song.tracks[0].clips.len(), 1);
+    let clip = &song.tracks[0].clips[0];
     assert!(clip.takes.len() >= 2);
     assert!(clip.takes[..2].iter().all(|take| (take.beats - 4.0).abs() < 0.001));
     assert_eq!(first_sound(&room.samples(0, 1)), Some(1), "the second pass is in time too");
@@ -214,7 +210,7 @@ fn keeps_what_was_played_without_recording() {
     room.run(&[Command::Keep]);
 
     // assert
-    assert!(room.studio.song().clips[0].takes[0].beats > 8.0);
+    assert!(room.studio.song().tracks[0].clips[0].takes[0].beats > 8.0);
     assert!(room.samples(0, 0).iter().any(|sample| *sample != 0.0));
 }
 
@@ -231,7 +227,7 @@ fn something_kept_while_the_song_played_lands_where_it_was_played() {
     room.run(&[Command::Keep]);
 
     // assert
-    let start = room.studio.song().clips[0].takes[0].start_beat;
+    let start = room.studio.song().tracks[0].clips[0].takes[0].start_beat;
     assert!((6.0..12.0).contains(&start), "it starts at beat {start}");
 }
 
@@ -294,11 +290,11 @@ fn undo_takes_a_recording_out_and_redo_brings_it_back() {
 
     // act
     room.run(&[Command::Undo]);
-    let undone = room.studio.song().clips.len();
+    let undone = room.studio.song().tracks[0].clips.len();
     room.run(&[Command::Redo]);
 
     // assert
-    assert_eq!((undone, room.studio.song().clips.len()), (0, 1));
+    assert_eq!((undone, room.studio.song().tracks[0].clips.len()), (0, 1));
 }
 
 #[test]
@@ -315,7 +311,21 @@ fn a_song_is_still_there_after_a_restart() {
 
     // assert
     assert_eq!(reopened.song(), before);
-    assert!(!before.clips[0].takes[0].missing);
+    assert!(!before.tracks[0].clips[0].takes[0].missing);
+}
+
+#[test]
+fn a_crash_in_an_empty_song_leaves_no_second_one_behind() {
+    // arrange
+    let library = tempfile::tempdir().unwrap();
+    let plays = Arc::new(AtomicU8::new(0));
+
+    // act
+    std::mem::forget(open(library.path().to_owned(), &plays));
+    let mut reopened = open(library.path().to_owned(), &plays);
+
+    // assert
+    assert_eq!(reopened.status().song, "Song 1");
 }
 
 #[test]
@@ -332,7 +342,7 @@ fn unplugging_the_interface_keeps_the_take() {
     // assert
     assert_eq!(status.connected, None);
     assert!(status.problem.is_some());
-    assert_eq!(room.studio.song().clips.len(), 1);
+    assert_eq!(room.studio.song().tracks[0].clips.len(), 1);
 }
 
 #[test]
@@ -351,18 +361,129 @@ fn nothing_can_change_the_song_while_recording() {
 }
 
 #[test]
-fn the_tuner_mutes_the_guitar_until_you_record() {
+fn the_tuner_is_silent_until_you_record() {
     // arrange
     let mut room = Room::new(Plays::Tone);
-    room.run(&[Command::SetVolume { value: 10.0 }]);
+    let track = room.studio.active_track;
+    room.run(&[Command::SetClick { on: false }, Command::SetVolume { track, value: 10.0 }]);
 
     // act
     room.run(&[Command::SetTuner { on: true }]);
-    let tuning = room.studio.heard_volume();
+    room.wait_until(|status| output_level(status) < 0.001);
     room.run(&[Command::Record]);
 
     // assert
-    assert_eq!((tuning, room.studio.heard_volume()), (0.0, 1.0));
+    assert!(!room.studio.status().tuner);
+    room.wait_until(|status| output_level(status) > 0.1);
+}
+
+#[test]
+fn you_hear_the_other_tracks_while_you_record() {
+    // arrange
+    let mut room = Room::new(Plays::Tone);
+    let guitar = room.studio.active_track;
+    room.run(&[Command::SetClick { on: false }, Command::Record]);
+    room.wait_until(|status| status.beat > 40.0);
+    room.run(&[Command::Stop, Command::AddTrack { instrument: Instrument::Voice }]);
+    room.plays.store(Plays::Nothing as u8, Relaxed);
+
+    // act
+    room.run(&[Command::SetVolume { track: guitar, value: 10.0 }, Command::Record]);
+
+    // assert
+    room.wait_until(|status| status.beat > 1.0 && output_level(status) > 0.1);
+}
+
+#[test]
+fn a_new_recording_goes_to_the_active_track() {
+    // arrange
+    let mut room = Room::new(Plays::Tone);
+    room.run(&[Command::AddTrack { instrument: Instrument::Bass }]);
+
+    // act
+    room.run(&[Command::Record]);
+    room.wait_until(|status| status.beat > 2.0);
+    room.run(&[Command::Stop]);
+
+    // assert
+    let clips: Vec<_> = room.studio.song().tracks.iter().map(|t| t.clips.len()).collect();
+    assert_eq!(clips, [0, 1]);
+}
+
+#[test]
+fn something_played_before_changing_the_track_is_kept_on_the_old_one() {
+    // arrange
+    let mut room = Room::new(Plays::Tone);
+    room.run(&[Command::Connect]);
+    room.wait_until(|status| status.keepable_seconds.is_some_and(|seconds| seconds > 1.0));
+
+    // act
+    room.plays.store(Plays::Nothing as u8, Relaxed);
+    std::thread::sleep(Duration::from_millis(20));
+    room.run(&[Command::AddTrack { instrument: Instrument::Bass }, Command::Keep]);
+
+    // assert
+    let clips: Vec<_> = room.studio.song().tracks.iter().map(|t| t.clips.len()).collect();
+    assert_eq!(clips, [1, 0]);
+    assert_eq!(room.studio.status().keepable_seconds, None);
+}
+
+#[test]
+fn a_muted_track_and_every_track_next_to_a_solo_are_silent() {
+    // arrange
+    let mut room = Room::new(Plays::Tone);
+    let guitar = room.studio.active_track;
+    room.run(&[Command::SetClick { on: false }, Command::Record]);
+    room.wait_until(|status| status.beat > 8.0);
+    room.run(&[Command::Stop, Command::AddTrack { instrument: Instrument::Voice }]);
+    let voice = room.studio.active_track;
+    room.plays.store(Plays::Nothing as u8, Relaxed);
+    room.run(&[Command::SetVolume { track: guitar, value: 10.0 }]);
+    room.run(&[Command::SetLoop { bars: Some(1) }, Command::Play]);
+    room.wait_until(|status| output_level(status) > 0.1);
+
+    // act
+    room.run(&[Command::SetMuted { track: guitar, on: true }]);
+    room.wait_until(|status| output_level(status) < 0.001);
+    room.run(&[Command::SetMuted { track: guitar, on: false }]);
+    room.wait_until(|status| output_level(status) > 0.1);
+    room.run(&[Command::SetSolo { track: voice, on: true }]);
+
+    // assert
+    room.wait_until(|status| output_level(status) < 0.001);
+}
+
+#[test]
+fn a_microphone_starts_on_the_other_input_and_out_of_the_speakers() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    let guitar = room.studio.active_track;
+    room.run(&[Command::SetInput { track: guitar, input: Socket::Two }]);
+
+    // act
+    room.run(&[Command::AddTrack { instrument: Instrument::Voice }]);
+
+    // assert
+    let voice = room.studio.status().tracks[1].settings;
+    assert_eq!((voice.input, voice.hear_yourself), (Socket::One, false));
+}
+
+#[test]
+fn undoing_a_new_track_goes_back_to_one_that_exists() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    let guitar = room.studio.active_track;
+    room.run(&[Command::AddTrack { instrument: Instrument::Bass }]);
+
+    // act
+    room.run(&[Command::Undo]);
+
+    // assert
+    assert_eq!(room.studio.status().active_track, guitar);
+}
+
+fn output_level(status: &Status) -> f32 {
+    status.connected.as_ref().map_or(0.0, |connected| connected.output_level)
 }
 
 #[test]
@@ -371,14 +492,18 @@ fn refuses_values_out_of_range_and_keeps_the_old_ones() {
     let mut room = Room::new(Plays::Nothing);
 
     // act
-    let gain = room.studio.execute(Command::SetGain { value: f32::NAN });
+    let track = room.studio.active_track;
+    let gain = room.studio.execute(Command::SetGain { track, value: f32::NAN });
     let tempo = room.studio.execute(Command::SetTempo { value: 500.0 });
     let bars = room.studio.execute(Command::SetLoop { bars: Some(0) });
 
     // assert
     assert!(gain.is_err() && tempo.is_err() && bars.is_err());
     let status = room.studio.status();
-    assert_eq!((status.gain, status.tempo, status.loop_bars), (5.0, 240.0, None));
+    assert_eq!(
+        (status.tracks[0].settings.gain, status.tempo, status.loop_bars),
+        (5.0, 240.0, None)
+    );
 }
 
 #[test]
@@ -387,7 +512,7 @@ fn a_failed_connection_says_why() {
     let library = tempfile::tempdir().unwrap();
     let mut studio = Studio::with_player(
         library.path().to_owned(),
-        Box::new(|_, _| Err("No audio interface found.".to_owned())),
+        Box::new(|| Err("No audio interface found.".to_owned())),
     )
     .unwrap();
 

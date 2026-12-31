@@ -76,6 +76,13 @@ struct SongCommands: Commands {
                     .keyboardShortcut(KeyEquivalent(Character("\(number)")), modifiers: [])
                     .disabled(number > (model.clip?.takes.count ?? 0) || model.isRecording)
             }
+            Button("Track Above") { model.chooseTrack(by: -1) }
+                .keyboardShortcut(.upArrow, modifiers: [])
+                .disabled(model.isRecording)
+            Button("Track Below") { model.chooseTrack(by: 1) }
+                .keyboardShortcut(.downArrow, modifiers: [])
+                .disabled(model.isRecording)
+            Divider()
             Button("Remove Recording from Song") { model.removeSelectedClip() }
                 .keyboardShortcut(.delete, modifiers: [])
                 .disabled(model.selectedClip == nil || model.isRecording)

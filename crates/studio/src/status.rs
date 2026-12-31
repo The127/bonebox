@@ -1,6 +1,7 @@
+use bonebox_project::{Instrument, Settings};
 use serde::Serialize;
 
-use crate::{Note, Socket};
+use crate::Note;
 
 /// What the app is doing right now. It's small, so ask as often as you like.
 #[expect(clippy::struct_excessive_bools, reason = "they don't depend on each other")]
@@ -28,12 +29,12 @@ pub struct Status {
     pub can_undo: bool,
     /// Whether there is a change to redo.
     pub can_redo: bool,
-    /// The distortion, from 0 to 10.
-    pub gain: f32,
-    /// The loudness, from 0 to 10.
-    pub volume: f32,
-    /// Where the guitar is plugged in.
-    pub input: Socket,
+    /// The tracks from top to bottom.
+    pub tracks: Vec<TrackStatus>,
+    /// The id of the active track.
+    pub active_track: u32,
+    /// The clip that got a take last.
+    pub newest_clip: Option<u32>,
     /// Whether the tuner is on.
     pub tuner: bool,
     /// The note that is played, while the tuner is on.
@@ -42,6 +43,20 @@ pub struct Status {
     pub connected: Option<Connected>,
     /// What went wrong last.
     pub problem: Option<String>,
+}
+
+/// How a track is set.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct TrackStatus {
+    /// The id for commands.
+    pub id: u32,
+    /// What it's called.
+    pub name: String,
+    /// What is played on it.
+    pub instrument: Instrument,
+    /// Its sound and its input.
+    #[serde(flatten)]
+    pub settings: Settings,
 }
 
 /// What the song is doing.
@@ -87,8 +102,8 @@ pub struct Delay {
 /// What is in the song.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct SongView {
-    /// The places where something was recorded.
-    pub clips: Vec<ClipView>,
+    /// The tracks from top to bottom.
+    pub tracks: Vec<TrackView>,
     /// The places to jump to.
     pub markers: Vec<MarkerView>,
 }
@@ -100,6 +115,15 @@ pub struct MarkerView {
     pub number: u8,
     /// Where it is, in beats.
     pub beat: f64,
+}
+
+/// What is on a track.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct TrackView {
+    /// The id for commands.
+    pub id: u32,
+    /// The places where something was recorded.
+    pub clips: Vec<ClipView>,
 }
 
 /// A place in the song with its takes.

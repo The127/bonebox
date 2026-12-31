@@ -1,6 +1,7 @@
 use std::fmt;
 
-use serde::{Deserialize, Serialize};
+use bonebox_project::{Instrument, Socket};
+use serde::Deserialize;
 
 /// Something the user or an AI asks the app to do. Places in the song are
 /// counted in bars, and the first bar is 0.
@@ -18,7 +19,7 @@ pub enum Command {
     /// Stops playing or recording. The playhead goes back to where it started.
     Stop,
     /// Turns what was played since the last long pause into a take, even though
-    /// nobody pressed Record.
+    /// nobody pressed Record. It goes to the track that was active then.
     Keep,
     /// Moves the playhead.
     SetPlayhead {
@@ -72,31 +73,65 @@ pub enum Command {
     Redo,
     /// Starts an empty song in a folder of its own.
     NewSong,
-    /// Sets the distortion.
+    /// Adds an empty track and makes it the active one.
+    AddTrack {
+        /// What is played on it.
+        instrument: Instrument,
+    },
+    /// Takes a track out of the song. Its recordings stay on disk.
+    RemoveTrack {
+        /// The id of the track.
+        track: u32,
+    },
+    /// Makes a track the active one. You hear yourself through its amp, and
+    /// recordings go there.
+    ChooseTrack {
+        /// The id of the track.
+        track: u32,
+    },
+    /// Sets the distortion of a track, or how loud a voice goes in.
     SetGain {
+        /// The id of the track.
+        track: u32,
         /// From 0, which is clean, to 10.
         value: f32,
     },
-    /// Sets the loudness.
+    /// Sets the loudness of a track.
     SetVolume {
+        /// The id of the track.
+        track: u32,
         /// From 0, which is silent, to 10.
         value: f32,
     },
-    /// Chooses where the guitar is plugged in.
+    /// Chooses where the instrument of a track is plugged in.
     SetInput {
+        /// The id of the track.
+        track: u32,
         /// The socket on the audio interface.
         input: Socket,
     },
-}
-
-/// A socket on the audio interface.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Socket {
-    /// The first input.
-    One,
-    /// The second input.
-    Two,
+    /// Sets whether you hear yourself while you play. A microphone close to the
+    /// speakers howls then.
+    SetHearYourself {
+        /// The id of the track.
+        track: u32,
+        /// Whether you hear yourself.
+        on: bool,
+    },
+    /// Silences the recordings of a track.
+    SetMuted {
+        /// The id of the track.
+        track: u32,
+        /// Whether they are silent.
+        on: bool,
+    },
+    /// Lets only this track play, together with others that have this on.
+    SetSolo {
+        /// The id of the track.
+        track: u32,
+        /// Whether it's on.
+        on: bool,
+    },
 }
 
 /// Why a command wasn't done, written for the person or AI that sent it.

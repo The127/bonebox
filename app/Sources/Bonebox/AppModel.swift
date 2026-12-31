@@ -46,11 +46,19 @@ final class AppModel {
     var activity: Status.Activity { status?.activity ?? .stopped }
     var isRecording: Bool { activity == .recording || activity == .countingIn }
     var tunerIsOn: Bool { status?.tuner ?? false }
-    var clip: Song.Clip? { song.clips.first { $0.id == selectedClip } }
+    var track: Status.Track? { status?.tracks.first { $0.id == status?.activeTrack } }
+    var clips: [Song.Clip] { song.tracks.flatMap(\.clips) }
+    var clip: Song.Clip? { clips.first { $0.id == selectedClip } }
+
+    /// Whether a track is silent, because it or everything around it is.
+    func isSilent(_ track: Status.Track) -> Bool {
+        let anySolo = status?.tracks.contains { $0.solo } ?? false
+        return track.muted || (anySolo && !track.solo)
+    }
 
     /// The other input, if only that one gets a signal.
     var betterInput: Socket? {
-        quietRefreshes > 60 ? status?.input.other : nil
+        quietRefreshes > 60 ? track?.input.other : nil
     }
 
     func send(_ command: Command) {
@@ -110,6 +118,21 @@ final class AppModel {
         send(.setPlayhead(bar: max(0, (status?.playheadBar ?? 0) + bars)))
     }
 
+    func choose(track: Int) {
+        guard track != status?.activeTrack else { return }
+        quietRefreshes = 0
+        send(.chooseTrack(track))
+    }
+
+    func chooseTrack(by rows: Int) {
+        guard let tracks = status?.tracks,
+            let row = tracks.firstIndex(where: { $0.id == status?.activeTrack }),
+            tracks.indices.contains(row + rows)
+        else { return }
+        selectedClip = nil
+        choose(track: tracks[row + rows].id)
+    }
+
     func removeSelectedClip() {
         guard let selectedClip else { return }
         send(.removeClip(selectedClip))
@@ -132,8 +155,10 @@ final class AppModel {
     }
 
     private func selectNewestClip() {
-        // The studio puts the clip that changed last at the end.
-        if problem == nil, status?.problem == nil { selectedClip = song.clips.last?.id }
+        guard problem == nil, status?.problem == nil, let newest = status?.newestClip else {
+            return
+        }
+        selectedClip = newest
     }
 
     private func refresh() {
@@ -147,7 +172,7 @@ final class AppModel {
                     livePeaks = []
                     pass += 1
                 }
-                livePeaks.append(current.connected?.inputLevels[current.input.index] ?? 0)
+                livePeaks.append(current.connected?.inputLevels[inputIndex(in: current)] ?? 0)
             }
             if current != status { status = current }
         } catch {
@@ -155,10 +180,14 @@ final class AppModel {
         }
     }
 
+    private func inputIndex(in status: Status) -> Int {
+        status.tracks.first { $0.id == status.activeTrack }?.input.index ?? 0
+    }
+
     private func updateMeters() {
         let levels = status?.connected?.inputLevels ?? [0, 0]
         for (index, peak) in levels.enumerated() { inputMeters[index].update(peak: peak) }
-        guard let input = status?.input else { return }
+        guard let input = track?.input else { return }
         if levels[input.index] > 0.01 {
             quietRefreshes = 0
         } else if levels[input.other.index] > 0.05 {

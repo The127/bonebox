@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The colours of the app. Warm bone on near black, and one colour for the
-/// guitar.
+/// The colours of the app. Warm bone on near black, and one colour for each
+/// instrument.
 enum Look {
     static let ground = Color(red: 0.090, green: 0.086, blue: 0.106)
     static let panel = Color(red: 0.122, green: 0.118, blue: 0.145)
@@ -10,9 +10,18 @@ enum Look {
     static let ink = Color(red: 0.945, green: 0.925, blue: 0.882)
     static let soft = Color(red: 0.702, green: 0.678, blue: 0.729)
     static let bone = Color(red: 0.914, green: 0.875, blue: 0.784)
-    static let guitar = Color(red: 1.0, green: 0.624, blue: 0.388)
+    static let warning = Color(red: 1.0, green: 0.624, blue: 0.388)
     static let record = Color(red: 1.0, green: 0.353, blue: 0.302)
     static let good = Color(red: 0.475, green: 0.812, blue: 0.627)
+
+    static func color(of instrument: Instrument?) -> Color {
+        switch instrument {
+        case .bass: Color(red: 0.937, green: 0.804, blue: 0.384)
+        case .violin: Color(red: 0.475, green: 0.812, blue: 0.627)
+        case .voice: Color(red: 0.455, green: 0.725, blue: 1.0)
+        case .guitar, nil: Color(red: 1.0, green: 0.624, blue: 0.388)
+        }
+    }
 }
 
 /// A button that is easy to hit on a trackpad with one free hand.

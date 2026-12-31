@@ -8,9 +8,11 @@ mod history;
 mod recording;
 mod song;
 mod time;
+mod track;
 
-pub use folder::{Folder, FolderError};
+pub use folder::{Folder, FolderError, SavedSong};
 pub use history::History;
 pub use recording::RecordingFile;
-pub use song::{Clip, Marker, NewTake, Song, Sound, Take};
+pub use song::{Clip, Marker, NewTake, Song, Take};
 pub use time::{Beats, Tempo};
+pub use track::{Instrument, Settings, Socket, Track};

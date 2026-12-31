@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use rtrb::{Consumer, Producer, RingBuffer};
 
-use crate::amp::Amp;
+use crate::amp::{Amp, AmpSettings};
 use crate::controls::{Controls, Input, Levels};
 use crate::processor::Processor;
 use crate::tape::Tape;
@@ -29,12 +29,12 @@ pub struct Deck {
 
 impl Deck {
     /// Makes both sides: the deck for the app and the processor for the audio
-    /// thread. `gain` and `volume` go from 0 to 1.
+    /// thread. Everything is silent until you set the amps.
     #[must_use]
-    pub fn new(sample_rate: f64, input: Input, gain: f32, volume: f32) -> (Self, Processor) {
+    pub fn new(sample_rate: f64) -> (Self, Processor) {
         #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "in range")]
         let tape = Arc::new(Tape::new((TAPE_SECONDS * sample_rate) as usize));
-        let controls = Arc::new(Controls::new(input, gain, volume));
+        let controls = Arc::new(Controls::new());
         let (orders, incoming_orders) = RingBuffer::new(QUEUE_LENGTH);
         let (outgoing_rolls, used_rolls) = RingBuffer::new(QUEUE_LENGTH);
         let processor = Processor {
@@ -42,7 +42,7 @@ impl Deck {
             controls: Arc::clone(&controls),
             tape: Arc::clone(&tape),
             live_amp: Amp::new(sample_rate),
-            recording_amp: Amp::new(sample_rate),
+            track_amps: std::array::from_fn(|_| Amp::new(sample_rate)),
             transport: None,
             orders: incoming_orders,
             used_rolls: outgoing_rolls,
@@ -105,17 +105,19 @@ impl Deck {
         self.sample_rate
     }
 
-    /// Sets the distortion, from 0 to 1.
-    pub fn set_gain(&self, gain: f32) {
-        self.controls.set_gain(gain);
+    /// Sets the amp that you hear yourself through.
+    pub fn set_live(&self, settings: AmpSettings) {
+        self.controls.live().set(settings);
     }
 
-    /// Sets the loudness, from 0 to 1.
-    pub fn set_volume(&self, volume: f32) {
-        self.controls.set_volume(volume);
+    /// Sets the amp of a track. Tracks beyond the last possible one are silent.
+    pub fn set_track(&self, track: usize, settings: AmpSettings) {
+        if let Some(amp) = self.controls.tracks().get(track) {
+            amp.set(settings);
+        }
     }
 
-    /// Chooses the socket that the guitar is plugged into.
+    /// Chooses the socket that goes to the tape.
     pub fn set_input(&self, input: Input) {
         self.controls.set_input(input);
     }

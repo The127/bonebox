@@ -1,56 +1,119 @@
 use std::f64::consts::{LN_2, PI, SQRT_2};
 
 const SMOOTHING_SECONDS: f64 = 0.02;
-const MAX_DRIVE_DB: f64 = 54.0;
 /// Pushes the second stage off centre, which adds the even harmonics that make
 /// a tube amp sound warm.
 const SECOND_STAGE_BIAS: f64 = 0.15;
 
-/// A simple guitar amp: two distortion stages and a speaker cabinet.
+/// The kind of amp that a sound goes through.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Voicing {
+    /// Two distortion stages and a guitar speaker.
+    #[default]
+    Guitar,
+    /// Less distortion, and a speaker that keeps the lowest notes.
+    Bass,
+    /// No speaker, and only a soft limit. For voices and violins.
+    Clean,
+}
+
+/// How an amp is set.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct AmpSettings {
+    /// The kind of amp.
+    pub voicing: Voicing,
+    /// The distortion, from 0 to 1.
+    pub gain: f32,
+    /// The loudness, from 0 to 1.
+    pub volume: f32,
+}
+
+/// A simple amp: up to two distortion stages and a speaker cabinet.
 pub(crate) struct Amp {
+    sample_rate: f64,
+    settings: AmpSettings,
+    circuit: Circuit,
     smoothing: f64,
+    target_drive: f64,
+    target_volume: f64,
     drive: f64,
     volume: f64,
+}
+
+struct Circuit {
+    max_drive_db: f64,
     tighten: Biquad,
     first_stage: Saturator,
     between_stages: Biquad,
-    second_stage: Saturator,
+    second_stage: Option<Saturator>,
     cabinet: [Biquad; 3],
+}
+
+impl Circuit {
+    fn new(voicing: Voicing, sample_rate: f64) -> Self {
+        let high_pass = |hertz| Biquad::high_pass(hertz, sample_rate);
+        let low_pass = |hertz| Biquad::low_pass(hertz, sample_rate);
+        let (max_drive_db, tighten, between, distorts_twice, cabinet) = match voicing {
+            Voicing::Guitar => (54.0, 110.0, 70.0, true, (80.0, 4_800.0, 5_500.0)),
+            Voicing::Bass => (36.0, 30.0, 25.0, true, (35.0, 3_500.0, 5_000.0)),
+            Voicing::Clean => (30.0, 70.0, 20.0, false, (20.0, 18_000.0, 18_000.0)),
+        };
+        Self {
+            max_drive_db,
+            tighten: high_pass(tighten),
+            first_stage: Saturator::default(),
+            between_stages: high_pass(between),
+            second_stage: distorts_twice.then(Saturator::default),
+            cabinet: [high_pass(cabinet.0), low_pass(cabinet.1), low_pass(cabinet.2)],
+        }
+    }
 }
 
 impl Amp {
     pub(crate) fn new(sample_rate: f64) -> Self {
+        let settings = AmpSettings::default();
         Self {
+            sample_rate,
+            settings,
+            circuit: Circuit::new(settings.voicing, sample_rate),
             smoothing: 1.0 - (-1.0 / (SMOOTHING_SECONDS * sample_rate)).exp(),
+            target_drive: 1.0,
+            target_volume: 0.0,
             drive: 1.0,
             volume: 0.0,
-            tighten: Biquad::high_pass(110.0, sample_rate),
-            first_stage: Saturator::default(),
-            between_stages: Biquad::high_pass(70.0, sample_rate),
-            second_stage: Saturator::default(),
-            cabinet: [
-                Biquad::high_pass(80.0, sample_rate),
-                Biquad::low_pass(4_800.0, sample_rate),
-                Biquad::low_pass(5_500.0, sample_rate),
-            ],
         }
     }
 
-    /// Runs one sample through the amp. `gain` and `volume` go from 0 to 1.
-    pub(crate) fn process(&mut self, input: f32, gain: f32, volume: f32) -> f32 {
-        let target_drive = 10_f64.powf(f64::from(gain) * MAX_DRIVE_DB / 20.0);
-        let target_volume = f64::from(volume).powi(2);
-        self.drive += (target_drive - self.drive) * self.smoothing;
-        self.volume += (target_volume - self.volume) * self.smoothing;
+    pub(crate) fn set(&mut self, settings: AmpSettings) {
+        if settings == self.settings {
+            return;
+        }
+        if settings.voicing != self.settings.voicing {
+            self.circuit = Circuit::new(settings.voicing, self.sample_rate);
+        }
+        self.settings = settings;
+        let drive_db = f64::from(settings.gain) * self.circuit.max_drive_db;
+        self.target_drive = 10_f64.powf(drive_db / 20.0);
+        self.target_volume = f64::from(settings.volume).powi(2);
+    }
 
-        let tight = self.tighten.process(f64::from(input));
-        let first = self.first_stage.process(tight * self.drive);
-        let coupled = self.between_stages.process(first);
-        let second = self.second_stage.process(coupled * self.drive.sqrt() + SECOND_STAGE_BIAS);
-        let cabinet = self.cabinet.iter_mut().fold(second, |sample, filter| filter.process(sample));
+    pub(crate) fn process(&mut self, input: f32) -> f32 {
+        self.drive += (self.target_drive - self.drive) * self.smoothing;
+        self.volume += (self.target_volume - self.volume) * self.smoothing;
+
+        let circuit = &mut self.circuit;
+        let tight = circuit.tighten.process(f64::from(input));
+        let first = circuit.first_stage.process(tight * self.drive);
+        let coupled = circuit.between_stages.process(first);
+        let second = match &mut circuit.second_stage {
+            Some(stage) => stage.process(coupled * self.drive.sqrt() + SECOND_STAGE_BIAS),
+            None => coupled,
+        };
+        let cabinet =
+            circuit.cabinet.iter_mut().fold(second, |sample, filter| filter.process(sample));
 
         #[expect(clippy::cast_possible_truncation, reason = "audio devices take f32")]
-        let output = (cabinet * self.volume).clamp(-1.0, 1.0) as f32;
+        let output = (cabinet * self.volume) as f32;
         output
     }
 }
@@ -136,8 +199,18 @@ mod tests {
     }
 
     fn play(input: impl Iterator<Item = f32>, gain: f32, volume: f32) -> Vec<f64> {
+        play_through(Voicing::Guitar, input, gain, volume)
+    }
+
+    fn play_through(
+        voicing: Voicing,
+        input: impl Iterator<Item = f32>,
+        gain: f32,
+        volume: f32,
+    ) -> Vec<f64> {
         let mut amp = Amp::new(SAMPLE_RATE);
-        input.map(|sample| f64::from(amp.process(sample, gain, volume))).collect()
+        amp.set(AmpSettings { voicing, gain, volume });
+        input.map(|sample| f64::from(amp.process(sample))).collect()
     }
 
     /// How strong one frequency is in the second half, after the amp settled.
@@ -206,6 +279,27 @@ mod tests {
         let output = play(sine(110.0, 1_000.0), 1.0, 1.0);
 
         // assert
-        assert!(output.iter().all(|s| s.is_finite() && s.abs() <= 1.0));
+        assert!(output.iter().all(|s| s.is_finite() && s.abs() <= 2.0));
+    }
+
+    #[test]
+    fn a_voice_stays_clean_and_bright() {
+        // act
+        let low = play_through(Voicing::Clean, sine(220.0, 0.1), 0.3, 1.0);
+        let high = play_through(Voicing::Clean, sine(10_000.0, 0.1), 0.3, 1.0);
+
+        // assert
+        assert!(strength(&low, 660.0) < strength(&low, 220.0) * 0.02);
+        assert!(strength(&high, 10_000.0) > strength(&low, 220.0) * 0.7);
+    }
+
+    #[test]
+    fn a_bass_amp_keeps_the_lowest_string() {
+        // act
+        let low_e = play_through(Voicing::Bass, sine(41.2, 0.01), 0.0, 1.0);
+        let middle = play_through(Voicing::Bass, sine(400.0, 0.01), 0.0, 1.0);
+
+        // assert
+        assert!(strength(&low_e, 41.2) > strength(&middle, 400.0) * 0.4);
     }
 }

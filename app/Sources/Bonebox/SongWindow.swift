@@ -31,8 +31,8 @@ struct SongWindow: View {
         Group {
             if let clip = model.clip {
                 TakesPanel(model: model, clip: clip)
-            } else {
-                SoundPanel(model: model)
+            } else if let track = model.track {
+                SoundPanel(model: model, track: track)
             }
         }
         .padding(20)
@@ -52,9 +52,14 @@ struct SongWindow: View {
                 }
             }
         } else if let input = model.betterInput, !model.isRecording {
-            Notice(text: "Your guitar seems to be in input \(input.index + 1).") {
-                Button("Use input \(input.index + 1)") { model.send(.setInput(input)) }
-                    .buttonStyle(BigButton(fill: Look.bone, text: .black))
+            Notice(
+                text:
+                    "The sound comes from input \(input.index + 1), but this track listens to input \(input.other.index + 1)."
+            ) {
+                Button("Use input \(input.index + 1)") {
+                    if let track = model.track { model.send(.setInput(track: track.id, input)) }
+                }
+                .buttonStyle(BigButton(fill: Look.bone, text: .black))
             }
         }
     }
@@ -66,7 +71,7 @@ private struct Notice<Action: View>: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Look.guitar)
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Look.warning)
             Text(text).font(.system(size: 14))
             Spacer()
             action

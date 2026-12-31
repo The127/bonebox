@@ -2,6 +2,11 @@ use std::ops::Range;
 use std::sync::atomic::Ordering::{Acquire, Relaxed, Release};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64};
 
+use crate::amp::{AmpSettings, Voicing};
+
+/// How many tracks can play at the same time.
+pub const MAX_TRACKS: usize = 16;
+
 /// Quieter input counts as a pause. The hum of a guitar stays below it.
 const PLAYING_LEVEL: f32 = 0.015;
 const LONG_PAUSE_SECONDS: f64 = 5.0;
@@ -40,8 +45,8 @@ pub struct Levels {
 /// What the audio thread and the rest of the app share. Everything is atomic,
 /// so neither side ever waits for the other.
 pub(crate) struct Controls {
-    gain: AtomicF32,
-    volume: AtomicF32,
+    live: AmpControls,
+    tracks: [AmpControls; MAX_TRACKS],
     input: AtomicU32,
     input_peaks: [AtomicF32; Input::COUNT],
     output_peak: AtomicF32,
@@ -54,10 +59,10 @@ pub(crate) struct Controls {
 }
 
 impl Controls {
-    pub(crate) fn new(input: Input, gain: f32, volume: f32) -> Self {
-        let controls = Self {
-            gain: AtomicF32::default(),
-            volume: AtomicF32::default(),
+    pub(crate) fn new() -> Self {
+        Self {
+            live: AmpControls::default(),
+            tracks: Default::default(),
             input: AtomicU32::default(),
             input_peaks: Default::default(),
             output_peak: AtomicF32::default(),
@@ -67,19 +72,17 @@ impl Controls {
             roll_start: AtomicU64::new(0),
             phrase_start: AtomicU64::new(NOTHING),
             phrase_end: AtomicU64::new(0),
-        };
-        controls.set_input(input);
-        controls.set_gain(gain);
-        controls.set_volume(volume);
-        controls
+        }
     }
 
-    pub(crate) fn set_gain(&self, gain: f32) {
-        self.gain.set(gain.clamp(0.0, 1.0));
+    /// The amp that you hear yourself through.
+    pub(crate) fn live(&self) -> &AmpControls {
+        &self.live
     }
 
-    pub(crate) fn set_volume(&self, volume: f32) {
-        self.volume.set(volume.clamp(0.0, 1.0));
+    /// The amps that recordings play through.
+    pub(crate) fn tracks(&self) -> &[AmpControls; MAX_TRACKS] {
+        &self.tracks
     }
 
     pub(crate) fn set_input(&self, input: Input) {
@@ -88,14 +91,6 @@ impl Controls {
             Input::Two => 1,
         };
         self.input.store(channel, Relaxed);
-    }
-
-    pub(crate) fn gain(&self) -> f32 {
-        self.gain.get()
-    }
-
-    pub(crate) fn volume(&self) -> f32 {
-        self.volume.get()
     }
 
     pub(crate) fn input(&self) -> Input {
@@ -167,6 +162,36 @@ impl Controls {
     }
 }
 
+/// The settings of one amp.
+#[derive(Default)]
+pub(crate) struct AmpControls {
+    voicing: AtomicU32,
+    gain: AtomicF32,
+    volume: AtomicF32,
+}
+
+impl AmpControls {
+    pub(crate) fn set(&self, settings: AmpSettings) {
+        let voicing = match settings.voicing {
+            Voicing::Guitar => 0,
+            Voicing::Bass => 1,
+            Voicing::Clean => 2,
+        };
+        self.voicing.store(voicing, Relaxed);
+        self.gain.set(settings.gain.clamp(0.0, 1.0));
+        self.volume.set(settings.volume.clamp(0.0, 1.0));
+    }
+
+    pub(crate) fn get(&self) -> AmpSettings {
+        let voicing = match self.voicing.load(Relaxed) {
+            0 => Voicing::Guitar,
+            1 => Voicing::Bass,
+            _ => Voicing::Clean,
+        };
+        AmpSettings { voicing, gain: self.gain.get(), volume: self.volume.get() }
+    }
+}
+
 #[derive(Default)]
 struct AtomicF32(AtomicU32);
 
@@ -196,7 +221,7 @@ mod tests {
     #[test]
     fn levels_keep_the_highest_peak_until_they_are_taken() {
         // arrange
-        let controls = Controls::new(Input::One, 0.5, 0.5);
+        let controls = Controls::new();
         for level in [0.2, 0.7, 0.3] {
             controls.report(Levels { inputs: [level, 0.0], output: level });
         }
@@ -212,18 +237,21 @@ mod tests {
 
     #[test]
     fn settings_stay_in_range() {
+        // arrange
+        let controls = Controls::new();
+
         // act
-        let controls = Controls::new(Input::Two, 7.0, -1.0);
+        controls.live().set(AmpSettings { voicing: Voicing::Bass, gain: 7.0, volume: -1.0 });
 
         // assert
-        assert_eq!((controls.gain(), controls.volume()), (1.0, 0.0));
-        assert_eq!(controls.input(), Input::Two);
+        let expected = AmpSettings { voicing: Voicing::Bass, gain: 1.0, volume: 0.0 };
+        assert_eq!(controls.live().get(), expected);
     }
 
     #[test]
     fn a_phrase_starts_after_a_long_pause() {
         // arrange
-        let controls = Controls::new(Input::One, 0.5, 0.5);
+        let controls = Controls::new();
 
         // act
         controls.note_playing(0.5, 1_000, 1_000.0);

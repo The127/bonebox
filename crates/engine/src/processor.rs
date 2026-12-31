@@ -3,10 +3,10 @@ use std::sync::Arc;
 use rtrb::{Consumer, Producer};
 
 use crate::amp::Amp;
-use crate::controls::{Controls, Input, Levels};
+use crate::controls::{Controls, Input, Levels, MAX_TRACKS};
 use crate::deck::Order;
 use crate::tape::Tape;
-use crate::transport::{Moment, Roll, Transport};
+use crate::transport::{Roll, Transport};
 
 /// Turns one block of input into one block of output on the audio thread.
 pub struct Processor {
@@ -14,8 +14,8 @@ pub struct Processor {
     pub(crate) controls: Arc<Controls>,
     pub(crate) tape: Arc<Tape>,
     pub(crate) live_amp: Amp,
-    /// Recordings are stored without the amp, so they need one of their own.
-    pub(crate) recording_amp: Amp,
+    /// Recordings are stored without the amp, so each track needs its own.
+    pub(crate) track_amps: [Amp; MAX_TRACKS],
     pub(crate) transport: Option<Transport>,
     pub(crate) orders: Consumer<Order>,
     pub(crate) used_rolls: Producer<Box<Roll>>,
@@ -31,8 +31,10 @@ impl Processor {
         mut write: impl FnMut(usize, f32),
     ) {
         self.follow_orders();
-        let gain = self.controls.gain();
-        let volume = self.controls.volume();
+        self.live_amp.set(self.controls.live().get());
+        for (amp, settings) in self.track_amps.iter_mut().zip(self.controls.tracks()) {
+            amp.set(settings.get());
+        }
         let click_on = self.controls.click();
         let channel = self.controls.input().channel();
         let mut levels = Levels::default();
@@ -41,13 +43,15 @@ impl Processor {
             let inputs: [f32; Input::COUNT] = std::array::from_fn(|c| read(frame, c));
             self.tape.push(inputs[channel]);
 
-            let moment = match &mut self.transport {
-                Some(transport) => transport.next(click_on),
-                None => Moment::default(),
+            let mut recordings = [0.0; MAX_TRACKS];
+            let click = match &mut self.transport {
+                Some(transport) => transport.next(click_on, &mut recordings),
+                None => 0.0,
             };
-            let live = self.live_amp.process(inputs[channel], gain, volume);
-            let recording = self.recording_amp.process(moment.recording, gain, volume);
-            let output = (live + recording + moment.click).clamp(-1.0, 1.0);
+            let live = self.live_amp.process(inputs[channel]);
+            let amps = self.track_amps.iter_mut().zip(recordings);
+            let song: f32 = amps.map(|(amp, sample)| amp.process(sample)).sum();
+            let output = limit(live + song + click);
             write(frame, output);
 
             for (peak, sample) in levels.inputs.iter_mut().zip(inputs) {
@@ -80,16 +84,27 @@ impl Processor {
     }
 }
 
+/// Leaves normal levels alone and bends everything above softly, because many
+/// tracks together get louder than the speakers can play.
+fn limit(sample: f32) -> f32 {
+    const KNEE: f32 = 0.7;
+    let over = (sample.abs() - KNEE).max(0.0) / (1.0 - KNEE);
+    if over > 0.0 { (KNEE + (1.0 - KNEE) * over.tanh()).copysign(sample) } else { sample }
+}
+
 #[cfg(test)]
 mod tests {
     use assert_no_alloc::{AllocDisabler, assert_no_alloc};
 
     use super::*;
+    use crate::amp::{AmpSettings, Voicing};
     use crate::deck::Deck;
     use crate::transport::Part;
 
     #[global_allocator]
     static ALLOCATOR: AllocDisabler = AllocDisabler;
+
+    const LOUD: AmpSettings = AmpSettings { voicing: Voicing::Guitar, gain: 0.5, volume: 1.0 };
 
     fn wave(frame: usize) -> f32 {
         if frame % 100 < 50 { 0.5 } else { -0.5 }
@@ -98,7 +113,8 @@ mod tests {
     #[test]
     fn plays_only_the_chosen_input() {
         // arrange
-        let (deck, mut processor) = Deck::new(48_000.0, Input::One, 0.5, 1.0);
+        let (deck, mut processor) = Deck::new(48_000.0);
+        deck.set_live(LOUD);
         let second_only = |frame, channel| if channel == 1 { wave(frame) } else { 0.0 };
 
         // act
@@ -114,11 +130,44 @@ mod tests {
     }
 
     #[test]
+    fn every_track_has_its_own_volume_and_all_together_stay_in_range() {
+        // arrange
+        let (mut deck, mut processor) = Deck::new(48_000.0);
+        let source: Arc<[f32]> = (0..9_600).map(wave).collect();
+        let part = Part { start: 0, source, frames: 0..9_600 };
+        let roll = Roll {
+            frames_per_beat: 24_000.0,
+            tracks: vec![vec![part]; MAX_TRACKS],
+            ..Roll::default()
+        };
+        deck.set_click(false);
+        let mut loudest = |deck: &mut Deck| {
+            deck.roll(roll.clone());
+            let mut peak = 0.0_f32;
+            processor.process(4_800, |_, _| 0.0, |_, _| {});
+            processor.process(4_800, |_, _| 0.0, |_, sample| peak = peak.max(sample.abs()));
+            peak
+        };
+
+        // act
+        let silent = loudest(&mut deck);
+        deck.set_track(3, AmpSettings { volume: 0.4, ..LOUD });
+        let one = loudest(&mut deck);
+        (0..MAX_TRACKS).for_each(|track| deck.set_track(track, LOUD));
+        let all = loudest(&mut deck);
+
+        // assert
+        assert!(silent < 0.001 && one > 0.05, "silent {silent}, one {one}");
+        assert!(all > one && all <= 1.0, "all {all}");
+    }
+
+    #[test]
     fn never_allocates_memory() {
         // arrange
-        let (mut deck, mut processor) = Deck::new(48_000.0, Input::One, 1.0, 1.0);
+        let (mut deck, mut processor) = Deck::new(48_000.0);
+        deck.set_live(LOUD);
         let part = Part { start: 0, source: vec![0.5; 64].into(), frames: 0..64 };
-        let roll = Roll { frames_per_beat: 100.0, parts: vec![part], ..Roll::default() };
+        let roll = Roll { frames_per_beat: 100.0, tracks: vec![vec![part]], ..Roll::default() };
         let mut output = [0.0; 64];
         deck.roll(roll.clone());
         deck.roll(roll);
@@ -140,7 +189,7 @@ mod tests {
         // arrange
         const DELAY: usize = 700;
         const BLOCK: usize = 64;
-        let (mut deck, mut processor) = Deck::new(48_000.0, Input::One, 0.0, 0.0);
+        let (mut deck, mut processor) = Deck::new(48_000.0);
         deck.set_click(true);
         processor.process(BLOCK * 3, |_, _| 0.0, |_, _| {});
         let mut heard = vec![0.0_f32; DELAY];

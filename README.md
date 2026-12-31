@@ -8,8 +8,8 @@ get from an idea to a recording. bonebox only covers the first part: play, recor
 loop, layer and keep the good takes. When a song needs a real mix, you export the
 tracks to another program.
 
-Right now it plays your guitar through a simple amp, records takes and tunes your
-instrument.
+Right now it records takes on tracks for guitar, bass, violin and voice, and it
+tunes your instrument. The guitar and the bass each go through a simple amp.
 
 ## Run it
 
@@ -50,10 +50,17 @@ You hear the guitar as soon as the app is open. These keys do the rest:
 | M | Sets a marker at the playhead, or removes the one that is there |
 | Option+1 to 0 | Goes to the markers 1 to 10, also while the song plays |
 | Shift+Option+1 to 0 | Goes to the markers 11 to 20 |
+| Up, Down | Goes to the track above or below |
 | 1 to 9 | Chooses a take of the selected recording |
 | Delete | Takes the selected recording out of the song |
 
 "Keep" goes back to your last pause of five seconds, and at most five minutes.
+
+Click a track to make it ready. Its input and its sound come with it, new
+recordings go there, and you hear the other tracks while you record.
+
+A voice track starts with "Hear yourself" off, because a microphone close to the
+speakers howls. If you use headphones, turn it on.
 
 Click a recording to see its takes, and pinch to zoom. Songs are saved on their
 own in `Music/Bonebox`. Undo ends when you close the app, but no recording is ever
@@ -88,11 +95,12 @@ a single callback gets the guitar and fills the speakers.
 
 1. Play the guitar through an amp. This works.
 2. Record takes, also in a loop, lined up with what you heard. "Keep that" turns
-   the last minutes you played into a take. This works for one track.
-3. Arrange tracks in song sections, like verse and chorus. Import audio files.
-4. Drums in a step grid, one pattern for each section.
-5. Notes from a MIDI keyboard, a few instruments and a small piano roll.
-6. E-drums.
+   the last minutes you played into a take. This works.
+3. Several tracks, each with its own sound. This works.
+4. Arrange the song in sections, like verse and chorus. Import audio files.
+5. Drums in a step grid, one pattern for each section.
+6. Notes from a MIDI keyboard, a few instruments and a small piano roll.
+7. E-drums.
 
 AI tools get each feature when it's built.
 

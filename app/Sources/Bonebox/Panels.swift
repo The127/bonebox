@@ -1,38 +1,61 @@
 import SwiftUI
 
-/// The sound of the guitar. You see it when nothing is selected.
+/// The sound of the active track. You see it when no recording is selected.
 struct SoundPanel: View {
     let model: AppModel
+    let track: Status.Track
+
+    private var color: Color { Look.color(of: track.instrument) }
 
     var body: some View {
         HStack(alignment: .top, spacing: 48) {
-            VStack(alignment: .leading, spacing: 18) {
-                Text("Guitar sound").font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(Look.guitar)
-                AmpSlider(name: "Gain", value: model.status?.gain ?? 0) { model.send(.setGain($0)) }
-                AmpSlider(name: "Volume", value: model.status?.volume ?? 0) {
-                    model.send(.setVolume($0))
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Text("\(track.name) sound").font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(color)
+                    Spacer()
+                    if (model.status?.tracks.count ?? 0) > 1 {
+                        Button("Remove track") { model.send(.removeTrack(track.id)) }
+                            .buttonStyle(BigButton())
+                            .help("The recordings stay on your disk. You can undo this.")
+                    }
                 }
-                Text("It changes your finished takes too, because they are stored without the amp.")
+                .frame(height: 44)
+                AmpSlider(name: "Gain", value: track.gain, color: color) {
+                    model.send(.setGain(track: track.id, $0))
+                }
+                AmpSlider(name: "Volume", value: track.volume, color: color) {
+                    model.send(.setVolume(track: track.id, $0))
+                }
+                Text("You can still change this after recording.")
                     .font(.system(size: 13))
                     .foregroundStyle(Look.soft)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Plugged into").font(.system(size: 16, weight: .semibold))
+            VStack(alignment: .leading, spacing: 10) {
                 input(.one)
                 input(.two)
-                Text(connection).font(.system(size: 13)).foregroundStyle(Look.soft)
+                Toggle(
+                    "Hear yourself",
+                    isOn: Binding(
+                        get: { track.hearYourself },
+                        set: { model.send(.setHearYourself(track: track.id, $0)) })
+                )
+                .toggleStyle(.switch)
+                .font(.system(size: 14))
+                .frame(height: 36)
+                Text(advice).font(.system(size: 13)).foregroundStyle(Look.soft)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .frame(width: 300, alignment: .leading)
+            .frame(width: 320, alignment: .leading)
         }
     }
 
     private func input(_ socket: Socket) -> some View {
-        let isUsed = model.status?.input == socket
+        let isUsed = track.input == socket
         return Button {
-            model.send(.setInput(socket))
+            model.send(.setInput(track: track.id, socket))
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: isUsed ? "checkmark.circle.fill" : "circle")
@@ -43,17 +66,22 @@ struct SoundPanel: View {
         .buttonStyle(BigButton(text: isUsed ? Look.ink : Look.soft))
     }
 
-    private var connection: String {
+    private var advice: String {
+        if track.instrument == .voice {
+            return track.hearYourself
+                ? "Use headphones, or the microphone howls."
+                : "Many studio microphones need the 48V button on the interface."
+        }
         guard let connected = model.status?.connected else { return "Not connected" }
-        let devices = "\(connected.interface) to \(connected.output)"
-        guard let delay = connected.delay else { return devices }
-        return devices + ", \(Int(delay.totalMs.rounded())) ms delay"
+        guard let delay = connected.delay else { return connected.interface }
+        return "\(connected.interface), \(Int(delay.totalMs.rounded())) ms delay"
     }
 }
 
 private struct AmpSlider: View {
     let name: String
     let value: Float
+    let color: Color
     let change: (Float) -> Void
 
     var body: some View {
@@ -62,7 +90,7 @@ private struct AmpSlider: View {
             Slider(value: Binding(get: { value }, set: change), in: 0...10) { Text(name) }
                 .labelsHidden()
                 .controlSize(.large)
-                .tint(Look.guitar)
+                .tint(color)
             Text(value, format: .number.precision(.fractionLength(1)))
                 .font(.system(size: 15))
                 .monospacedDigit()
@@ -78,12 +106,14 @@ struct TakesPanel: View {
     let model: AppModel
     let clip: Song.Clip
 
+    private var color: Color { Look.color(of: model.track?.instrument) }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 Text(clip.takes.count == 1 ? "1 take" : "\(clip.takes.count) takes")
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(Look.guitar)
+                    .foregroundStyle(color)
                 Text(
                     clip.takes.count == 1 ? "Record here again to add one." : "Click the best one."
                 )
@@ -114,7 +144,7 @@ struct TakesPanel: View {
                     .frame(width: 22)
                 Text("Take \(number)").font(.system(size: 14, weight: .semibold))
                     .frame(width: 60, alignment: .leading)
-                Waveform(peaks: take.peaks, color: isPlaying ? Look.guitar : Look.soft)
+                Waveform(peaks: take.peaks, color: isPlaying ? color : Look.soft)
                 if number < 10 { KeyHint(key: "\(number)") }
             }
             .foregroundStyle(isPlaying ? Look.ink : Look.soft)

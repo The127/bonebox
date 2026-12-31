@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 use std::{fmt, fs, io};
@@ -5,9 +6,9 @@ use std::{fmt, fs, io};
 use serde::{Deserialize, Serialize};
 
 use crate::recording::{self, RecordingFile};
-use crate::{Song, Sound};
+use crate::{Clip, Marker, Settings, Socket, Song, Tempo};
 
-const FORMAT: u32 = 1;
+const FORMAT: u32 = 2;
 const SONG_FILE: &str = "project.json";
 const RECORDINGS: &str = "takes";
 
@@ -21,8 +22,49 @@ pub struct Folder {
 #[derive(Serialize, Deserialize)]
 struct SongFile {
     format: u32,
-    sound: Sound,
+    settings: BTreeMap<u32, Settings>,
     song: Song,
+}
+
+/// The first format, from when a song had a single guitar.
+#[derive(Deserialize)]
+struct SongFile1 {
+    sound: Sound1,
+    song: Song1,
+}
+
+#[derive(Deserialize)]
+struct Sound1 {
+    gain: f32,
+    volume: f32,
+}
+
+#[derive(Deserialize)]
+struct Song1 {
+    tempo: Tempo,
+    sample_rate: Option<f64>,
+    clips: Vec<Clip>,
+    #[serde(default)]
+    markers: Vec<Marker>,
+    last_id: u32,
+}
+
+/// A song with the settings of its tracks, by the id of the track.
+pub type SavedSong = (Song, BTreeMap<u32, Settings>);
+
+impl From<SongFile1> for SavedSong {
+    fn from(SongFile1 { sound, song }: SongFile1) -> Self {
+        let Song1 { tempo, sample_rate, clips, markers, last_id } = song;
+        let song = Song::with_guitar_clips(tempo, sample_rate, clips, markers, last_id);
+        let guitar = &song.tracks[0];
+        let settings = Settings {
+            gain: sound.gain,
+            volume: sound.volume,
+            ..Settings::for_instrument(guitar.instrument, Socket::One)
+        };
+        let settings = BTreeMap::from([(guitar.id, settings)]);
+        (song, settings)
+    }
 }
 
 #[derive(Deserialize)]
@@ -86,18 +128,21 @@ impl Folder {
     /// # Errors
     ///
     /// Fails if the file is damaged or was written by a newer version.
-    pub fn load(&self) -> Result<Option<(Song, Sound)>, FolderError> {
+    pub fn load(&self) -> Result<Option<SavedSong>, FolderError> {
         let json = match fs::read(self.path.join(SONG_FILE)) {
             Ok(json) => json,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(error.into()),
         };
         let FormatOnly { format } = serde_json::from_slice(&json)?;
-        if format != FORMAT {
-            return Err(FolderError::NewerFormat);
+        match format {
+            1 => Ok(Some(serde_json::from_slice::<SongFile1>(&json)?.into())),
+            FORMAT => {
+                let file: SongFile = serde_json::from_slice(&json)?;
+                Ok(Some((file.song, file.settings)))
+            }
+            _ => Err(FolderError::NewerFormat),
         }
-        let file: SongFile = serde_json::from_slice(&json)?;
-        Ok(Some((file.song, file.sound)))
     }
 
     /// Writes the song. A crash leaves either the old file or the new one.
@@ -105,8 +150,8 @@ impl Folder {
     /// # Errors
     ///
     /// Fails if the disk is full or gone. The old file stays as it was.
-    pub fn save(&self, song: &Song, sound: Sound) -> Result<(), FolderError> {
-        let file = SongFile { format: FORMAT, sound, song: song.clone() };
+    pub fn save(&self, song: &Song, settings: &BTreeMap<u32, Settings>) -> Result<(), FolderError> {
+        let file = SongFile { format: FORMAT, settings: settings.clone(), song: song.clone() };
         let unfinished = self.path.join("project.json.new");
         fs::write(&unfinished, serde_json::to_vec_pretty(&file)?)?;
         Ok(fs::rename(unfinished, self.path.join(SONG_FILE))?)
@@ -187,9 +232,7 @@ impl From<hound::Error> for FolderError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Beats, NewTake};
-
-    const SOUND: Sound = Sound { gain: 5.0, volume: 3.0 };
+    use crate::{Beats, Instrument, NewTake};
 
     #[test]
     fn a_saved_song_comes_back_with_its_recordings() {
@@ -201,14 +244,18 @@ mod tests {
         file.write(&[1.0]).unwrap();
         let take =
             NewTake { recording: recording.clone(), first_frame: 0, frames: 3, start: Beats(4.0) };
-        let song = Song::default().with_takes(48_000.0, vec![take], 0);
+        let song = Song::default();
+        let track = song.tracks[0].id;
+        let (song, _) = song.with_takes(track, 48_000.0, vec![take], 0).unwrap();
+        let settings = Settings::for_instrument(Instrument::Guitar, Socket::Two);
+        let settings = BTreeMap::from([(track, settings)]);
 
         // act
-        folder.save(&song, SOUND).unwrap();
+        folder.save(&song, &settings).unwrap();
         let reopened = Folder::open_latest(library.path()).unwrap();
 
         // assert
-        assert_eq!(reopened.load().unwrap(), Some((song, SOUND)));
+        assert_eq!(reopened.load().unwrap(), Some((song, settings)));
         assert_eq!(reopened.read_recording(&recording).unwrap(), [0.25, -0.5, 1.0]);
     }
 
@@ -244,11 +291,35 @@ mod tests {
     }
 
     #[test]
+    fn a_song_from_before_there_were_tracks_opens_as_a_guitar_track() {
+        // arrange
+        let library = tempfile::tempdir().unwrap();
+        let folder = Folder::create(library.path()).unwrap();
+        let json = r#"{"format": 1, "sound": {"gain": 7.5, "volume": 2.0}, "song": {
+            "tempo": 90.0, "sample_rate": 44100.0, "last_id": 3, "clips": [{"id": 2,
+            "playing": 3, "takes": [
+                {"id": 1, "recording": "0001.wav", "first_frame": 5, "frames": 9, "start": 4.0},
+                {"id": 3, "recording": "0002.wav", "first_frame": 0, "frames": 9, "start": 4.0}
+            ]}]}}"#;
+        fs::write(folder.path.join(SONG_FILE), json).unwrap();
+
+        // act
+        let (song, settings) = folder.load().unwrap().unwrap();
+
+        // assert
+        let [track] = &song.tracks[..] else { panic!("one track expected") };
+        assert_eq!((track.name.as_str(), track.clips[0].takes.len()), ("Guitar", 2));
+        assert_eq!(track.clips[0].playing_take().unwrap().recording, "0002.wav");
+        assert_eq!((settings[&track.id].gain, settings[&track.id].volume), (7.5, 2.0));
+        assert_eq!(track.id, 4, "ids that are in use must not come again");
+    }
+
+    #[test]
     fn refuses_a_song_of_a_newer_version() {
         // arrange
         let library = tempfile::tempdir().unwrap();
         let folder = Folder::create(library.path()).unwrap();
-        fs::write(folder.path.join(SONG_FILE), r#"{"format": 2, "new": true}"#).unwrap();
+        fs::write(folder.path.join(SONG_FILE), r#"{"format": 3, "new": true}"#).unwrap();
 
         // act
         let result = folder.load();

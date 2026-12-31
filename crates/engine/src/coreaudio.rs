@@ -6,7 +6,6 @@ mod io;
 
 use std::fmt;
 
-use crate::controls::Input;
 use crate::deck::Deck;
 use device::{CombinedDevice, Device};
 pub use error::EngineError;
@@ -58,13 +57,13 @@ impl Delay {
 
 impl Engine {
     /// Connects the first USB audio interface to the Mac's current output and
-    /// starts to play. `gain` and `volume` go from 0 to 1.
+    /// starts them. It's silent until you set the amps of the deck.
     ///
     /// # Errors
     ///
     /// Fails if there is no interface, if the output can't be used for playing
     /// live, or if macOS refuses to start the devices.
-    pub fn start(input: Input, gain: f32, volume: f32) -> Result<Self, EngineError> {
+    pub fn start() -> Result<Self, EngineError> {
         let interface = Device::first_usb_input()?.ok_or(EngineError::NoInterface)?;
         let output = Device::current_output()?;
         if output.is_bluetooth()? {
@@ -76,7 +75,7 @@ impl Engine {
         device.set_block_frames(BLOCK_FRAMES)?;
         device.check_format()?;
 
-        let (deck, processor) = Deck::new(device.sample_rate()?, input, gain, volume);
+        let (deck, processor) = Deck::new(device.sample_rate()?);
         let io = RunningIo::start(device.id(), device.first_output_channel(), processor)?;
 
         Ok(Self { io, device, interface, output, deck, names })

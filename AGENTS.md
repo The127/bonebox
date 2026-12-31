@@ -8,7 +8,7 @@ out. Read it first.
 
 - `crates/engine` talks to Core Audio, runs the amp and plays recordings. It knows
   nothing about songs or windows.
-- `crates/project` has the song, the undo tree and the files on disk.
+- `crates/project` has the song with its tracks, the undo tree and the files on disk.
 - `crates/studio` has every command the app knows. A command can be refused.
 - `crates/ffi` passes commands, the status and the song to Swift as JSON.
 - `app` is the SwiftUI window. It draws the status and sends commands. Every
@@ -31,6 +31,12 @@ The input always goes to a tape that holds the last five minutes. A recording is
 a range of tape frames, shifted by the delay so that it lies where the player
 heard it. Recordings are stored without the amp. Never change or delete one, and
 never write a take in another way.
+
+## The song file
+
+`project.json` has a format number. If you change what is in it, raise the number
+and keep reading every older format, because people have recordings in them. Each
+old format has its own types and a test in `crates/project/src/folder.rs`.
 
 ## The window
 

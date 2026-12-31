@@ -12,12 +12,18 @@ enum Command: Encodable {
     case setTuner(Bool)
     case chooseTake(clip: Int, take: Int)
     case removeClip(Int)
-    case setGain(Float)
-    case setVolume(Float)
-    case setInput(Socket)
+    case addTrack(Instrument)
+    case removeTrack(Int)
+    case chooseTrack(Int)
+    case setGain(track: Int, Float)
+    case setVolume(track: Int, Float)
+    case setInput(track: Int, Socket)
+    case setHearYourself(track: Int, Bool)
+    case setMuted(track: Int, Bool)
+    case setSolo(track: Int, Bool)
 
     private enum Key: String, CodingKey {
-        case command, value, input, number, bar, bars, on, clip, take
+        case command, value, input, number, bar, bars, on, clip, take, track, instrument
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -58,17 +64,45 @@ enum Command: Encodable {
         case .removeClip(let clip):
             try name("remove_clip")
             try json.encode(clip, forKey: .clip)
-        case .setGain(let value):
+        case .addTrack(let instrument):
+            try name("add_track")
+            try json.encode(instrument, forKey: .instrument)
+        case .removeTrack(let track):
+            try name("remove_track")
+            try json.encode(track, forKey: .track)
+        case .chooseTrack(let track):
+            try name("choose_track")
+            try json.encode(track, forKey: .track)
+        case .setGain(let track, let value):
             try name("set_gain")
+            try json.encode(track, forKey: .track)
             try json.encode(value, forKey: .value)
-        case .setVolume(let value):
+        case .setVolume(let track, let value):
             try name("set_volume")
+            try json.encode(track, forKey: .track)
             try json.encode(value, forKey: .value)
-        case .setInput(let input):
+        case .setInput(let track, let input):
             try name("set_input")
+            try json.encode(track, forKey: .track)
             try json.encode(input, forKey: .input)
+        case .setHearYourself(let track, let on):
+            try name("set_hear_yourself")
+            try json.encode(track, forKey: .track)
+            try json.encode(on, forKey: .on)
+        case .setMuted(let track, let on):
+            try name("set_muted")
+            try json.encode(track, forKey: .track)
+            try json.encode(on, forKey: .on)
+        case .setSolo(let track, let on):
+            try name("set_solo")
+            try json.encode(track, forKey: .track)
+            try json.encode(on, forKey: .on)
         }
     }
+}
+
+enum Instrument: String, Codable, CaseIterable {
+    case guitar, bass, violin, voice
 }
 
 enum Socket: String, Codable {
@@ -90,13 +124,25 @@ struct Status: Decodable, Equatable {
     var keepableSeconds: Double?
     var canUndo: Bool
     var canRedo: Bool
-    var gain: Float
-    var volume: Float
-    var input: Socket
+    var tracks: [Track]
+    var activeTrack: Int
+    var newestClip: Int?
     var tuner: Bool
     var note: Note?
     var connected: Connected?
     var problem: String?
+
+    struct Track: Decodable, Equatable, Identifiable {
+        var id: Int
+        var name: String
+        var instrument: Instrument
+        var gain: Float
+        var volume: Float
+        var input: Socket
+        var hearYourself: Bool
+        var muted: Bool
+        var solo: Bool
+    }
 
     enum Activity: String, Decodable {
         case stopped, playing, recording
@@ -123,8 +169,13 @@ struct Status: Decodable, Equatable {
 }
 
 struct Song: Decodable, Equatable {
-    var clips: [Clip] = []
+    var tracks: [Track] = []
     var markers: [Marker] = []
+
+    struct Track: Decodable, Equatable, Identifiable {
+        var id: Int
+        var clips: [Clip]
+    }
 
     struct Marker: Decodable, Equatable, Identifiable {
         var number: Int

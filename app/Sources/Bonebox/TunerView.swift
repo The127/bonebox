@@ -25,9 +25,9 @@ struct TunerView: View {
             scale
             Text(advice)
                 .font(.system(size: 34, weight: .semibold))
-                .foregroundStyle(isInTune ? Look.good : note == nil ? Look.soft : Look.guitar)
+                .foregroundStyle(isInTune ? Look.good : note == nil ? Look.soft : Look.warning)
             Spacer()
-            Text("Works for guitar, bass and violin. You don't hear the guitar while you tune.")
+            Text("Works for guitar, bass and violin. It's silent while you tune.")
                 .font(.system(size: 14))
                 .foregroundStyle(Look.soft)
                 .padding(.bottom, 24)
@@ -41,7 +41,7 @@ struct TunerView: View {
             Capsule().fill(Look.good.opacity(0.5)).frame(width: 48, height: 10)
             if let note {
                 Circle()
-                    .fill(isInTune ? Look.good : Look.guitar)
+                    .fill(isInTune ? Look.good : Look.warning)
                     .frame(width: 34, height: 34)
                     .offset(x: note.cents * 6)
                     .animation(.easeOut(duration: 0.12), value: note.cents)

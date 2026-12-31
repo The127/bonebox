@@ -14,7 +14,8 @@ mod processor;
 mod tape;
 mod transport;
 
-pub use controls::{Input, Levels};
+pub use amp::{AmpSettings, Voicing};
+pub use controls::{Input, Levels, MAX_TRACKS};
 pub use coreaudio::{Connection, Delay, Engine, EngineError};
 pub use deck::Deck;
 pub use pitch::pitch;
