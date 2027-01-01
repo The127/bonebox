@@ -30,7 +30,7 @@ pub use bonebox_project::{
 };
 pub use clock::{Clock, SystemClock};
 pub use command::{Command, ExportWhat, Refused};
-pub use edit::Change;
+pub use edit::{Change, NewEffect, NewPattern};
 pub use loudness::{Loudness, LoudnessOverview, Measurement, TrackLoudness};
 pub use overview::{
     ClipOverview, DrumsOverview, EffectOverview, Overview, PatternOverview, SectionMarkerOverview,

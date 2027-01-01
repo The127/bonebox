@@ -36,8 +36,9 @@ It can change:
 - the MIDI notes, like a new bass line, a second voice or another key
 - the names of tracks, and how their strings are tuned
 
-It can also add a track with its own sound and notes, or remove one. You stay on your track.
-Before a big change it can take a [snapshot](snapshots.md), which it can't delete.
+It can also add a track with its own sound, effects and notes, or remove one. You
+stay on your track. Before a big change it can take a [snapshot](snapshots.md), which it
+can't delete.
 
 It can also rename the song. ++cmd+z++ doesn't take that back, so the window tells you the
 old name.

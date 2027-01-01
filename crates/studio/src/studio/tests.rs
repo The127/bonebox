@@ -2030,7 +2030,8 @@ fn an_edit_makes_room_for_another_pattern() {
 
     // act
     let shorter = Change::SetBars { pattern: first.id, from: first.bars, to: 2 };
-    let second = Change::AddPattern { track, bar: 3, bars: 4, style: Style::HalfTime };
+    let second =
+        Change::AddPattern { track, bar: 3, bars: 4, style: Some(Style::HalfTime), beat: None };
     edit(&mut room, vec![shorter, second]).unwrap();
 
     // assert
@@ -2044,7 +2045,8 @@ fn an_edit_counts_bars_from_1() {
     let (mut room, track, _) = with_drum_pattern();
 
     // act
-    let change = Change::AddPattern { track, bar: 0, bars: 1, style: Style::Rock };
+    let change =
+        Change::AddPattern { track, bar: 0, bars: 1, style: Some(Style::Rock), beat: None };
     let refused = edit(&mut room, vec![change]).unwrap_err().to_string();
 
     // assert
@@ -2235,7 +2237,8 @@ fn an_edit_never_makes_a_song_endless() {
     let (mut room, track, before) = with_drum_pattern();
 
     // act
-    let far = Change::AddPattern { track, bar: 1_000_000, bars: 1, style: Style::Rock };
+    let far =
+        Change::AddPattern { track, bar: 1_000_000, bars: 1, style: Some(Style::Rock), beat: None };
     let refused = edit(&mut room, vec![far]).unwrap_err().to_string();
 
     // assert
@@ -2348,6 +2351,10 @@ fn organ(notes: Vec<crate::WrittenNote>) -> Change {
         volume: None,
         bar: 2,
         notes,
+        amp: None,
+        effects: Vec::new(),
+        kit: None,
+        patterns: Vec::new(),
     }
 }
 
@@ -2379,7 +2386,18 @@ fn an_edit_adds_drums_that_play_like_those_of_the_window() {
     // act
     let (name, sound, volume, notes) = (None, None, None, Vec::new());
     let instrument = Instrument::Drums;
-    let add = Change::AddTrack { instrument, name, sound, volume, bar: 1, notes };
+    let add = Change::AddTrack {
+        instrument,
+        name,
+        sound,
+        volume,
+        bar: 1,
+        notes,
+        amp: None,
+        effects: Vec::new(),
+        kit: None,
+        patterns: Vec::new(),
+    };
     edit(&mut room, vec![add]).unwrap();
 
     // assert
@@ -2393,7 +2411,18 @@ fn drums_play_under_notes_from_the_same_edit() {
     let mut room = Room::new(Plays::Nothing);
     let (name, sound, volume, notes) = (None, None, None, Vec::new());
     let instrument = Instrument::Drums;
-    let add_drums = Change::AddTrack { instrument, name, sound, volume, bar: 1, notes };
+    let add_drums = Change::AddTrack {
+        instrument,
+        name,
+        sound,
+        volume,
+        bar: 1,
+        notes,
+        amp: None,
+        effects: Vec::new(),
+        kit: None,
+        patterns: Vec::new(),
+    };
 
     // act
     // The organ starts in bar 2, so beat 32 is the start of bar 10.
@@ -2402,6 +2431,87 @@ fn drums_play_under_notes_from_the_same_edit() {
     // assert
     let drums = room.studio.overview().tracks[2].drums.clone().unwrap();
     assert_eq!(drums.patterns[0].bars, 10);
+}
+
+fn add_from_json(track: serde_json::Value) -> Change {
+    serde_json::from_value(track).unwrap()
+}
+
+#[test]
+fn an_edit_adds_a_track_with_its_whole_sound_as_one_step() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+
+    // act
+    let add = add_from_json(serde_json::json!({
+        "change": "add_track", "instrument": "guitar", "amp": "boneshaker-1",
+        "effects": [{"kind": "reverb", "knobs": {"mix": 6}}, {"kind": "gate"}]
+    }));
+    edit(&mut room, vec![add]).unwrap();
+    let added = room.studio.overview().tracks[1].clone();
+    room.run(&[Command::Undo]);
+
+    // assert
+    let kinds: Vec<_> = added.effects.iter().map(|effect| effect.kind).collect();
+    assert_eq!(added.amp, AmpModel::Boneshaker1);
+    assert_eq!(kinds, [EffectKind::Gate, EffectKind::Amp, EffectKind::Reverb]);
+    assert_eq!(added.effects[2].knobs["mix"], 6.0);
+    assert_eq!(room.studio.status().tracks.len(), 1);
+}
+
+#[test]
+fn an_edit_adds_drums_with_their_own_kit_and_patterns() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+
+    // act
+    let add = add_from_json(serde_json::json!({
+        "change": "add_track", "instrument": "drums", "kit": "ritual",
+        "patterns": [
+            {"bar": 2, "bars": 4, "style": "toms"},
+            {"bar": 6, "bars": 1, "beat": {"pattern_bars": 1, "hits": {"crash": [[0, 1]]}}}
+        ]
+    }));
+    edit(&mut room, vec![add]).unwrap();
+
+    // assert
+    let drums = room.studio.overview().tracks[1].drums.clone().unwrap();
+    let places: Vec<_> = drums.patterns.iter().map(|p| (p.bar, p.bars)).collect();
+    assert_eq!((drums.kit, places), (crate::KitName::Ritual, vec![(2, 4), (6, 1)]));
+    assert_eq!(drums.patterns[1].hits, [(Drum::Crash, vec![[0.0, 1.0]])].into());
+}
+
+#[test]
+fn an_edit_gives_only_drums_a_kit_and_patterns() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    let kit = serde_json::json!({"change": "add_track", "instrument": "keys", "kit": "ritual"});
+    let patterns = serde_json::json!({
+        "change": "add_track", "instrument": "keys",
+        "patterns": [{"bar": 1, "bars": 1, "style": "rock"}]
+    });
+
+    // act
+    let results = [kit, patterns].map(|track| edit(&mut room, vec![add_from_json(track)]));
+
+    // assert
+    assert!(results.iter().all(Result::is_err), "{results:?}");
+    assert_eq!(room.studio.status().tracks.len(), 1);
+}
+
+#[test]
+fn an_edit_refuses_a_new_pattern_without_a_beat() {
+    // arrange
+    let (mut room, track, before) = with_drum_pattern();
+
+    // act
+    let bar = before.bar + before.bars;
+    let add = Change::AddPattern { track, bar, bars: 1, style: None, beat: None };
+    let result = edit(&mut room, vec![add]);
+
+    // assert
+    assert!(result.is_err());
+    assert_eq!(patterns(&room), [before]);
 }
 
 #[test]
@@ -2501,7 +2611,18 @@ fn an_edit_removes_a_section_only_where_it_was_seen() {
 fn add_voice(volume: f32) -> Change {
     let (name, sound, notes) = (None, None, Vec::new());
     let volume = Some(volume);
-    Change::AddTrack { instrument: Instrument::Voice, name, sound, volume, bar: 1, notes }
+    Change::AddTrack {
+        instrument: Instrument::Voice,
+        name,
+        sound,
+        volume,
+        bar: 1,
+        notes,
+        amp: None,
+        effects: Vec::new(),
+        kit: None,
+        patterns: Vec::new(),
+    }
 }
 
 #[test]

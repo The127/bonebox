@@ -4,8 +4,8 @@ use std::ops::Range;
 
 use bonebox_drums::Style;
 use bonebox_project::{
-    AmpModel, Beats, Drum, Effect, EffectKind, Groove, Hit, KitName, Marker, Note, Settings, Song,
-    Tempo, Track, Tuning,
+    AmpModel, Beats, Drum, Effect, EffectKind, Groove, Hit, KitName, Marker, Note, Pattern,
+    Settings, Song, Tempo, Track, Tuning,
 };
 use serde::{Deserialize, Serialize};
 
@@ -153,8 +153,12 @@ pub enum Change {
         bar: u32,
         /// How many bars it plays, from 1 to 256.
         bars: u32,
-        /// The beat to start from.
-        style: Style,
+        /// A beat that comes with the app. It needs this or `beat`.
+        #[serde(default)]
+        style: Option<Style>,
+        /// A beat of your own.
+        #[serde(default)]
+        beat: Option<WrittenBeat>,
     },
     /// Sets how many bars a drum pattern plays.
     SetBars {
@@ -259,6 +263,18 @@ pub enum Change {
         /// The MIDI notes that it starts with.
         #[serde(default)]
         notes: Vec<WrittenNote>,
+        /// Its amp. Without this it gets the usual one.
+        #[serde(default)]
+        amp: Option<AmpModel>,
+        /// The effects that it starts with, at their usual places in the chain.
+        #[serde(default)]
+        effects: Vec<NewEffect>,
+        /// Its drum kit. Only drums have one.
+        #[serde(default)]
+        kit: Option<KitName>,
+        /// Its drum patterns, instead of the rock beat. Only drums have some.
+        #[serde(default)]
+        patterns: Vec<NewPattern>,
     },
     /// Gives a track another name. It gets a number if another track has that name.
     RenameTrack {
@@ -317,6 +333,45 @@ pub enum Change {
 
 fn first_bar() -> u32 {
     1
+}
+
+/// An effect that a new track starts with.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct NewEffect {
+    /// What it does. The track has its amp already.
+    pub kind: EffectKind,
+    /// Knobs that shouldn't start at their usual value, by their names.
+    #[serde(default)]
+    pub knobs: BTreeMap<String, f32>,
+}
+
+/// A drum pattern that a new track starts with. It needs a `style` or a `beat`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct NewPattern {
+    /// The bar where it starts. The first bar is 1.
+    pub bar: u32,
+    /// How many bars it plays, from 1 to 256.
+    pub bars: u32,
+    /// A beat that comes with the app.
+    #[serde(default)]
+    pub style: Option<Style>,
+    /// A beat of your own.
+    #[serde(default)]
+    pub beat: Option<WrittenBeat>,
+}
+
+impl NewPattern {
+    fn pattern(&self) -> Result<Pattern, Refused> {
+        match (self.style, &self.beat) {
+            (Some(style), None) => Ok(style.pattern()),
+            (None, Some(beat)) => beat.to_pattern(),
+            _ => Err(Refused::because("A new pattern needs either a style or a beat.")),
+        }
+    }
 }
 
 /// A copy of the song that takes the changes, so that the song itself gets all or none.
@@ -474,8 +529,7 @@ impl Draft {
                 if self.track(track)?.amp != from {
                     return Err(Refused::because("The track has another amp now."));
                 }
-                let refused = || Refused::because("This track can't use that amp.");
-                self.song = self.song.with_amp(track, to).ok_or_else(refused)?;
+                self.set_amp(track, to)?;
             }
             Change::SetHit { pattern, drum, beat, from, to } => {
                 self.set_hit(pattern, Hit { drum, at: Beats(beat), strength: to }, from)?;
@@ -489,12 +543,8 @@ impl Draft {
                 let beat = beat.to_pattern()?;
                 self.change_groove(pattern, |groove| groove.pattern = beat)?;
             }
-            Change::AddPattern { track, bar, bars, style } => {
-                let start = place_of(bar, bars)?.start;
-                let refused =
-                    || Refused::because("There is a pattern already, or this isn't a drum track.");
-                let added = self.song.with_groove(track, start, in_bars(bars)?, style.pattern());
-                (self.song, _) = added.ok_or_else(refused)?;
+            Change::AddPattern { track, bar, bars, style, ref beat } => {
+                self.add_pattern(track, &NewPattern { bar, bars, style, beat: beat.clone() })?;
             }
             Change::SetBars { pattern, from, to } => {
                 same("The length of the pattern", self.groove(pattern)?.bars, from)?;
@@ -507,13 +557,11 @@ impl Draft {
                 self.change_groove(pattern, |groove| groove.pattern.set_bars(bars))?;
             }
             Change::SetKit { track, from, to } => {
-                let no_drums = || Refused::because("This isn't a drum track.");
                 let now = self.track(track)?.drums.as_ref().ok_or_else(no_drums)?.kit;
                 if now != from {
                     return Err(Refused::because("The track has another kit now."));
                 }
-                let changed = self.song.with_changed_drums(track, |drums| drums.kit = to);
-                self.song = changed.ok_or_else(no_drums)?;
+                self.set_kit(track, to)?;
             }
             Change::ChooseTake { clip, from, to } => {
                 let mut clips = self.song.tracks.iter().flat_map(|track| &track.clips);
@@ -544,7 +592,18 @@ impl Draft {
             Change::WriteNotes { track, bar, bars, ref from, ref notes } => {
                 self.write_notes(track, &place_of(bar, bars)?, from.as_deref(), notes)?;
             }
-            Change::AddTrack { instrument, ref name, sound, volume, bar, ref notes } => {
+            Change::AddTrack {
+                instrument,
+                ref name,
+                sound,
+                volume,
+                bar,
+                ref notes,
+                amp,
+                ref effects,
+                kit,
+                ref patterns,
+            } => {
                 let track = self.add_track(instrument, name.as_deref(), sound)?;
                 let mut settings = session.first_settings(instrument);
                 if let Some(volume) = volume {
@@ -555,6 +614,18 @@ impl Draft {
                 if !notes.is_empty() {
                     let bars = (LAST_BAR + 1).saturating_sub(bar);
                     self.write_notes(track, &place_of(bar, bars)?, None, notes)?;
+                }
+                if let Some(amp) = amp {
+                    self.set_amp(track, amp)?;
+                }
+                for NewEffect { kind, knobs } in effects {
+                    self.add_effect(track, *kind, knobs)?;
+                }
+                if let Some(kit) = kit {
+                    self.set_kit(track, kit)?;
+                }
+                if !patterns.is_empty() {
+                    self.replace_patterns(track, patterns)?;
                 }
             }
             Change::RenameTrack { track, ref from, ref to } => {
@@ -639,6 +710,35 @@ impl Draft {
             self.set_sound(track, sound)?;
         }
         Ok(track)
+    }
+
+    fn set_amp(&mut self, track: u32, amp: AmpModel) -> Result<(), Refused> {
+        let refused = || Refused::because("This track can't use that amp.");
+        self.song = self.song.with_amp(track, amp).ok_or_else(refused)?;
+        Ok(())
+    }
+
+    fn set_kit(&mut self, track: u32, kit: KitName) -> Result<(), Refused> {
+        let changed = self.song.with_changed_drums(track, |drums| drums.kit = kit);
+        self.song = changed.ok_or_else(no_drums)?;
+        Ok(())
+    }
+
+    fn replace_patterns(&mut self, track: u32, patterns: &[NewPattern]) -> Result<(), Refused> {
+        self.song = self.song.with_grooves(track, Vec::new()).ok_or_else(no_drums)?;
+        for pattern in patterns {
+            self.add_pattern(track, pattern)?;
+        }
+        Ok(())
+    }
+
+    fn add_pattern(&mut self, track: u32, new: &NewPattern) -> Result<(), Refused> {
+        let start = place_of(new.bar, new.bars)?.start;
+        let refused =
+            || Refused::because("There is a pattern already, or this isn't a drum track.");
+        let added = self.song.with_groove(track, start, in_bars(new.bars)?, new.pattern()?);
+        (self.song, _) = added.ok_or_else(refused)?;
+        Ok(())
     }
 
     fn write_notes(
@@ -761,6 +861,10 @@ impl Draft {
         let effects = &mut found.ok_or_else(no_such_track)?.effects;
         effects.iter_mut().find(|other| other.id == effect).ok_or_else(no_such_effect)
     }
+}
+
+fn no_drums() -> Refused {
+    Refused::because("This isn't a drum track.")
 }
 
 fn find_knob<'a>(effect: &'a mut Effect, name: &str) -> Result<&'a mut f32, Refused> {
