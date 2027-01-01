@@ -4,7 +4,7 @@ import SwiftUI
 /// Every action has a menu item. The most important ones are single keys, because
 /// you press them with an instrument in your hands.
 package struct SongCommands: Commands {
-    @Bindable private var model: AppModel
+    private let model: AppModel
 
     package init(model: AppModel) { self.model = model }
 
@@ -56,9 +56,7 @@ package struct SongCommands: Commands {
                 .disabled(!(model.status?.canRedo ?? false) || model.isRecording)
         }
         CommandGroup(before: .toolbar) {
-            Picker("Appearance", selection: $model.theme) {
-                ForEach(Theme.allCases, id: \.self) { Text($0.name) }
-            }
+            AppearanceMenu(model: model)
             Divider()
         }
         CommandMenu("Song") {
@@ -133,6 +131,18 @@ package struct SongCommands: Commands {
             Button("Remove Clip") { model.removeSelectedClip() }
                 .keyboardShortcut(.delete, modifiers: [])
                 .disabled(model.selectedClip == nil || model.isRecording)
+        }
+    }
+}
+
+/// A view of its own, so that nothing but the theme builds it again. An open menu flickers if it
+/// changes.
+private struct AppearanceMenu: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        Picker("Appearance", selection: $model.theme) {
+            ForEach(Theme.allCases, id: \.self) { Text($0.name) }
         }
     }
 }

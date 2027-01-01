@@ -812,6 +812,13 @@ package final class AppModel {
             }
             steady.connected?.inputLevels = [0, 0]
             steady.connected?.outputLevel = 0
+            // It's measured each time and never exactly the same. Without this, the window and
+            // the menus would be built again 30 times a second, and an open menu flickers.
+            if let last = status?.connected?.delay, let delay = current.connected?.delay,
+                abs(last.totalMs - delay.totalMs) < 1
+            {
+                steady.connected?.delay = last
+            }
             // The button only shows whole seconds.
             steady.capturableSeconds = current.capturableSeconds?.rounded(.down)
             if steady != status { status = steady }
