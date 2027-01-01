@@ -151,7 +151,7 @@ fn reply_to(request: Request, studio: &mut Studio) -> Reply {
         Request::EditSong { changes } => {
             let before = studio.overview();
             let with_new_notes: Vec<u32> =
-                changes.iter().filter_map(Change::track_with_new_notes).collect();
+                changes.iter().flat_map(Change::tracks_with_new_notes).collect();
             match studio.execute(Command::EditSong { changes }) {
                 Ok(()) => done(&edited(&before, studio.overview(), &with_new_notes)),
                 Err(reason) => refused(reason.to_string()),

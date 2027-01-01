@@ -2515,6 +2515,73 @@ fn an_edit_refuses_a_new_pattern_without_a_beat() {
 }
 
 #[test]
+fn an_edit_copies_the_notes_of_a_section() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    edit(&mut room, vec![organ(vec![note(0.0, 60), note(5.0, 64), note(8.0, 67)])]).unwrap();
+    let tracks = vec![room.studio.overview().tracks[1].id];
+
+    // act
+    edit(&mut room, vec![Change::CopyBars { tracks: tracks.clone(), bar: 2, bars: 2, to: 10 }])
+        .unwrap();
+
+    // assert
+    let copy = room.studio.notes_in(tracks[0], 10, 4).unwrap().notes;
+    let original = room.studio.notes_in(tracks[0], 2, 4).unwrap().notes;
+    assert_eq!(copy, [note(0.0, 60), note(5.0, 64)], "the third one is after these bars");
+    assert_eq!(original.len(), 3);
+    assert_eq!(room.studio.status().ai_edit.as_deref(), Some("AI changed bars 10 to 11."));
+}
+
+#[test]
+fn an_edit_copies_a_part_of_a_drum_pattern_that_goes_on_in_the_same_beat() {
+    // arrange
+    let (mut room, track, before) = with_drum_pattern();
+    let beat = kicks(2, &[0.0, 5.0]);
+    let write = Change::WritePattern { pattern: before.id, from: before.version, beat };
+    edit(&mut room, vec![write]).unwrap();
+
+    // act
+    // Bars 2 and 3 start with the second bar of the beat.
+    edit(&mut room, vec![Change::CopyBars { tracks: vec![track], bar: 2, bars: 2, to: 9 }])
+        .unwrap();
+
+    // assert
+    let copy = patterns(&room)[1].clone();
+    assert_eq!((copy.bar, copy.bars), (9, 2));
+    assert_eq!(copy.hits, [(Drum::Kick, vec![[1.0, 0.7], [4.0, 0.7]])].into());
+}
+
+#[test]
+fn an_edit_never_copies_over_something() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    edit(&mut room, vec![organ(vec![note(0.0, 60), note(8.0, 67)])]).unwrap();
+    let tracks = vec![room.studio.overview().tracks[1].id];
+
+    // act
+    let result =
+        edit(&mut room, vec![Change::CopyBars { tracks: tracks.clone(), bar: 2, bars: 1, to: 4 }]);
+
+    // assert
+    assert!(result.unwrap_err().to_string().contains("Ghost organ has something"));
+    assert_eq!(room.studio.notes_in(tracks[0], 4, 1).unwrap().notes, [note(0.0, 67)]);
+}
+
+#[test]
+fn an_edit_says_when_there_is_nothing_to_copy() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    let tracks = vec![room.studio.overview().tracks[0].id];
+
+    // act
+    let result = edit(&mut room, vec![Change::CopyBars { tracks, bar: 1, bars: 4, to: 5 }]);
+
+    // assert
+    assert!(result.unwrap_err().to_string().contains("no MIDI notes or drum patterns"));
+}
+
+#[test]
 fn an_edit_refuses_more_tracks_than_a_song_can_have() {
     // arrange
     let mut room = Room::new(Plays::Nothing);

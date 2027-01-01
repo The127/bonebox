@@ -12,8 +12,8 @@ use serde::{Deserialize, Serialize};
 use crate::overview::{bar_of, name_of, sound_of};
 use crate::session::{Session, end_of_song};
 use crate::studio::{
-    MOST_BONESHAKERS, MOST_EFFECTS, bar_start, in_bars, in_pattern, in_pattern_bars, in_range,
-    in_tempo_range, missing_marker, no_such_effect, no_such_pattern, no_such_track,
+    MOST_BONESHAKERS, MOST_EFFECTS, bar_at, bar_start, in_bars, in_pattern, in_pattern_bars,
+    in_range, in_tempo_range, missing_marker, no_such_effect, no_such_pattern, no_such_track,
     uses_boneshaker, with_new_track,
 };
 use crate::written::{notes_in, version_of, version_of_pattern};
@@ -310,6 +310,19 @@ pub enum Change {
         /// A General MIDI number from 0 to 127. 0 is a piano, 19 a church organ, 52 a choir.
         to: u8,
     },
+    /// Copies the MIDI notes and drum patterns of some bars to another place, like for a second
+    /// chorus. Recordings aren't copied. The new bars have to be empty on these tracks. The
+    /// copy is on its own, so a later change to one doesn't change the other.
+    CopyBars {
+        /// The ids of the tracks. For a whole section, take all that have notes or patterns.
+        tracks: Vec<u32>,
+        /// The first bar to copy. The first bar of the song is 1.
+        bar: u32,
+        /// How many bars.
+        bars: u32,
+        /// The bar where the copy starts.
+        to: u32,
+    },
     /// Moves the MIDI notes that start in some bars up or down, like for a key change. Drums
     /// and recordings have no MIDI notes, so they stay as they are.
     TransposeNotes {
@@ -400,12 +413,13 @@ pub(crate) fn describe(song: &Song, changes: &[Change]) -> String {
 }
 
 impl Change {
-    /// The track whose notes it changes. An overview doesn't show the notes.
+    /// The tracks whose notes it changes. An overview doesn't show the notes.
     #[must_use]
-    pub fn track_with_new_notes(&self) -> Option<u32> {
-        match *self {
-            Self::TransposeNotes { track, .. } | Self::WriteNotes { track, .. } => Some(track),
-            _ => None,
+    pub fn tracks_with_new_notes(&self) -> Vec<u32> {
+        match self {
+            Self::TransposeNotes { track, .. } | Self::WriteNotes { track, .. } => vec![*track],
+            Self::CopyBars { tracks, .. } => tracks.clone(),
+            _ => Vec::new(),
         }
     }
 
@@ -448,6 +462,10 @@ impl Change {
             | Self::NameSectionMarker { .. } => "the sections".to_owned(),
             Self::TransposeNotes { track, .. } | Self::WriteNotes { track, .. } => {
                 on("the MIDI notes", track)
+            }
+            Self::CopyBars { bars: 1, to, .. } => format!("bar {to}"),
+            Self::CopyBars { bars, to, .. } => {
+                format!("bars {to} to {}", to.saturating_add(bars).saturating_sub(1))
             }
             Self::AddTrack { .. } | Self::RemoveTrack { .. } => "the tracks".to_owned(),
             Self::RenameTrack { track, .. } => on("the name", track),
@@ -656,6 +674,9 @@ impl Draft {
                 same("The sound", now.into(), from.into())?;
                 self.set_sound(track, to)?;
             }
+            Change::CopyBars { ref tracks, bar, bars, to } => {
+                self.copy_bars(tracks, &place_of(bar, bars)?, &place_of(to, bars)?)?;
+            }
             Change::TransposeNotes { track, bar, bars, semitones } => {
                 self.transpose(track, bar, bars, semitones)?;
             }
@@ -766,6 +787,65 @@ impl Draft {
         Ok(())
     }
 
+    fn copy_bars(
+        &mut self,
+        tracks: &[u32],
+        source: &Range<Beats>,
+        target: &Range<Beats>,
+    ) -> Result<(), Refused> {
+        let mut copied_any = false;
+        for &track in tracks {
+            copied_any |= self.copy_notes(track, source, target)?;
+            copied_any |= self.copy_patterns(track, source, target)?;
+        }
+        if copied_any {
+            return Ok(());
+        }
+        Err(Refused::because("There are no MIDI notes or drum patterns in these bars to copy."))
+    }
+
+    fn copy_notes(
+        &mut self,
+        track: u32,
+        source: &Range<Beats>,
+        target: &Range<Beats>,
+    ) -> Result<bool, Refused> {
+        let now = self.track(track)?;
+        let moved = |note: &Note| Note { at: target.start + (note.at - source.start), ..*note };
+        let copies: Vec<Note> = notes_in(now, source).map(moved).collect();
+        if copies.is_empty() {
+            return Ok(false);
+        }
+        if notes_in(now, target).next().is_some() {
+            return Err(not_empty(now));
+        }
+        self.song = self.song.with_more_notes(track, &copies).ok_or_else(no_such_track)?;
+        Ok(true)
+    }
+
+    fn copy_patterns(
+        &mut self,
+        track: u32,
+        source: &Range<Beats>,
+        target: &Range<Beats>,
+    ) -> Result<bool, Refused> {
+        let now = self.track(track)?;
+        let patterns = now.drums.iter().flat_map(|drums| &drums.grooves);
+        let copies: Vec<Groove> = patterns.clone().filter_map(|p| part_of(p, source)).collect();
+        if copies.is_empty() {
+            return Ok(false);
+        }
+        if patterns.clone().any(|pattern| part_of(pattern, target).is_some()) {
+            return Err(not_empty(now));
+        }
+        for copy in copies {
+            let start = target.start + (copy.start - source.start);
+            let added = self.song.with_groove(track, start, copy.bars, copy.pattern);
+            (self.song, _) = added.ok_or_else(no_such_track)?;
+        }
+        Ok(true)
+    }
+
     fn set_sound(&mut self, track: u32, sound: u8) -> Result<(), Refused> {
         if sound > 127 {
             return Err(Refused::because("A sound is a number from 0 to 127."));
@@ -861,6 +941,30 @@ impl Draft {
         let effects = &mut found.ok_or_else(no_such_track)?.effects;
         effects.iter_mut().find(|other| other.id == effect).ok_or_else(no_such_effect)
     }
+}
+
+fn not_empty(track: &Track) -> Refused {
+    Refused::because(format!("{} has something in the new bars already.", track.name))
+}
+
+/// What a groove plays in some bars, or nothing if it isn't there.
+fn part_of(groove: &Groove, place: &Range<Beats>) -> Option<Groove> {
+    let (first, last) = (bar_at(groove.start), bar_at(groove.end()));
+    let (start, end) = (first.max(bar_at(place.start)), last.min(bar_at(place.end)));
+    let bars = end.checked_sub(start).filter(|bars| *bars > 0)?;
+    let pattern = starting_at(&groove.pattern, start - first);
+    Some(Groove { id: groove.id, start: bar_start(start), bars, pattern })
+}
+
+/// The same beat, but it begins with another of its bars.
+fn starting_at(pattern: &Pattern, bar: u32) -> Pattern {
+    let length = bar_start(pattern.bars).0;
+    let skipped = bar_start(bar % pattern.bars).0;
+    let mut turned = Pattern { bars: pattern.bars, hits: Vec::new() };
+    for hit in &pattern.hits {
+        turned.set(Hit { at: Beats((hit.at.0 - skipped).rem_euclid(length)), ..*hit });
+    }
+    turned
 }
 
 fn no_drums() -> Refused {

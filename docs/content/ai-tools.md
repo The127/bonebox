@@ -31,6 +31,7 @@ It can change:
 - volume, distortion, mute and solo
 - amps, effects and their knobs
 - drum patterns and kits
+- bars that play again somewhere else, with their MIDI notes and drum patterns
 - which take plays, and which clips are in the song
 - the sections with their names, and the tempo
 - the MIDI notes, like a new bass line, a second voice or another key
