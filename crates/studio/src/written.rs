@@ -13,7 +13,7 @@ use crate::studio::{in_pattern, in_pattern_bars};
 
 const USUAL_STRENGTH: f64 = 0.7;
 /// A shorter note can't be seen or heard, in beats.
-const SHORTEST: f64 = 0.05;
+pub(crate) const SHORTEST: f64 = 0.05;
 /// Sixteen bars, in beats.
 const LONGEST: f64 = 64.0;
 

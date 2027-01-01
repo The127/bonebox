@@ -538,6 +538,7 @@ impl Session {
                 name: name_of(note.pitch),
                 beat: note.at.0,
                 beats: note.length.0,
+                strength: note.strength,
                 string: place.map(|place| place.string),
                 fret: place.map(|place| place.fret),
                 octaves: place.map_or(0, |place| place.octaves),

@@ -1028,6 +1028,11 @@ pub(crate) fn place_of(bar: u32, bars: u32) -> Result<Range<Beats>, Refused> {
     Ok(bar_start(first)..bar_start(end))
 }
 
+/// Where the last bar ends that somebody can write into.
+pub(crate) fn end_of_last_bar() -> Beats {
+    bar_start(LAST_BAR)
+}
+
 /// A value is shown with one decimal, so the last step can be a bit more.
 fn stays_near(from: f32, to: f32) -> Result<(), Refused> {
     if f64::from(to - from) <= f64::from(MOST_LOUDER) + ROUNDING {

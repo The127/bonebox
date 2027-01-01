@@ -3236,3 +3236,155 @@ fn undo_brings_a_voice_back_with_its_lyrics() {
     // assert
     assert_eq!(room.studio.lyrics(track).unwrap().lines[0].text, "mine");
 }
+
+fn write_notes(room: &mut Room, track: u32, add: Vec<crate::WrittenNote>) {
+    room.run(&[Command::EditNotes { track, remove: vec![], add }]);
+}
+
+/// The place, the length and the pitch of every note.
+fn places(room: &Room, track: u32) -> Vec<(f64, f64, u8)> {
+    notes_of(room, track).iter().map(|note| (note.at.0, note.length.0, note.pitch)).collect()
+}
+
+#[test]
+fn notes_can_be_moved_in_one_step() {
+    // arrange
+    let (mut room, track) = with_keys();
+    write_notes(&mut room, track, vec![note(0.0, 60), note(1.0, 62), note(2.0, 64)]);
+
+    // act
+    let (remove, add) = (vec![note(0.0, 60), note(1.0, 62)], vec![note(4.0, 61), note(5.0, 63)]);
+    room.run(&[Command::EditNotes { track, remove, add }]);
+    let moved = places(&room, track);
+    room.run(&[Command::Undo]);
+
+    // assert
+    assert_eq!(moved, [(2.0, 1.0, 64), (4.0, 1.0, 61), (5.0, 1.0, 63)]);
+    assert_eq!(places(&room, track), [(0.0, 1.0, 60), (1.0, 1.0, 62), (2.0, 1.0, 64)]);
+}
+
+#[test]
+fn a_note_that_changed_meanwhile_is_not_overwritten() {
+    // arrange
+    let (mut room, track) = with_keys();
+    write_notes(&mut room, track, vec![note(0.0, 60)]);
+    let louder = crate::WrittenNote { strength: 0.9, ..note(0.0, 60) };
+    room.run(&[Command::EditNotes { track, remove: vec![note(0.0, 60)], add: vec![louder] }]);
+
+    // act
+    let (remove, add) = (vec![note(0.0, 60)], vec![note(4.0, 60)]);
+    let result = room.studio.execute(Command::EditNotes { track, remove, add });
+
+    // assert
+    assert!(result.is_err());
+    assert_eq!(notes_of(&room, track)[0].strength, 0.9);
+    assert_eq!(notes_of(&room, track).len(), 1);
+}
+
+#[test]
+fn two_equal_notes_never_lie_on_top_of_each_other() {
+    // arrange
+    let (mut room, track) = with_keys();
+    write_notes(&mut room, track, vec![note(0.0, 60), note(4.0, 60)]);
+
+    // act
+    let longer = crate::WrittenNote { length: 2.0, ..note(4.0, 60) };
+    room.run(&[Command::EditNotes { track, remove: vec![note(0.0, 60)], add: vec![longer] }]);
+
+    // assert
+    assert_eq!(places(&room, track), [(4.0, 2.0, 60)]);
+}
+
+#[test]
+fn a_note_has_to_be_in_the_song_and_in_the_range_of_midi() {
+    // arrange
+    let (mut room, track) = with_keys();
+    let written = note(0.0, 60);
+    let wrong = [
+        crate::WrittenNote { beat: -1.0, ..written },
+        crate::WrittenNote { beat: f64::NAN, ..written },
+        crate::WrittenNote { beat: 1e9, ..written },
+        crate::WrittenNote { pitch: 128, ..written },
+        crate::WrittenNote { strength: 0.0, ..written },
+        crate::WrittenNote { length: f64::INFINITY, ..written },
+    ];
+
+    // act
+    let results = wrong.map(|wrong| {
+        room.studio.execute(Command::EditNotes { track, remove: vec![], add: vec![wrong] })
+    });
+
+    // assert
+    assert!(results.iter().all(Result::is_err), "{results:?}");
+    assert_eq!(notes_of(&room, track), []);
+}
+
+#[test]
+fn a_drum_track_has_no_single_notes() {
+    // arrange
+    let mut room = with_demo_song();
+    let track = room.studio.overview().tracks[5].id;
+
+    // act
+    let result =
+        room.studio.execute(Command::EditNotes { track, remove: vec![], add: vec![note(0.0, 60)] });
+
+    // assert
+    assert!(result.is_err());
+    assert_eq!(notes_of(&room, track), []);
+}
+
+#[test]
+fn quantizing_moves_notes_to_the_grid_and_keeps_their_length() {
+    // arrange
+    let (mut room, track) = with_keys();
+    let (early, late) = (note(0.9, 60), note(2.2, 62));
+    write_notes(&mut room, track, vec![early, late, note(3.1, 64)]);
+
+    // act
+    let notes = vec![early, late];
+    room.run(&[Command::QuantizeNotes { track, notes, grid: 0.5, strength: 1.0 }]);
+
+    // assert
+    assert_eq!(places(&room, track), [(1.0, 1.0, 60), (2.0, 1.0, 62), (3.1, 1.0, 64)]);
+}
+
+#[test]
+fn quantizing_by_half_keeps_half_of_the_feel() {
+    // arrange
+    let (mut room, track) = with_keys();
+    write_notes(&mut room, track, vec![note(1.25, 60)]);
+
+    // act
+    let notes = vec![note(1.25, 60)];
+    room.run(&[Command::QuantizeNotes { track, notes, grid: 1.0, strength: 0.5 }]);
+
+    // assert
+    assert_eq!(places(&room, track), [(1.125, 1.0, 60)]);
+}
+
+#[test]
+fn quantizing_never_swallows_a_note() {
+    // arrange
+    let (mut room, track) = with_keys();
+    write_notes(&mut room, track, vec![note(1.0, 60), note(1.1, 60), note(1.2, 60)]);
+
+    // act
+    let notes = vec![note(1.1, 60), note(1.2, 60)];
+    room.run(&[Command::QuantizeNotes { track, notes, grid: 1.0, strength: 1.0 }]);
+
+    // assert
+    assert_eq!(places(&room, track), [(1.0, 1.0, 60), (1.1, 1.0, 60), (1.2, 1.0, 60)]);
+}
+
+#[test]
+fn the_window_sees_how_hard_a_note_is_played() {
+    // arrange
+    let (mut room, track) = with_keys();
+
+    // act
+    write_notes(&mut room, track, vec![note(0.0, 60)]);
+
+    // assert
+    assert_eq!(room.studio.notes().tracks[0].notes[0].strength, 0.7);
+}

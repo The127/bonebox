@@ -319,6 +319,8 @@ pub struct NoteView {
     pub beat: f64,
     /// How long it is, in beats.
     pub beats: f64,
+    /// How hard it's played, above 0 and up to 1.
+    pub strength: f64,
     /// The string to play it on, counted from the lowest one, which is 0. Missing if
     /// there are no strings, or if a chord has more notes than strings.
     pub string: Option<usize>,

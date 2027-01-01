@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 use bonebox_drums::Style;
 use bonebox_engine::{Connection, Engine, MAX_TRACKS, Part, Roll};
 use bonebox_project::{
-    AmpModel, Beats, Drum, Effect, EffectKind, FolderError, Groove, History, Hit, Lyrics, Pattern,
-    Song, Tempo, Track,
+    AmpModel, Beats, Drum, Effect, EffectKind, FolderError, Groove, History, Hit, Lyrics, Note,
+    Pattern, Song, Tempo, Track,
 };
 
 use crate::demo;
@@ -16,6 +16,7 @@ use crate::export::{Export, Source};
 use crate::import;
 use crate::keyboard::{Keyboard, Place, TypedNotes};
 use crate::loudness::MeasuredSection;
+use crate::note_edit;
 use crate::overview;
 use crate::passes::{Pass, RollMap};
 use crate::player::{self, Player};
@@ -243,6 +244,13 @@ impl<C: Clock> Studio<C> {
                 let song = song.with_notes(track, Vec::new(), program);
                 self.change_song(song.ok_or_else(no_such_track)?)
             }
+            Command::EditNotes { track, remove, add } => {
+                self.change_notes(track, |notes, end| note_edit::replace(notes, &remove, &add, end))
+            }
+            Command::QuantizeNotes { track, notes: chosen, grid, strength } => self
+                .change_notes(track, |notes, _| {
+                    note_edit::quantize(notes, &chosen, grid, strength)
+                }),
             Command::Export { what, format, path } => self.start_export(what, format, path),
             Command::TakeSnapshot => {
                 self.not_while_recording()?;
@@ -1053,6 +1061,28 @@ impl<C: Clock> Studio<C> {
         })?;
         self.play_drum(track, drum, 1.0);
         Ok(())
+    }
+
+    /// The change gets the notes of the track, and the last beat that a note can have.
+    fn change_notes(
+        &mut self,
+        track: u32,
+        change: impl FnOnce(&[Note], Beats) -> Result<Vec<Note>, Refused>,
+    ) -> Result<(), Refused> {
+        self.not_while_recording()?;
+        let song = self.session.song();
+        let found = song.track(track).ok_or_else(no_such_track)?;
+        if found.drums.is_some() {
+            return Err(Refused("A drum track has patterns and no MIDI notes.".into()));
+        }
+        // An imported song can be longer than what somebody would write.
+        let end = Beats(self.session.end().0.max(edit::end_of_last_bar().0));
+        let notes = change(&found.notes, end)?;
+        if *notes == *found.notes {
+            return Ok(());
+        }
+        let song = song.with_notes(track, notes, found.program);
+        self.change_song(song.ok_or_else(no_such_track)?)
     }
 
     fn change_drums(

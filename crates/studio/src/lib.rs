@@ -13,6 +13,7 @@ mod guide;
 mod import;
 mod keyboard;
 mod loudness;
+mod note_edit;
 mod overview;
 mod passes;
 mod player;

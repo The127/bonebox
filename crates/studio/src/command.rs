@@ -6,7 +6,7 @@ use bonebox_export::Format;
 use bonebox_project::{AmpModel, Drum, EffectKind, Instrument, KitName, Socket, Tuning};
 use serde::Deserialize;
 
-use crate::Change;
+use crate::{Change, WrittenNote};
 
 /// Something the user or an AI asks the app to do. Places in the song are
 /// counted in bars, and the first bar is 0.
@@ -210,6 +210,29 @@ pub enum Command {
     RemoveNotes {
         /// The id of the track.
         track: u32,
+    },
+    /// Takes single notes out of a track and puts others in, as one step to undo. To move a
+    /// note, take it out and put it in somewhere else. All places are in beats from the start
+    /// of the song.
+    EditNotes {
+        /// The id of the track.
+        track: u32,
+        /// The notes to take out, exactly as they are. If one of them changed meanwhile,
+        /// nothing happens.
+        remove: Vec<WrittenNote>,
+        /// The notes to put in. They replace equal notes at the same place.
+        add: Vec<WrittenNote>,
+    },
+    /// Moves notes of a track to a grid. Their length stays.
+    QuantizeNotes {
+        /// The id of the track.
+        track: u32,
+        /// The notes, exactly as they are, in beats from the start of the song.
+        notes: Vec<WrittenNote>,
+        /// The distance between two lines, in beats. A 16th is 0.25.
+        grid: f64,
+        /// How far they go, from 0 to 1, which is right onto the grid.
+        strength: f64,
     },
     /// Writes the song to sound files, in the background. The status tells how far it
     /// is.
