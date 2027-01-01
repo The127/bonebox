@@ -1,6 +1,6 @@
 #![expect(clippy::cast_precision_loss, clippy::cast_possible_truncation, reason = "small numbers")]
 
-use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 
 use bonebox_engine::{Deck, Processor};
@@ -10,6 +10,7 @@ use super::*;
 use crate::{Delay, ExportStatus, Socket};
 
 const RATE: f64 = 48_000.0;
+const SPEAKER_RATE: f64 = 44_100.0;
 const BLOCK: usize = 64;
 /// How many frames later the player hears a sound and plays on it.
 const DELAY: usize = 960;
@@ -30,6 +31,8 @@ enum Plays {
 struct FakeRoom {
     deck: Deck,
     plays: Arc<AtomicU8>,
+    has_interface: bool,
+    interface_is_plugged_in: Arc<AtomicBool>,
 }
 
 /// A clock that only goes on while somebody waits, and then the audio goes on with it.
@@ -38,6 +41,7 @@ struct FakeRoom {
 struct TestClock {
     start: Instant,
     world: Arc<Mutex<World>>,
+    interface_is_plugged_in: Arc<AtomicBool>,
 }
 
 struct World {
@@ -53,15 +57,27 @@ impl TestClock {
     fn new(plays: &Arc<AtomicU8>) -> Self {
         let (air, plays) = (std::collections::VecDeque::new(), Arc::clone(plays));
         let world = World { now: Duration::ZERO, played: 0, processor: None, air, plays };
-        Self { start: Instant::now(), world: Arc::new(Mutex::new(world)) }
+        Self {
+            start: Instant::now(),
+            world: Arc::new(Mutex::new(world)),
+            interface_is_plugged_in: Arc::new(AtomicBool::new(true)),
+        }
     }
 
-    fn open_room(&self) -> FakeRoom {
-        let (deck, processor) = Deck::new(RATE);
+    fn open_room(&self, song_rate: Option<f64>) -> FakeRoom {
+        let has_interface = self.interface_is_plugged_in.load(Relaxed);
+        // Only the speakers of the Mac can change to the rate of a song.
+        let rate = if has_interface { RATE } else { song_rate.unwrap_or(SPEAKER_RATE) };
+        let (deck, processor) = Deck::new(rate);
         let mut world = self.world.lock().unwrap();
         world.processor = Some(processor);
         world.air = vec![0.0; DELAY].into();
-        FakeRoom { deck, plays: Arc::clone(&world.plays) }
+        FakeRoom {
+            deck,
+            plays: Arc::clone(&world.plays),
+            has_interface,
+            interface_is_plugged_in: Arc::clone(&self.interface_is_plugged_in),
+        }
     }
 }
 
@@ -106,12 +122,14 @@ impl Player for FakeRoom {
     fn connection(&self) -> Connection {
         if self.plays.load(Relaxed) == Plays::Unplugged as u8 {
             Connection::DeviceGone
+        } else if !self.has_interface && self.interface_is_plugged_in.load(Relaxed) {
+            Connection::InterfacePluggedIn
         } else {
             Connection::Working
         }
     }
-    fn names(&self) -> (String, String) {
-        ("Interface".to_owned(), "Speakers".to_owned())
+    fn names(&self) -> (Option<String>, String) {
+        (self.has_interface.then(|| "Interface".to_owned()), "Speakers".to_owned())
     }
     fn delay(&self) -> Option<Delay> {
         let total_ms = DELAY as f64 / RATE * 1_000.0;
@@ -134,6 +152,10 @@ impl Room {
         studio.execute(Command::SetVolume { track, value: 0.0 }).unwrap();
         studio.execute(Command::SetTempo { value: 240.0 }).unwrap();
         Self { studio, plays, library }
+    }
+
+    fn plug_in_interface(&self, is_plugged_in: bool) {
+        self.studio.clock.interface_is_plugged_in.store(is_plugged_in, Relaxed);
     }
 
     fn run(&mut self, commands: &[Command]) {
@@ -169,7 +191,7 @@ fn open(library: PathBuf, plays: &Arc<AtomicU8>) -> Studio<TestClock> {
     let clock = TestClock::new(plays);
     let start = {
         let clock = clock.clone();
-        move || -> Result<Box<dyn Player>, String> { Ok(Box::new(clock.open_room())) }
+        move |rate| -> Result<Box<dyn Player>, String> { Ok(Box::new(clock.open_room(rate))) }
     };
     Studio::with_player(library, clock, Box::new(start)).unwrap()
 }
@@ -394,6 +416,116 @@ fn unplugging_the_interface_keeps_the_take() {
     assert_eq!(status.connected, None);
     assert!(status.problem.is_some());
     assert_eq!(room.studio.song().tracks[0].clips.len(), 1);
+}
+
+#[test]
+fn a_recorded_song_plays_without_an_interface() {
+    // arrange
+    let mut room = Room::new(Plays::Tone);
+    room.run(&[Command::Record]);
+    room.wait_until(|status| status.beat > 2.0);
+    room.run(&[Command::Stop, Command::Disconnect]);
+    room.plug_in_interface(false);
+
+    // act
+    room.run(&[Command::Play]);
+    room.wait_until(|status| status.beat > 1.0);
+
+    // assert
+    let status = room.studio.status();
+    assert_eq!((status.activity, status.problem), (Activity::Playing, None));
+    assert_eq!(status.connected.unwrap().interface, None);
+    assert_eq!(room.studio.sample_rate(), RATE, "the speakers play at the rate of the song");
+}
+
+#[test]
+fn a_guitar_needs_an_interface_to_be_recorded_and_tuned() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    room.plug_in_interface(false);
+
+    // act
+    let refused = [Command::Record, Command::SetTuner { on: true }, Command::Capture]
+        .map(|command| room.studio.execute(command));
+
+    // assert
+    let needs_interface = Refused("This needs an audio interface. Plug it in with USB.".into());
+    assert_eq!(refused, [(); 3].map(|()| Err(needs_interface.clone())));
+    assert_eq!(room.studio.status().activity, Activity::Stopped);
+    assert!(room.studio.status().tuner.is_none());
+}
+
+#[test]
+fn keys_can_be_recorded_without_an_interface() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    room.plug_in_interface(false);
+    room.run(&[Command::AddTrack { instrument: Instrument::Keys }]);
+
+    // act
+    room.run(&[Command::Record]);
+    room.wait_until(|status| status.activity == Activity::Recording);
+
+    // assert
+    assert_eq!(room.studio.status().problem, None);
+}
+
+#[test]
+fn an_interface_that_is_plugged_in_later_waits_for_you_and_for_the_song() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    room.plug_in_interface(false);
+    room.run(&[Command::Play]);
+
+    // act
+    room.plug_in_interface(true);
+    let while_playing = room.studio.status();
+    room.run(&[Command::Stop]);
+    let stopped = room.studio.status();
+    room.run(&[Command::Connect]);
+
+    // assert
+    assert_eq!((while_playing.activity, while_playing.problem), (Activity::Playing, None));
+    assert_eq!(stopped.connected, None);
+    assert!(stopped.problem.unwrap().contains("plugged in"));
+    let connected = room.studio.status().connected.unwrap();
+    assert_eq!(connected.interface.as_deref(), Some("Interface"));
+}
+
+#[test]
+fn recording_right_after_the_interface_was_plugged_in_uses_it() {
+    // arrange
+    let mut room = Room::new(Plays::Tone);
+    room.plug_in_interface(false);
+    room.run(&[Command::Connect]);
+
+    // act
+    room.plug_in_interface(true);
+    room.run(&[Command::Record]);
+
+    // assert
+    let status = room.studio.status();
+    assert_eq!((status.activity, status.problem), (Activity::CountingIn, None));
+    assert!(status.connected.unwrap().interface.is_some());
+}
+
+#[test]
+fn the_speakers_change_their_rate_for_the_song_that_you_open() {
+    // arrange
+    let mut room = Room::new(Plays::Tone);
+    room.run(&[Command::Record]);
+    room.wait_until(|status| status.beat > 2.0);
+    room.run(&[Command::Stop, Command::Disconnect, Command::NewSong]);
+    room.plug_in_interface(false);
+    room.run(&[Command::Connect]);
+    let before = room.studio.sample_rate();
+
+    // act
+    room.run(&[Command::OpenSong { name: "Song 1".to_owned() }]);
+
+    // assert
+    assert_eq!((before, room.studio.sample_rate()), (SPEAKER_RATE, RATE));
+    assert!(room.studio.status().connected.is_some());
 }
 
 #[test]
@@ -1094,7 +1226,7 @@ fn a_failed_connection_says_why() {
     let mut studio = Studio::with_player(
         library.path().to_owned(),
         SystemClock,
-        Box::new(|| Err("No audio interface found.".to_owned())),
+        Box::new(|_| Err("macOS refused.".to_owned())),
     )
     .unwrap();
 
@@ -1102,8 +1234,8 @@ fn a_failed_connection_says_why() {
     let result = studio.execute(Command::Record);
 
     // assert
-    assert_eq!(result, Err(Refused("No audio interface found.".to_owned())));
-    assert_eq!(studio.status().problem.as_deref(), Some("No audio interface found."));
+    assert_eq!(result, Err(Refused("macOS refused.".to_owned())));
+    assert_eq!(studio.status().problem.as_deref(), Some("macOS refused."));
 }
 
 #[test]

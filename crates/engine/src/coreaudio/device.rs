@@ -1,5 +1,7 @@
 use std::ffi::CStr;
 use std::ptr::{self, NonNull};
+use std::thread::sleep;
+use std::time::{Duration, Instant};
 
 use objc2_core_audio::{
     AudioHardwareCreateAggregateDevice, AudioHardwareDestroyAggregateDevice,
@@ -29,6 +31,9 @@ use super::error::{EngineError, check};
 const GLOBAL: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal;
 const INPUT: AudioObjectPropertyScope = kAudioObjectPropertyScopeInput;
 const OUTPUT: AudioObjectPropertyScope = kAudioObjectPropertyScopeOutput;
+
+/// How long an output may take to change its sample rate.
+const RATE_PATIENCE: Duration = Duration::from_secs(1);
 
 /// A sound device that macOS knows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -85,6 +90,31 @@ impl Device {
         Ok(device + stream)
     }
 
+    fn sample_rate(self) -> Result<f64, EngineError> {
+        get(self.0, kAudioDevicePropertyNominalSampleRate, GLOBAL)
+    }
+
+    fn set<T: Plain>(
+        self,
+        selector: AudioObjectPropertySelector,
+        value: &T,
+    ) -> Result<(), EngineError> {
+        let address = address(selector, GLOBAL);
+        // SAFETY: Core Audio reads `size_of::<T>()` bytes and checks that the size fits the
+        // property, and both pointers outlive the call.
+        let status = unsafe {
+            AudioObjectSetPropertyData(
+                self.0,
+                NonNull::from(&address),
+                0,
+                ptr::null(),
+                size_of_u32::<T>(),
+                NonNull::from(value).cast(),
+            )
+        };
+        check("change a device setting", status)
+    }
+
     fn uid(self) -> Result<CFRetained<CFString>, EngineError> {
         string(self.0, kAudioDevicePropertyDeviceUID)
     }
@@ -113,20 +143,59 @@ impl Device {
     }
 }
 
+/// Lets the output run at another sample rate, and puts the old one back when it's dropped,
+/// because other apps use the same output.
+pub(super) struct ChangedRate {
+    device: Device,
+    before: f64,
+}
+
+impl ChangedRate {
+    /// Returns `None` if the output runs at this rate already, or can't.
+    pub(super) fn new(device: Device, rate: f64) -> Option<Self> {
+        let before = device.sample_rate().ok()?;
+        if (before - rate).abs() < 1.0 {
+            return None;
+        }
+        // Before the change, so that it's undone in every case.
+        let changed = Self { device, before };
+        device.set(kAudioDevicePropertyNominalSampleRate, &rate).ok()?;
+        // macOS says yes at once and changes the rate about 0.1 seconds later.
+        let asked = Instant::now();
+        while asked.elapsed() < RATE_PATIENCE {
+            if device.sample_rate().is_ok_and(|now| (now - rate).abs() < 1.0) {
+                return Some(changed);
+            }
+            sleep(Duration::from_millis(5));
+        }
+        None
+    }
+}
+
+impl Drop for ChangedRate {
+    fn drop(&mut self) {
+        // An output that was unplugged has nothing to put back.
+        let _ = self.device.set(kAudioDevicePropertyNominalSampleRate, &self.before);
+    }
+}
+
 /// The audio interface and the speakers as one device, so that a single
 /// callback gets the input and fills the output. Only this process sees it, and
-/// macOS keeps the clocks of both together.
+/// macOS keeps the clocks of both together. Without an interface, it's only the speakers.
 pub(super) struct CombinedDevice {
     device: Device,
     first_output_channel: usize,
 }
 
 impl CombinedDevice {
-    pub(super) fn new(interface: Device, output: Device) -> Result<Self, EngineError> {
+    pub(super) fn new(interface: Option<Device>, output: Device) -> Result<Self, EngineError> {
         // The interface comes first, so its inputs are always channels 0 and 1.
-        let mut parts = vec![part(&*interface.uid()?, false)];
+        let main = interface.unwrap_or(output);
+        let mut parts = vec![part(&*main.uid()?, false)];
         let mut first_output_channel = 0;
-        if output != interface {
+        if let Some(interface) = interface
+            && output != interface
+        {
             parts.push(part(&*output.uid()?, true));
             first_output_channel = interface.output_channels()?;
         }
@@ -139,7 +208,7 @@ impl CombinedDevice {
             (kAudioAggregateDeviceUIDKey, uid.as_ref()),
             (kAudioAggregateDeviceNameKey, CFString::from_static_str("bonebox").as_ref()),
             (kAudioAggregateDeviceIsPrivateKey, CFNumber::new_i32(1).as_ref()),
-            (kAudioAggregateDeviceMainSubDeviceKey, (*interface.uid()?).as_ref()),
+            (kAudioAggregateDeviceMainSubDeviceKey, (*main.uid()?).as_ref()),
             (kAudioAggregateDeviceSubDeviceListKey, (*parts).as_ref()),
         ]);
 
@@ -162,23 +231,11 @@ impl CombinedDevice {
     }
 
     pub(super) fn sample_rate(&self) -> Result<f64, EngineError> {
-        get(self.device.0, kAudioDevicePropertyNominalSampleRate, GLOBAL)
+        self.device.sample_rate()
     }
 
     pub(super) fn set_block_frames(&self, frames: u32) -> Result<(), EngineError> {
-        let address = address(kAudioDevicePropertyBufferFrameSize, GLOBAL);
-        // SAFETY: The property is a u32, and both pointers outlive the call.
-        let status = unsafe {
-            AudioObjectSetPropertyData(
-                self.device.0,
-                NonNull::from(&address),
-                0,
-                ptr::null(),
-                size_of_u32::<u32>(),
-                NonNull::from(&frames).cast(),
-            )
-        };
-        check("set the block size", status)
+        self.device.set(kAudioDevicePropertyBufferFrameSize, &frames)
     }
 
     /// The callback reads 32 bit floats, so everything else has to be refused.

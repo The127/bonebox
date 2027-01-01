@@ -227,7 +227,7 @@ private struct InputLevel: View {
         } label: {
             VStack(spacing: 5) {
                 HStack(spacing: 4) {
-                    Text(model.liveTrack?.input.name ?? "Input").foregroundStyle(Look.soft)
+                    Text(name).foregroundStyle(Look.soft)
                     Spacer(minLength: 0)
                     Text(verdict.word).foregroundStyle(verdict.color)
                 }
@@ -238,8 +238,17 @@ private struct InputLevel: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .help("Input level. Click to reset the peak.")
-        .accessibilityLabel("Input level: \(verdict.word)")
+        .help(
+            model.lacksInterface
+                ? "Plug in an audio interface to record."
+                : "Input level. Click to reset the peak."
+        )
+        .accessibilityLabel(
+            model.lacksInterface ? name : "Input level: \(verdict.word)")
+    }
+
+    private var name: String {
+        model.lacksInterface ? "No interface" : model.liveTrack?.input.name ?? "Input"
     }
 
     private var verdict: (word: String, color: Color) {

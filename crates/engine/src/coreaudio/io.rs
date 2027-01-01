@@ -26,6 +26,8 @@ unsafe impl Send for RunningIo {}
 
 struct Context {
     processor: Processor,
+    /// Without an interface there is nothing to listen to.
+    has_input: bool,
     first_output_channel: usize,
     block_delay_nanos: AtomicU64,
 }
@@ -33,11 +35,13 @@ struct Context {
 impl RunningIo {
     pub(super) fn start(
         device: AudioObjectID,
+        has_input: bool,
         first_output_channel: usize,
         processor: Processor,
     ) -> Result<Self, EngineError> {
         let context = NonNull::from(Box::leak(Box::new(Context {
             processor,
+            has_input,
             first_output_channel,
             block_delay_nanos: AtomicU64::new(0),
         })));
@@ -89,7 +93,7 @@ impl Drop for RunningIo {
 
 unsafe extern "C-unwind" fn on_block(
     _device: AudioObjectID,
-    _now: NonNull<AudioTimeStamp>,
+    now: NonNull<AudioTimeStamp>,
     input: NonNull<AudioBufferList>,
     input_time: NonNull<AudioTimeStamp>,
     output: NonNull<AudioBufferList>,
@@ -105,7 +109,9 @@ unsafe extern "C-unwind" fn on_block(
         let block_delay = &(*context).block_delay_nanos;
         let first_output = (*context).first_output_channel;
 
-        let heard = input_time.as_ref().mHostTime;
+        let has_input = (*context).has_input;
+        // Without an input, macOS doesn't promise a time for it.
+        let heard = if has_input { input_time } else { now }.as_ref().mHostTime;
         let played = output_time.as_ref().mHostTime;
         block_delay.store(AudioConvertHostTimeToNanos(played.saturating_sub(heard)), Relaxed);
 
@@ -114,7 +120,7 @@ unsafe extern "C-unwind" fn on_block(
         output.silence();
         processor.process(
             output.frames(),
-            |frame, channel| input.read(frame, channel),
+            |frame, channel| if has_input { input.read(frame, channel) } else { 0.0 },
             |frame, sample| {
                 output.write(frame, first_output, sample);
                 output.write(frame, first_output + 1, sample);

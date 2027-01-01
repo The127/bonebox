@@ -157,6 +157,11 @@ package final class AppModel {
         return highlighted == nil || highlighted == track.id ? 1 : 0.55
     }
 
+    /// Whether the sound works, but there is nothing to record a guitar with.
+    var lacksInterface: Bool {
+        status?.connected.map { $0.interface == nil } ?? false
+    }
+
     /// The other input, if only that one gets a signal.
     var betterInput: Socket? {
         quietRefreshes > 60 ? liveTrack?.input.other : nil
@@ -173,9 +178,10 @@ package final class AppModel {
     }
 
     func connect() async {
-        if await AVCaptureDevice.requestAccess(for: .audio) {
-            send(.connect)
-        } else {
+        let isAllowed = await AVCaptureDevice.requestAccess(for: .audio)
+        // A song plays without the permission, and also without an interface.
+        send(.connect)
+        if !isAllowed, status?.connected?.interface != nil {
             // Without the permission macOS delivers silence and no error.
             problem = """
                 Bonebox may not use the microphone, and macOS counts the guitar as one. \

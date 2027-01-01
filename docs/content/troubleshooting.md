@@ -2,10 +2,14 @@
 
 bonebox tells you at the top of the window when it has a problem. Here is what to do.
 
-## "No audio interface found. Plug it in with USB."
+## "This needs an audio interface. Plug it in with USB."
 
-bonebox needs an audio interface and doesn't use the microphone of the Mac. Plug it in,
-and click "Connect".
+Without an audio interface you can play songs, edit them, export them and record keys.
+Recording a guitar, a bass, a violin or a voice needs one, and so do the tuner and Capture.
+bonebox doesn't use the microphone of the Mac, because that would howl through the speakers.
+
+Plug the interface in, check the volume and click "Connect". If a song plays, the button
+appears when it stops.
 
 ## "Bonebox may not use the microphone"
 
@@ -14,7 +18,8 @@ Then open it again. macOS can also ask again after an update.
 
 ## It's connected with Bluetooth
 
-Bluetooth headphones are so slow that you can't play with them. Choose the Mac's speakers
+Bluetooth headphones are so slow that you can't play the guitar with them. While an audio
+interface is plugged in, bonebox doesn't use them. Choose the Mac's speakers
 or headphones with a cable as the sound output of the Mac, and click "Connect".
 
 ## "An audio device was unplugged" or "The sound output changed"
@@ -37,7 +42,9 @@ It hears the speakers. Turn Monitoring off, or use headphones.
 ## "This song was recorded at …, but the audio interface runs at …"
 
 Open the app Audio MIDI Setup on your Mac, click the interface and choose the rate that
-the message names.
+the message names. If no interface is plugged in, the output of the Mac changes to the rate
+of the song by itself, and back when you close bonebox. You only see this message if the output
+can't do that.
 
 ## The keys do something else than expected
 

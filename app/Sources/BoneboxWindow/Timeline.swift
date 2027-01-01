@@ -37,7 +37,9 @@ struct Timeline: View {
                         ScrollView(.horizontal) { lanes(row: row, height: height) }
                             .overlay {
                                 if !model.hasContent {
-                                    FirstSteps(isKeys: model.recordTrack?.instrument == .keys)
+                                    FirstSteps(
+                                        isKeys: model.recordTrack?.instrument == .keys,
+                                        lacksInterface: model.lacksInterface)
                                 }
                             }
                     }
@@ -470,18 +472,23 @@ private struct ClipBox: View {
 /// Says what to do in an empty song.
 private struct FirstSteps: View {
     let isKeys: Bool
+    let lacksInterface: Bool
 
     var body: some View {
         VStack(spacing: 10) {
-            Text("Ready to record").font(.look(.readout))
+            Text(needsInterface ? "No audio interface" : "Ready to record").font(.look(.readout))
             HStack(spacing: 6) {
-                Text("Press")
-                KeyHint("R")
+                if needsInterface {
+                    Text("Plug one in with USB to record. Drums and keys work without it.")
+                } else {
+                    Text("Press")
+                    KeyHint("R")
+                }
                 if isKeys {
                     Text("to record with the computer keyboard, or")
                     KeyHint("N")
                     Text("to try the sound.")
-                } else {
+                } else if !needsInterface {
                     Text("to record. Or just play, and press")
                     KeyHint("K")
                     Text("to capture it afterwards.")
@@ -492,4 +499,6 @@ private struct FirstSteps: View {
         }
         .allowsHitTesting(false)
     }
+
+    private var needsInterface: Bool { lacksInterface && !isKeys }
 }

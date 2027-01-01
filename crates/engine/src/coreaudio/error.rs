@@ -1,10 +1,8 @@
 use std::fmt;
 
-/// Why the guitar can't be played right now.
+/// Why there can't be any sound right now.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EngineError {
-    /// No USB audio interface with an input is connected.
-    NoInterface,
     /// The current output is a Bluetooth device, with this name.
     BluetoothOutput(String),
     /// The devices use a sample format that the engine doesn't read.
@@ -21,7 +19,6 @@ pub enum EngineError {
 impl fmt::Display for EngineError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NoInterface => write!(f, "No audio interface found. Plug it in with USB."),
             Self::BluetoothOutput(name) => write!(
                 f,
                 "{name} is connected with Bluetooth, which is too slow to play live. \

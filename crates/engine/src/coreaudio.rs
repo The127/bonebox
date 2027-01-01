@@ -7,7 +7,7 @@ mod io;
 use std::fmt;
 
 use crate::deck::Deck;
-use device::{CombinedDevice, Device};
+use device::{ChangedRate, CombinedDevice, Device};
 pub use error::EngineError;
 use io::RunningIo;
 
@@ -15,15 +15,17 @@ use io::RunningIo;
 /// both handle it on an M series Mac.
 const BLOCK_FRAMES: u32 = 64;
 
-/// Plays the guitar through the amp for as long as it exists.
+/// Plays the song, and the guitar through its effects, for as long as it exists.
 pub struct Engine {
     // The order matters: the callback has to stop before its device goes away.
     io: RunningIo,
     device: CombinedDevice,
-    interface: Device,
+    /// Only kept to put the old sample rate back, after everything else has stopped.
+    _changed_rate: Option<ChangedRate>,
+    interface: Option<Device>,
     output: Device,
     deck: Deck,
-    names: (String, String),
+    names: (Option<String>, String),
 }
 
 /// How long a note takes from the string to your ears.
@@ -47,6 +49,8 @@ pub enum Connection {
     DeviceGone,
     /// The Mac plays its sound somewhere else now, like in new headphones.
     OutputChanged,
+    /// There was no audio interface at the start, and now there is one.
+    InterfacePluggedIn,
 }
 
 impl Delay {
@@ -59,28 +63,39 @@ impl Delay {
 
 impl Engine {
     /// Connects the first USB audio interface to the Mac's current output and
-    /// starts them. It's silent until you set the amps of the deck.
+    /// starts them. It's silent until you set the amps of the deck. If there is no interface,
+    /// it only plays, and the output changes to `song_rate` if it can. An interface keeps its
+    /// own rate.
     ///
     /// # Errors
     ///
-    /// Fails if there is no interface, if the output can't be used for playing
+    /// Fails if there is an interface and the output can't be used for playing
     /// live, or if macOS refuses to start the devices.
-    pub fn start() -> Result<Self, EngineError> {
-        let interface = Device::first_usb_input()?.ok_or(EngineError::NoInterface)?;
+    pub fn start(song_rate: Option<f64>) -> Result<Self, EngineError> {
+        let interface = Device::first_usb_input()?;
         let output = Device::current_output()?;
-        if output.is_bluetooth()? {
+        // A song that only plays may come a little later.
+        if interface.is_some() && output.is_bluetooth()? {
             return Err(EngineError::BluetoothOutput(output.name()?));
         }
-        let names = (interface.name()?, output.name()?);
+        let names = (interface.map(Device::name).transpose()?, output.name()?);
+        let changed_rate = song_rate
+            .filter(|_| interface.is_none())
+            .and_then(|rate| ChangedRate::new(output, rate));
 
         let device = CombinedDevice::new(interface, output)?;
         device.set_block_frames(BLOCK_FRAMES)?;
         device.check_format()?;
 
         let (deck, processor) = Deck::new(device.sample_rate()?);
-        let io = RunningIo::start(device.id(), device.first_output_channel(), processor)?;
+        let io = RunningIo::start(
+            device.id(),
+            interface.is_some(),
+            device.first_output_channel(),
+            processor,
+        )?;
 
-        Ok(Self { io, device, interface, output, deck, names })
+        Ok(Self { io, device, _changed_rate: changed_rate, interface, output, deck, names })
     }
 
     /// Controls what is played and recorded.
@@ -97,19 +112,21 @@ impl Engine {
     /// Whether the devices can still be used.
     #[must_use]
     pub fn connection(&self) -> Connection {
-        if !(self.interface.is_alive() && self.output.is_alive()) {
+        if !(self.interface.is_none_or(Device::is_alive) && self.output.is_alive()) {
             Connection::DeviceGone
         } else if Device::current_output() != Ok(self.output) {
             Connection::OutputChanged
+        } else if self.interface.is_none() && matches!(Device::first_usb_input(), Ok(Some(_))) {
+            Connection::InterfacePluggedIn
         } else {
             Connection::Working
         }
     }
 
-    /// The name of the audio interface.
+    /// The name of the audio interface, if there is one.
     #[must_use]
-    pub fn interface_name(&self) -> &str {
-        &self.names.0
+    pub fn interface_name(&self) -> Option<&str> {
+        self.names.0.as_deref()
     }
 
     /// The name of the speakers or headphones.
@@ -123,7 +140,8 @@ impl Engine {
     pub fn delay(&self) -> Option<Delay> {
         let processing_ms = self.io.block_delay_ms()?;
         let rate = self.device.sample_rate().ok()?;
-        let input_ms = f64::from(self.interface.input_latency().ok()?) / rate * 1_000.0;
+        let input_frames = self.interface.map_or(Ok(0), Device::input_latency).ok()?;
+        let input_ms = f64::from(input_frames) / rate * 1_000.0;
         let output_ms = f64::from(self.output.output_latency().ok()?) / rate * 1_000.0;
         Some(Delay { processing_ms, hardware_ms: input_ms + output_ms, input_ms })
     }

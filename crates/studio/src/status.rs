@@ -158,8 +158,8 @@ pub enum Activity {
 /// The audio devices while they run.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Connected {
-    /// The name of the audio interface.
-    pub interface: String,
+    /// The name of the audio interface. Without one, songs only play.
+    pub interface: Option<String>,
     /// The name of the speakers or headphones.
     pub output: String,
     /// The highest peak of each input since the last status, up to 1.

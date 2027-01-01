@@ -34,7 +34,8 @@ const START_PATIENCE: Duration = Duration::from_millis(500);
 /// A pass shorter than this is only the moment until you hit the key.
 const SHORTEST_PASS: Beats = Beats(1.0);
 
-type StartPlayer = Box<dyn Fn() -> Result<Box<dyn Player>, String> + Send>;
+/// Gets the sample rate of the song, if it has one already.
+type StartPlayer = Box<dyn Fn(Option<f64>) -> Result<Box<dyn Player>, String> + Send>;
 
 /// The app without its window.
 pub struct Studio<C: Clock = SystemClock> {
@@ -94,7 +95,7 @@ impl Studio {
         Self::with_player(
             library,
             SystemClock,
-            Box::new(|| match Engine::start() {
+            Box::new(|song_rate| match Engine::start(song_rate) {
                 Ok(engine) => Ok(Box::new(engine)),
                 Err(error) => Err(error.to_string()),
             }),
@@ -427,6 +428,13 @@ impl<C: Clock> Studio<C> {
         self.newest_clip = None;
         self.live_track = first_recorded(self.session.song());
         self.active_track = self.live_track;
+        if self.player.as_ref().is_some_and(|player| !self.fits_song(&**player)) {
+            // The song is open, also if there is no sound for it.
+            self.player = None;
+            if let Err(refused) = self.connect() {
+                self.problem = Some(refused.to_string());
+            }
+        }
         self.apply_settings();
         self.warm_up();
         Ok(())
@@ -447,18 +455,23 @@ impl<C: Clock> Studio<C> {
     }
 
     fn connect(&mut self) -> Result<(), Refused> {
+        let connection = self.player.as_ref().map(|player| player.connection());
+        if self.running.is_none() && connection == Some(Connection::InterfacePluggedIn) {
+            self.player = None;
+        }
         self.stop_if_disconnected();
         if self.player.is_some() {
             return Ok(());
         }
-        let player = (self.start_player)().map_err(Refused)?;
-        let rate = player.deck().sample_rate();
-        if let Some(song_rate) = self.session.song().sample_rate
-            && (song_rate - rate).abs() > 1.0
-        {
+        let player = (self.start_player)(self.session.song().sample_rate).map_err(Refused)?;
+        if !self.fits_song(&*player) {
+            let song_rate = self.session.song().sample_rate.unwrap_or_default();
+            let rate = player.deck().sample_rate();
+            let (interface, output) = player.names();
+            let device = if interface.is_some() { "the audio interface" } else { &output };
             return Err(Refused(format!(
-                "This song was recorded at {song_rate} Hz, but the audio interface runs at \
-                 {rate} Hz. Change it in the Audio MIDI Setup app."
+                "This song was recorded at {song_rate} Hz, but {device} runs at {rate} Hz. \
+                 Change it in the Audio MIDI Setup app."
             )));
         }
         player.deck().set_click(self.click);
@@ -466,6 +479,20 @@ impl<C: Clock> Studio<C> {
         self.apply_settings();
         self.warm_up();
         Ok(())
+    }
+
+    /// The recordings of a song only play at the sample rate that they have.
+    fn fits_song(&self, player: &dyn Player) -> bool {
+        let rate = player.deck().sample_rate();
+        self.session.song().sample_rate.is_none_or(|song_rate| (song_rate - rate).abs() <= 1.0)
+    }
+
+    fn needs_interface(&self) -> Result<(), Refused> {
+        if self.playing()?.has_interface() {
+            Ok(())
+        } else {
+            Err(Refused("This needs an audio interface. Plug it in with USB.".into()))
+        }
     }
 
     fn play(&mut self) -> Result<(), Refused> {
@@ -489,6 +516,9 @@ impl<C: Clock> Studio<C> {
         // place.
         let track = self.record_track();
         let is_keys = self.is_keys(track);
+        if !is_keys {
+            self.needs_interface()?;
+        }
         // Notes come on top of the ones that are there.
         let without = (!is_keys).then_some(track);
         let parts = self.session.parts(self.sample_rate(), without);
@@ -554,7 +584,12 @@ impl<C: Clock> Studio<C> {
             self.clock.sleep(Duration::from_millis(1));
         }
         self.halt();
-        Err(Refused("The audio interface isn't responding. Unplug it and plug it in again.".into()))
+        let has_interface = self.player.as_ref().is_some_and(|player| player.has_interface());
+        Err(Refused(if has_interface {
+            "The audio interface isn't responding. Unplug it and plug it in again.".into()
+        } else {
+            "The sound output isn't responding. Choose another one in System Settings.".into()
+        }))
     }
 
     fn stop(&mut self) -> Result<(), Refused> {
@@ -616,6 +651,9 @@ impl<C: Clock> Studio<C> {
     fn capture(&mut self) -> Result<(), Refused> {
         self.not_while_recording()?;
         let nothing = || Refused("There is nothing to capture yet. Play something first.".into());
+        if self.player.is_some() {
+            self.needs_interface()?;
+        }
         let phrase = self.phrase().ok_or_else(nothing)?;
         let player = self.player.as_ref().ok_or_else(nothing)?;
         let rate = self.sample_rate();
@@ -1083,6 +1121,7 @@ impl<C: Clock> Studio<C> {
             let tuner = self.new_tuner()?;
             self.stop()?;
             self.connect()?;
+            self.needs_interface()?;
             Some(tuner)
         } else {
             None
@@ -1173,6 +1212,11 @@ impl<C: Clock> Studio<C> {
             None | Some(Connection::Working) => return,
             Some(Connection::DeviceGone) => {
                 "An audio device was unplugged. Plug it in and connect again."
+            }
+            // It can wait until the song is over.
+            Some(Connection::InterfacePluggedIn) if self.running.is_some() => return,
+            Some(Connection::InterfacePluggedIn) => {
+                "An audio interface was plugged in. Check the volume and connect."
             }
             // Going on by itself could be painfully loud in new headphones.
             Some(Connection::OutputChanged) => {

@@ -196,14 +196,16 @@ private struct InputSettings: View {
     }
 
     private var advice: String {
+        if model.lacksInterface { return "Plug in an audio interface to record." }
         if track.instrument == .voice {
             return track.monitoring
                 ? "Use headphones to avoid feedback."
                 : "Condenser microphones need 48V phantom power."
         }
         guard let connected = model.status?.connected else { return "Not connected" }
-        guard let delay = connected.delay else { return connected.interface }
-        return "\(connected.interface), \(Int(delay.totalMs.rounded())) ms latency"
+        let interface = connected.interface ?? ""
+        guard let delay = connected.delay else { return interface }
+        return "\(interface), \(Int(delay.totalMs.rounded())) ms latency"
     }
 }
 

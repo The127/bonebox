@@ -21,7 +21,8 @@ same commands as the window, so they can do everything that you can, and nothing
 ## The tape
 
 The audio interface and the speakers are two devices with two clocks. bonebox joins them
-into one private device, so a single function gets the guitar and fills the speakers.
+into one private device, so a single function gets the guitar and fills the speakers. Without
+an interface, the device has only the speakers, and the function gets silence.
 
 That function runs hundreds of times a second and has about a millisecond each time. If
 it's late once, you hear a crack. So it never waits for anything, reads no files and asks

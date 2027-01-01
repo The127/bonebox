@@ -36,7 +36,7 @@ mixing or mastering tools.
 
 - a Mac with Apple silicon (M1 or later)
 - macOS 26 or later
-- a USB audio interface
+- a USB audio interface, to record a guitar, a bass, a violin or a voice
 
 ## Installation
 

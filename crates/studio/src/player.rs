@@ -10,8 +10,13 @@ pub(crate) trait Player: Send {
     fn deck(&self) -> &Deck;
     fn deck_mut(&mut self) -> &mut Deck;
     fn connection(&self) -> Connection;
-    fn names(&self) -> (String, String);
+    /// The audio interface, if there is one, and the output.
+    fn names(&self) -> (Option<String>, String);
     fn delay(&self) -> Option<Delay>;
+
+    fn has_interface(&self) -> bool {
+        self.names().0.is_some()
+    }
 
     fn describe(&self) -> Connected {
         let levels = self.deck().take_levels();
@@ -39,8 +44,8 @@ impl Player for Engine {
         Engine::connection(self)
     }
 
-    fn names(&self) -> (String, String) {
-        (self.interface_name().to_owned(), self.output_name().to_owned())
+    fn names(&self) -> (Option<String>, String) {
+        (self.interface_name().map(ToOwned::to_owned), self.output_name().to_owned())
     }
 
     fn delay(&self) -> Option<Delay> {

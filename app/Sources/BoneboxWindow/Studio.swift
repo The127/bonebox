@@ -456,7 +456,8 @@ struct Status: Decodable, Equatable {
     }
 
     struct Connected: Decodable, Equatable {
-        var interface: String
+        /// Without one, songs only play.
+        var interface: String?
         var output: String
         var inputLevels: [Float]
         var outputLevel: Float

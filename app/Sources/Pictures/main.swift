@@ -88,6 +88,13 @@ func show() {
         }
     }
 
+    model.pretend { status in
+        status.connected = Status.Connected(
+            interface: nil, output: "MacBook Air Speakers",
+            inputLevels: [0, 0], outputLevel: 0, delay: .init(totalMs: 15.2))
+    }
+    window("no-interface", model)
+
     play { $0.capturableSeconds = nil }
     window("empty", model)
 
