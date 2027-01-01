@@ -199,6 +199,11 @@ pub(crate) fn entry(melody: &[Sung], start: f64) -> usize {
     entry
 }
 
+/// The first note from a beat on.
+pub(crate) fn first_from(melody: &[Sung], beat: f64) -> usize {
+    melody.partition_point(|note| note.start < beat - 0.1)
+}
+
 /// The note where a word starts that somebody put at `at`.
 fn nearest(melody: &[Sung], at: f64) -> Option<usize> {
     let distance = |index: &usize| (melody[*index].start - at).abs();

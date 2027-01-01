@@ -226,7 +226,7 @@ impl Lyrics {
         let melody = melody(notes);
         let parts = self.parts(markers, end);
         let mut places: Vec<LinePlace> = self.lines.iter().map(LyricLine::without_notes).collect();
-        for group in groups(&parts, &melody) {
+        for group in groups(&self.lines, &parts, &melody) {
             self.sing(group, &mut places);
         }
         for (index, place) in places.iter_mut().enumerate() {
@@ -351,17 +351,18 @@ impl LyricLine {
 
 /// Lines that are mapped together, and their notes. Each section is on its own, and the lines
 /// without one share the notes up to the next one.
-fn groups<'a>(parts: &[Part], melody: &'a [Sung]) -> Vec<Group<'a>> {
+fn groups<'a>(all: &[LyricLine], parts: &[Part], melody: &'a [Sung]) -> Vec<Group<'a>> {
     let mut groups = Vec::new();
     let mut from = 0;
     let mut waiting: Option<Range<usize>> = None;
-    for Part { lines, section } in parts {
+    for (number, Part { lines, section }) in parts.iter().enumerate() {
         let Some((start, end)) = section else {
             waiting = Some(waiting.map_or(lines.start, |waiting| waiting.start)..lines.end);
             continue;
         };
-        let first = singing::entry(melody, start.0).max(from);
-        let last = singing::entry(melody, end.0).max(first);
+        let first = entry(all, lines, melody, start.0).max(from);
+        let after = parts.get(number + 1).map_or(&(0..0), |part| &part.lines);
+        let last = entry(all, after, melody, end.0).max(first);
         if let Some(waiting) = waiting.take() {
             groups.push(Group { lines: waiting, melody: &melody[from..first], section: None });
         }
@@ -372,6 +373,13 @@ fn groups<'a>(parts: &[Part], melody: &'a [Sung]) -> Vec<Group<'a>> {
     let rest = &melody[from..];
     groups.extend(waiting.map(|lines| Group { lines, melody: rest, section: None }));
     groups
+}
+
+/// The first note of a section. If somebody put its first line before that, it's the note there.
+fn entry(all: &[LyricLine], lines: &Range<usize>, melody: &[Sung], start: f64) -> usize {
+    let usual = singing::entry(melody, start);
+    let set = all[lines.clone()].iter().find(|line| line.is_sung()).and_then(|line| line.at);
+    set.map_or(usual, |at| usual.min(singing::first_from(melody, at.0)))
 }
 
 /// People number the parts on paper, but call every chorus in the song just "Chorus".
@@ -597,6 +605,23 @@ mod tests {
         assert_eq!(word_starts(&places, 1), [Some(0.0), Some(1.0)]);
         assert_eq!(word_starts(&places, 3), [Some(15.0), Some(16.0)]);
         assert_eq!(places[3].start, Some(LineStart::Guess(Beats(15.0))));
+    }
+
+    #[test]
+    fn a_line_that_was_set_before_its_section_takes_the_notes_from_there() {
+        // arrange
+        let lyrics =
+            lyrics(&[("[A]", None), ("stay here", None), ("[B]", None), ("and the", Some(14.0))]);
+        // There is no breath between the two sections.
+        let notes = sung_at(&[12.0, 13.0, 14.0, 15.0, 16.0, 17.0]);
+
+        // act
+        let places =
+            lyrics.places(&[marker(1, 0.0, "A"), marker(2, 16.0, "B")], &notes, Beats(32.0));
+
+        // assert
+        assert_eq!(word_starts(&places, 3)[0], Some(14.0));
+        assert!(word_starts(&places, 1).iter().all(|start| start.is_some_and(|at| at < 14.0)));
     }
 
     #[test]
