@@ -19,21 +19,33 @@ pub struct Effect {
 #[serde(rename_all = "snake_case")]
 // The order is the one that most people put them in, and a new effect goes to its place.
 pub enum EffectKind {
-    /// Silences the hum in pauses.
+    /// Silences the hum in pauses. `threshold` goes from -80 dB at 0 to -30 dB at 10, and what
+    /// is quieter gets silent.
     Gate,
-    /// Makes loud notes quieter.
+    /// Makes loud notes quieter. `amount` moves the threshold from -12 dB at 0 to -40 dB at 10.
+    /// `level` is the volume after it: 5 changes nothing, and 10 is 12 dB louder.
     Compressor,
-    /// A soft distortion.
+    /// A soft distortion. `drive` is up to 36 dB. `tone` cuts the treble above 800 Hz at 0,
+    /// 2.5 kHz at 5 and 8 kHz at 10. `level` is the volume after it: 5 changes nothing, and 10
+    /// is 12 dB louder.
     Overdrive,
-    /// A hard distortion.
+    /// A hard distortion. `drive` goes from 14 to 48 dB. `tone` cuts the treble above 700 Hz at
+    /// 0, 2.2 kHz at 5 and 7 kHz at 10. `level` is the volume after it: 5 changes nothing, and
+    /// 10 is 12 dB louder.
     Distortion,
     /// The amp of the track. There is only one, and the track knows its model.
     Amp,
-    /// A second voice that is slightly out of tune.
+    /// A second voice that is slightly out of tune. `rate` is how fast it moves: 0.1 Hz at 0,
+    /// 0.7 Hz at 5 and 5 Hz at 10. `depth` is how far it's out of tune. At a `mix` of 0 it's
+    /// silent.
     Chorus,
-    /// Echoes.
+    /// Echoes. `time` is 0.05 * 20^(time / 10) seconds: 0.05 at 0, 0.22 at 5 and 1 at 10. It
+    /// doesn't follow the tempo. `feedback` is how many echoes come. `mix` is how loud they
+    /// are, and the dry sound stays as it is.
     Delay,
-    /// A room.
+    /// A room. `decay` is how long it rings, 0.5 * 16^(decay / 10) seconds: 0.5 at 0, 2 at 5 and
+    /// 8 at 10. `tone` cuts its treble above 1 kHz at 0, 3.2 kHz at 5 and 10 kHz at 10. `mix` is
+    /// how loud it is, and the dry sound stays as it is.
     Reverb,
 }
 
