@@ -1,13 +1,11 @@
 import BoneboxLook
 import SwiftUI
 
-/// Draws sheet music that moves towards you.
+/// Draws sheet music on a strip that starts with the song.
 struct SheetMusic {
     let sheet: Sheet
     let color: Color
     let pointsPerBeat: Double
-    /// Where "now" is, from the left.
-    let now: Double
     let topMargin: Double
 
     private typealias Symbol = Sheet.Symbol
@@ -27,25 +25,40 @@ struct SheetMusic {
         space * (4.2 + Double(abs(sheet.sharps)) * 1.0)
     }
 
-    func draw(in context: GraphicsContext, size: CGSize, beat: Double) {
-        let room = (size.height - topMargin) / Double(sheet.staves.count)
+    private func staves(in height: Double) -> [(Sheet.Staff, Lines)] {
+        let room = (height - topMargin) / Double(sheet.staves.count)
         let space = min(room / 15, 24)
-        for (index, staff) in sheet.staves.enumerated() {
-            let lines = Lines(middle: topMargin + room * (Double(index) + 0.5), space: space)
+        return sheet.staves.enumerated().map { index, staff in
+            (staff, Lines(middle: topMargin + room * (Double(index) + 0.5), space: space))
+        }
+    }
+
+    func drawLines(in context: GraphicsContext, size: CGSize) {
+        for (_, lines) in staves(in: size.height) {
             for line in -2...2 {
                 let y = lines.y(line * 2)
                 context.fill(
                     Path(CGRect(x: 0, y: y - 0.75, width: size.width, height: 1.5)),
                     with: .color(Look.soft.opacity(0.7)))
             }
-            drawSymbols(of: staff, lines, in: context, size: size, beat: beat)
-            drawEdge(of: staff, lines, in: context)
         }
     }
 
-    private func x(_ beat: Double, now current: Double, _ size: CGSize) -> Double {
-        size.width * now + (beat - current) * pointsPerBeat
+    func drawEdge(in context: GraphicsContext, size: CGSize) {
+        for (staff, lines) in staves(in: size.height) { drawEdge(of: staff, lines, in: context) }
     }
+
+    /// With a beat, it only draws the notes that are played there.
+    func drawNotes(
+        in context: GraphicsContext, height: Double, beats: ClosedRange<Double>,
+        playingAt beat: Double?
+    ) {
+        for (staff, lines) in staves(in: height) {
+            drawSymbols(of: staff, lines, in: context, beats: beats, playingAt: beat)
+        }
+    }
+
+    private func x(_ beat: Double) -> Double { beat * pointsPerBeat }
 
     // MARK: Clef and key
 
@@ -96,19 +109,18 @@ struct SheetMusic {
     // MARK: Notes
 
     private func drawSymbols(
-        of staff: Sheet.Staff, _ lines: Lines, in context: GraphicsContext, size: CGSize,
-        beat: Double
+        of staff: Sheet.Staff, _ lines: Lines, in context: GraphicsContext,
+        beats: ClosedRange<Double>, playingAt beat: Double?
     ) {
-        let ahead = size.width / pointsPerBeat
         // Whole beats, so that a group of short notes never loses its beam.
-        let part = (beat - ahead).rounded(.down)...(beat + ahead).rounded(.up)
+        let part = (beats.lowerBound - 4).rounded(.down)...beats.upperBound.rounded(.up)
         let visible = staff.symbols.filter { part.contains($0.beat.rounded(.down)) }
         var index = 0
         while index < visible.count {
             let group = beamed(from: index, in: visible)
             index += group.count
             let next = index < visible.count ? visible[index] : nil
-            drawGroup(group, next: next, lines, in: context, size: size, beat: beat)
+            drawGroup(group, next: next, lines, in: context, playingAt: beat)
         }
     }
 
@@ -123,21 +135,21 @@ struct SheetMusic {
         return Array(rest)
     }
 
-    private func color(of symbol: Symbol, at beat: Double) -> Color {
-        if beat >= symbol.beat + symbol.beats { return color.opacity(0.3) }
-        return beat >= symbol.beat ? Look.ink : color
+    /// Missing if it isn't drawn at all.
+    private func color(of symbol: Symbol, playingAt beat: Double?) -> Color? {
+        guard let beat else { return color }
+        return symbol.beat <= beat && beat < symbol.beat + symbol.beats ? Look.ink : nil
     }
 
     private func drawGroup(
         _ group: [Symbol], next: Symbol?, _ lines: Lines, in context: GraphicsContext,
-        size: CGSize, beat: Double
+        playingAt beat: Double?
     ) {
         let space = lines.space
         let steps = group.flatMap { $0.heads.map(\.line) }
         guard let lowest = steps.min(), let highest = steps.max() else {
-            if let rest = group.first {
-                let place = x(rest.beat, now: beat, size)
-                drawRest(rest, x: place, lines, color(of: rest, at: beat), in: context)
+            if let rest = group.first, let color = color(of: rest, playingAt: beat) {
+                drawRest(rest, x: x(rest.beat), lines, color, in: context)
             }
             return
         }
@@ -147,8 +159,8 @@ struct SheetMusic {
         let stemSide = (isUp ? 0.58 : -0.58) * space
 
         for (index, symbol) in group.enumerated() {
-            let place = x(symbol.beat, now: beat, size)
-            let color = color(of: symbol, at: beat)
+            guard let color = color(of: symbol, playingAt: beat) else { continue }
+            let place = x(symbol.beat)
             drawHeads(of: symbol, x: place, lines, color, in: context)
             if symbol.value >= 2, let low = symbol.heads.first?.line,
                 let high = symbol.heads.last?.line
@@ -167,14 +179,14 @@ struct SheetMusic {
             let after = index + 1 < group.count ? group[index + 1] : next
             if symbol.tied, let after {
                 drawTies(
-                    of: symbol, from: place, to: x(after.beat, now: beat, size), isUp: isUp, lines,
+                    of: symbol, from: place, to: x(after.beat), isUp: isUp, lines,
                     color, in: context)
             }
         }
-        if group.count > 1 {
+        if group.count > 1, let color = color(of: group[group.count - 1], playingAt: beat) {
             drawBeams(
-                of: group, y: stemEnd, side: stemSide, isUp: isUp, space: space, in: context,
-                size: size, beat: beat)
+                of: group, y: stemEnd, side: stemSide, isUp: isUp, space: space, color,
+                in: context)
         }
     }
 
@@ -244,10 +256,9 @@ struct SheetMusic {
 
     private func drawBeams(
         of group: [Symbol], y: Double, side: Double, isUp: Bool, space: Double,
-        in context: GraphicsContext, size: CGSize, beat: Double
+        _ color: Color, in context: GraphicsContext
     ) {
-        let places = group.map { x($0.beat, now: beat, size) + side }
-        let color = color(of: group[group.count - 1], at: beat)
+        let places = group.map { x($0.beat) + side }
         let height = space * 0.5
         func beam(from start: Double, to end: Double, row: Double) {
             let top = isUp ? y + row * space * 0.75 : y - row * space * 0.75 - height

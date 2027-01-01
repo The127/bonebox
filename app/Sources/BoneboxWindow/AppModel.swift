@@ -74,6 +74,8 @@ package final class AppModel {
     @ObservationIgnored private var studio: Studio?
     @ObservationIgnored private var quietRefreshes = 0
     @ObservationIgnored private var clock = SongClock()
+    /// What Perform shows right now.
+    @ObservationIgnored let belt = Belt()
     @ObservationIgnored private var levels: [Float] = [0, 0]
     private static let readsSheetKey = "readsSheet"
     private static let notesEarlierKey = "notesEarlierMs"
