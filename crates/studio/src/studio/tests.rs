@@ -2632,3 +2632,16 @@ fn only_a_section_can_be_measured_at_once() {
     // assert
     assert!(result.is_err());
 }
+
+#[test]
+fn an_empty_track_is_silent_also_through_its_amp() {
+    // arrange
+    let (mut room, track, _) = with_delay();
+    room.run(&[Command::SetVolume { track, value: 5.0 }]);
+
+    // act
+    let measured = room.studio.measurement(1, 2).unwrap().run().unwrap();
+
+    // assert
+    assert_eq!(measured.tracks[0].loudness, crate::Loudness { lufs: None, peak_db: None });
+}

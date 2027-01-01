@@ -8,6 +8,10 @@ use crate::Refused;
 use crate::export::Source;
 use crate::overview::with_decimals;
 
+/// The loudness standard counts less than this as silence. An amp without a signal stays
+/// below it.
+const SILENCE_DB: f64 = -70.0;
+
 /// How loud the song is in some bars.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct LoudnessOverview {
@@ -97,7 +101,7 @@ fn loudness_of(samples: &[f32], sample_rate: f64) -> Result<Loudness, Refused> {
 }
 
 fn audible(decibels: f64) -> Option<f64> {
-    decibels.is_finite().then(|| with_decimals(decibels, 1))
+    (decibels > SILENCE_DB).then(|| with_decimals(decibels, 1))
 }
 
 fn frames(count: i64) -> usize {
