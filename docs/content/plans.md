@@ -10,8 +10,6 @@ These are plans and not promises, and the order can change.
   responses of speaker cabinets.
 - Use the Boneshaker on more than 3 tracks.
 - Play on electronic drums.
-- Let AI tools work on a song over the Model Context Protocol, without opening a network
-  port.
 
 ## A second view
 

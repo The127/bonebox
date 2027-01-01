@@ -1,0 +1,57 @@
+# Work on a song with AI tools
+
+Claude Code and other AI tools can work on the song that you have open. You ask for more
+reverb on the chorus guitar, and it happens in your window. You can go on working at the same
+time.
+
+## Connect Claude Code
+
+1. Open bonebox, and choose "Allow AI Tools" in the Bonebox menu. bonebox remembers this.
+2. Run this in a terminal:
+
+    ```sh
+    claude mcp add --scope user bonebox -- /Applications/Bonebox.app/Contents/MacOS/bonebox-mcp
+    ```
+
+3. Start Claude Code, and ask something about your song, like "What's on my lead guitar?"
+
+Other AI tools work too, if they support local servers for the Model Context Protocol. Give
+them `/Applications/Bonebox.app/Contents/MacOS/bonebox-mcp` as the command. It needs no
+arguments.
+
+To stop all AI tools, choose "Allow AI Tools" again.
+
+## What an AI tool can do
+
+It can see the tracks, sections, effects, takes and drum patterns of the open song, and the
+track that you work on. You can say "this track".
+
+It can change:
+
+- volume, distortion, mute and solo
+- amps, effects and their knobs
+- drum patterns and kits
+- which take plays, and which clips are in the song
+- the names of sections, and the tempo
+
+It can't play, record, add tracks, change MIDI notes or open another song. It can't hear the
+song either, so tell it how a change sounds.
+
+## Who decides
+
+You do:
+
+- The window tells you what changed. ++cmd+z++ takes back the whole edit, also if it had many
+  changes.
+- If you turn a knob while the AI tool is thinking, your value stays.
+- While you record, it can't change anything.
+- One edit can turn up the volume or the distortion by 2 at most, so that nothing gets loud
+  in your headphones all at once.
+
+## Your song and your privacy
+
+bonebox itself sends nothing over the internet and opens no network port. But an AI tool may
+send what it sees to the company that runs it. That's the names and settings in your song, and
+never the recordings.
+
+Any program that runs under your user on this Mac can use the connection while it's allowed.

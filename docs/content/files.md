@@ -50,4 +50,5 @@ howl.
 | MIDI import | Notes, instruments and tempo |
 | Score | Sixteenths. Triplets look wrong. |
 
-bonebox works without the internet. It has no account and sends nothing.
+bonebox works without the internet. It has no account and sends nothing. If you connect an
+[AI tool](ai-tools.md), that tool may send what it sees.

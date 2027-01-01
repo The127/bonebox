@@ -14,7 +14,8 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).parent
-LIBRARY = "bonebox-ffi"
+# The window and the helper for AI tools.
+PROGRAMS = ["bonebox-ffi", "bonebox-mcp"]
 TARGET = "aarch64-apple-darwin"
 # These crates come without their license file.
 OWN_FILES = {"https://github.com/madsmtm/objc2": HERE / "objc2.txt"}
@@ -41,7 +42,8 @@ def entry(name, version, by, license, url, text, note=""):
 def packages():
     """The crates in the app, by name and version. Macros only run while it's built."""
     lines = run(
-        "cargo", "tree", "--locked", "--package", LIBRARY, "--edges", "normal,no-proc-macro",
+        "cargo", "tree", "--locked", *(f"--package={name}" for name in PROGRAMS),
+        "--edges", "normal,no-proc-macro",
         "--target", TARGET, "--prefix", "none", "--format", "{p}")
     found = {tuple(line.split()[:2]) for line in lines.splitlines() if line}
     in_app = {(name, version.removeprefix("v")) for name, version in found}
@@ -54,14 +56,18 @@ def packages():
 
 
 def crates(packages):
-    about = json.loads(run(
-        "cargo", "about", "generate", "--fail", "--offline", "--locked", "--format", "json",
-        "--manifest-path", "crates/ffi/Cargo.toml"))
     texts = {}
-    for license in about["licenses"]:
-        for used in license["used_by"]:
-            key = (used["crate"]["name"], used["crate"]["version"])
-            texts.setdefault(key, []).append((license["id"], license["text"]))
+    for name in PROGRAMS:
+        folder = name.removeprefix("bonebox-")
+        about = json.loads(run(
+            "cargo", "about", "generate", "--fail", "--offline", "--locked", "--format", "json",
+            "--manifest-path", f"crates/{folder}/Cargo.toml"))
+        for license in about["licenses"]:
+            for used in license["used_by"]:
+                key = (used["crate"]["name"], used["crate"]["version"])
+                found = texts.setdefault(key, [])
+                if (license["id"], license["text"]) not in found:
+                    found.append((license["id"], license["text"]))
     entries = []
     for key, package in sorted(packages.items()):
         licenses = texts.pop(key, None) or sys.exit(f"{key[0]} has no license")

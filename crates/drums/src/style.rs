@@ -5,6 +5,7 @@ const STEPS_PER_BEAT: f64 = 4.0;
 
 /// A beat to start from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Style {
     /// The beat that fits under most riffs.

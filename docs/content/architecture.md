@@ -6,7 +6,9 @@ window only draws and sends commands. It never decides anything.
 ```mermaid
 flowchart LR
     window[Window, SwiftUI] --> studio
-    ai[AI tools, planned] -.-> studio
+    ai[AI tools] --> mcp[mcp: a helper for each AI tool]
+    mcp --> remote[remote: a socket in the app]
+    remote --> studio
     studio[studio: every command] --> engine[engine: devices and amp]
     studio --> project[project: takes, undo and files]
     studio --> drums[drums: kits and beats]
@@ -15,8 +17,14 @@ flowchart LR
     studio --> export[export: MP3, WAV and others]
 ```
 
-The reason for the split is the plan to let AI tools work on a song. They will send the
-same commands as the window, so they can do everything that you can, and nothing else.
+The split lets [AI tools](ai-tools.md) work on a song too. They use the same studio as the
+window, so they follow the same rules and can't do anything that you can't.
+
+An AI tool starts a small helper, which speaks the Model Context Protocol. The helper passes
+each request to the open app over a socket in the file system. Only your user can open it, and
+it's only there while you allow AI tools. The window and the AI tools take turns, so an edit
+never mixes with what you do. Each change also names the value that the AI tool saw. If you
+changed that value since then, the whole edit is refused.
 
 ## The tape
 

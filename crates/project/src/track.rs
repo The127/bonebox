@@ -49,6 +49,7 @@ pub enum Instrument {
 /// An amp whose sound never changes, because people keep their songs for years. A better
 /// one gets a new name, and only new tracks use it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum AmpModel {
     /// The first guitar amp. More distortion also makes it louder.
     #[serde(rename = "guitar-1")]

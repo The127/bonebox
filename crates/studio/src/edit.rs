@@ -24,6 +24,7 @@ const MOST_LOUDER: f32 = 2.0;
 /// One part of an edit. `from` is the value that the AI saw. If somebody turned the knob
 /// since then, the edit is refused and their value stays.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "change", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Change {
     /// Sets the loudness of a track.

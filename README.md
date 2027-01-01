@@ -30,9 +30,12 @@ continue in your DAW.
 - **Tab and score:** shows imported MIDI as a tab with playable fingerings, or as a score, and
   scrolls along while you play.
 - **Tuner:** for guitar, bass and violin, with E♭ standard, D standard, Drop D and Drop C.
+- **AI tools:** Claude Code and others can edit the open song while you work on it, if you allow
+  it. One undo takes back a whole edit.
 - **Export:** mixdown, stems or single tracks as WAV, FLAC, MP3 or M4A.
 
-bonebox works offline and has no account. It doesn't host plugins (VST or AU) and has no
+bonebox works offline and has no account. Only an AI tool that you connect yourself may send
+what it sees to its company. It doesn't host plugins (VST or AU) and has no
 mixing or mastering tools.
 
 ## Requirements

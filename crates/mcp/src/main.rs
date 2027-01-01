@@ -1,0 +1,105 @@
+//! The helper that Claude Code and other AI tools start. It speaks the Model Context
+//! Protocol on its standard input and output, and passes every request on to the open app.
+//!
+//! It also runs while the app is closed, because most AI tools don't start it again.
+
+use std::path::PathBuf;
+
+use bonebox_remote::{Reply, Request, ask, socket};
+use bonebox_studio::Change;
+use rmcp::handler::server::wrapper::Parameters;
+use rmcp::model::{CallToolResult, ContentBlock};
+use rmcp::transport::stdio;
+use rmcp::{ServerHandler, ServiceExt, tool, tool_handler, tool_router};
+use schemars::JsonSchema;
+use serde::Deserialize;
+
+/// Tests connect to an app of their own.
+const SOCKET_VARIABLE: &str = "BONEBOX_SOCKET";
+
+struct Helper {
+    socket: PathBuf,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct EditSong {
+    /// The changes, made in this order.
+    changes: Vec<Change>,
+}
+
+#[tool_router]
+impl Helper {
+    #[tool(
+        description = "Shows the song that is open in Bonebox: tempo, sections, and every track \
+            with its volume, amp, effects and their knobs, clips with takes, and drum patterns. \
+            `active_track` is the track that the person works on, so that's what \"this track\" \
+            means. Bars count from 1, and volume, gain and knobs go from 0 to 10. Call it before \
+            an edit, and again if the person may have changed something.",
+        annotations(title = "Look at the song", read_only_hint = true, open_world_hint = false)
+    )]
+    async fn get_song(&self) -> CallToolResult {
+        self.pass_on(Request::GetSong).await
+    }
+
+    #[tool(
+        description = "Changes the song that is open in Bonebox, while the person works on it \
+            too. All changes of one call are one step to undo, so put what belongs together into \
+            one call. If one change isn't possible, none is made and the answer says why. `from` \
+            is the value that get_song showed. If the person changed it since then, the edit is \
+            refused and their value stays. Don't just try again with the new value, because they \
+            may want it that way. One call can turn up volume or gain by at most 2, so let the \
+            person listen in between. Nothing can be edited while they record. The answer has the \
+            tracks that changed, with the ids of new effects and patterns.",
+        annotations(
+            title = "Edit the song",
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
+    )]
+    async fn edit_song(
+        &self,
+        Parameters(EditSong { changes }): Parameters<EditSong>,
+    ) -> CallToolResult {
+        self.pass_on(Request::EditSong { changes }).await
+    }
+
+    async fn pass_on(&self, request: Request) -> CallToolResult {
+        let socket = self.socket.clone();
+        let answer = tokio::task::spawn_blocking(move || ask(&socket, &request)).await;
+        match answer {
+            Ok(Ok(Reply::Done { result })) => {
+                CallToolResult::success(vec![ContentBlock::text(result.to_string())])
+            }
+            Ok(Ok(Reply::Refused { reason })) => failed(reason),
+            Ok(Err(error)) => failed(error.to_string()),
+            Err(error) => failed(error.to_string()),
+        }
+    }
+}
+
+#[expect(clippy::unused_async_trait_impl, reason = "the macro writes these functions")]
+#[tool_handler(
+    name = "bonebox",
+    instructions = "Bonebox is a multitrack recorder for guitar, bass, voice, drums and MIDI. Use \
+        these tools when somebody asks about the song that they have open, or wants to change its \
+        sound: volume, distortion, amps, effects like reverb, delay, chorus or compressor, drum \
+        patterns, takes, sections and tempo. They work on the song at the same time and hear \
+        every edit at once. You can't hear it, so make small changes, say what you did and ask \
+        how it sounds. You can't play, record or open songs. If they don't like an edit, they can \
+        undo it in Bonebox."
+)]
+impl ServerHandler for Helper {}
+
+fn failed(reason: String) -> CallToolResult {
+    CallToolResult::error(vec![ContentBlock::text(reason)])
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let socket = std::env::var_os(SOCKET_VARIABLE).map_or_else(socket, PathBuf::from);
+    tokio::runtime::Builder::new_current_thread().enable_time().build()?.block_on(async {
+        Helper { socket }.serve(stdio()).await?.waiting().await?;
+        Ok(())
+    })
+}

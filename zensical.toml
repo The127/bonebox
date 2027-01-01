@@ -23,6 +23,7 @@ nav = [
     { "Arrange sections" = "sections.md" },
     { "Snapshots" = "snapshots.md" },
     { "Export" = "export.md" },
+    { "Work with AI tools" = "ai-tools.md" },
     { "Troubleshooting" = "troubleshooting.md" },
   ] },
   { "Reference" = [

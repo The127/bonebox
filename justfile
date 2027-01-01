@@ -11,14 +11,15 @@ setup:
 
 # Build the app into target/Bonebox.app.
 build:
-    cargo build --release -p bonebox-ffi
+    cargo build --release -p bonebox-ffi -p bonebox-mcp
     swift build --package-path app -c release --product Bonebox -Xlinker -L{{justfile_directory()}}/target/release
     rm -rf {{app}}
     mkdir -p {{app}}/Contents/MacOS {{app}}/Contents/Resources
     cp app/bundle/Bonebox.icns {{app}}/Contents/Resources/
     cp app/bundle/Info.plist {{app}}/Contents/
     python3 app/licenses/make-licenses.py {{app}}/Contents/Resources/Licenses.json
-    cp app/.build/release/Bonebox {{app}}/Contents/MacOS/
+    cp app/.build/release/Bonebox target/release/bonebox-mcp {{app}}/Contents/MacOS/
+    codesign --force --sign - {{app}}/Contents/MacOS/bonebox-mcp
     codesign --force --sign - {{app}}
 
 # Write the colours and sizes again after you changed `app/look/tokens.json`.

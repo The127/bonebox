@@ -9,6 +9,7 @@ const SAME_PLACE: f64 = 1.0 / 16.0;
 
 /// A part of the drum kit, from the top row of the grid to the bottom one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Drum {
     /// The big cymbal for accents.
@@ -42,6 +43,7 @@ impl Drum {
 
 /// A drum kit that comes with the app.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum KitName {
     /// A big old rock kit, played with sticks.

@@ -7,9 +7,14 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# Describes the types as a JSON Schema, for AI tools.
+schema = ["dep:schemars", "bonebox-project/schema"]
+
 [dependencies]
 bonebox-project = { path = "../project" }
 hound = "3.5.1"
+schemars = { version = "1", optional = true }
 serde = { version = "1.0.230", features = ["derive"] }
 
 [lints]

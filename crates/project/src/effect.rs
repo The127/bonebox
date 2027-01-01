@@ -15,6 +15,7 @@ pub struct Effect {
 
 /// What an effect does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 // The order is the one that most people put them in, and a new effect goes to its place.
 pub enum EffectKind {

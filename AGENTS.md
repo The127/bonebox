@@ -97,6 +97,9 @@ shadows ignore the scale of a drawing.
 - `crates/studio` has every command the app knows. A command can be refused.
 - `crates/remote` lets another program on the same Mac work on the open song, over a
   socket that only the same user can open.
+- `crates/mcp` is the helper that AI tools start. It speaks the Model Context Protocol and
+  passes each request on through `remote`. Claude Code cuts a description after 4,096
+  characters, and a test checks that.
 - `crates/ffi` passes commands, the status and the song to Swift as JSON.
 - `app` is the SwiftUI window. It draws the status and sends commands. Every
   decision belongs in `studio`, so that AI tools can do the same as the window.
@@ -231,7 +234,8 @@ The pictures come from `just docs-pictures`. Take them again if the window chang
 - AI tools connect over the Model Context Protocol, through a small helper that
   Claude Code starts. It opens no network port. One edit by an AI is one step
   to undo, and it can have many changes. It never overwrites a value that somebody changed
-  after the AI saw it. An AI can't change anything while you record.
+  after the AI saw it. It can't turn up the volume or the gain by more than 2, and it
+  can't play, record or open a song. An AI can't change anything while you record.
 - The Boneshaker is a capture for [Neural Amp
   Modeler](https://www.neuralampmodeler.com), and plays through the `nam-rs` library. It costs
   a lot of time on the audio thread, so only 3 tracks can use it.
