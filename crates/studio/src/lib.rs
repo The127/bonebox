@@ -12,6 +12,7 @@ mod export;
 mod guide;
 mod import;
 mod keyboard;
+mod overview;
 mod passes;
 mod player;
 mod session;
@@ -28,6 +29,10 @@ pub use bonebox_project::{
 pub use clock::{Clock, SystemClock};
 pub use command::{Command, ExportWhat, Refused};
 pub use edit::Change;
+pub use overview::{
+    ClipOverview, DrumsOverview, EffectOverview, Overview, PatternOverview, SectionOverview,
+    TrackOverview,
+};
 pub use status::{
     Activity, ClipView, Connected, Delay, EffectStatus, ExportStatus, KnobStatus, MarkerView,
     NoteView, NotesView, SnapshotView, SongView, Status, TakeView, TrackNotesView, TrackStatus,

@@ -1846,3 +1846,64 @@ fn an_edit_comes_as_json() {
     ];
     assert_eq!(command, Command::EditSong { changes });
 }
+
+#[test]
+fn an_overview_has_the_names_and_bars_of_the_window() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    room.run(&[Command::OpenDemoSong, Command::SetPlayhead { bar: 4 }]);
+
+    // act
+    let overview = room.studio.overview();
+
+    // assert
+    let chorus = &overview.sections[2];
+    let marker = room.studio.song().markers[2].beat;
+    assert_eq!((overview.playhead_bar, chorus.name.as_deref()), (5, Some("Chorus")));
+    assert_eq!(f64::from(chorus.bar - 1) * 4.0, marker);
+    let names: Vec<_> = overview.tracks.iter().flat_map(|t| &t.effects).map(|e| e.name).collect();
+    assert!(names.contains(&Some("Catacomb")), "{names:?}");
+}
+
+#[test]
+fn an_overview_rounds_the_knobs() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    let track = room.studio.active_track;
+    room.run(&[Command::SetVolume { track, value: 6.27 }]);
+
+    // act
+    let overview = room.studio.overview();
+
+    // assert
+    assert_eq!(overview.tracks[0].volume, 6.3);
+}
+
+#[test]
+fn an_overview_leaves_the_level_meters_alone() {
+    // arrange
+    let mut room = Room::new(Plays::Tone);
+    room.run(&[Command::Connect]);
+    room.listen_for(0.5);
+
+    // act
+    let _ = room.studio.overview();
+
+    // assert
+    let levels = room.studio.status().connected.unwrap().input_levels;
+    assert!(levels[0] > 0.1, "{levels:?}");
+}
+
+#[test]
+fn an_overview_of_a_whole_song_is_short() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    room.run(&[Command::OpenDemoSong]);
+
+    // act
+    let json = serde_json::to_string(&room.studio.overview()).unwrap();
+
+    // assert
+    println!("{} characters", json.len());
+    assert!(json.len() < 20_000, "{} characters", json.len());
+}

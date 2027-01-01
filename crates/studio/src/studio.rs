@@ -15,6 +15,7 @@ use crate::edit::Draft;
 use crate::export::{Export, Source};
 use crate::import;
 use crate::keyboard::{Keyboard, Place, TypedNotes};
+use crate::overview;
 use crate::passes::{Pass, RollMap};
 use crate::player::{self, Player};
 use crate::session::{Session, Slider};
@@ -22,7 +23,8 @@ use crate::tuner::Tuner;
 use crate::writer::Writer;
 use crate::{
     Activity, Change, Clock, Command, EffectStatus, ExportWhat, Format, Instrument, KnobStatus,
-    NotesView, Refused, Settings, SongView, Status, SystemClock, TrackStatus, Tuning,
+    NotesView, Overview, Refused, SectionOverview, Settings, SongView, Status, SystemClock,
+    TrackStatus, Tuning,
 };
 
 const SAVE_SETTINGS_AFTER: Duration = Duration::from_secs(1);
@@ -425,6 +427,32 @@ impl<C: Clock> Studio<C> {
     #[must_use]
     pub fn song(&self) -> SongView {
         self.session.view()
+    }
+
+    /// The open song for an AI. Unlike the status it changes nothing, also not the level
+    /// meters of the window.
+    #[must_use]
+    pub fn overview(&self) -> Overview {
+        let song = self.session.song();
+        let sections = song.markers.iter().map(|marker| SectionOverview {
+            number: marker.number,
+            name: marker.name.clone(),
+            bar: overview::bar_of(marker.start),
+        });
+        let tracks = song
+            .tracks
+            .iter()
+            .map(|track| overview::of_track(&self.session, track, amps_for(track)));
+        Overview {
+            song: self.session.name(),
+            activity: self.activity(self.position_you_hear()),
+            tempo: song.tempo.0,
+            bars: bar_at(self.session.end() + Beats(Beats::PER_BAR.0 - 0.01)),
+            playhead_bar: self.playhead + 1,
+            active_track: self.active_track,
+            sections: sections.collect(),
+            tracks: tracks.collect(),
+        }
     }
 
     /// What there is to play on each track. Only ask when its revision changed.
@@ -1424,7 +1452,7 @@ fn in_bars(bars: u32) -> Result<u32, Refused> {
     }
 }
 
-fn bar_at(beats: Beats) -> u32 {
+pub(crate) fn bar_at(beats: Beats) -> u32 {
     #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "never negative")]
     let bar = (beats.0 / Beats::PER_BAR.0).max(0.0) as u32;
     bar
