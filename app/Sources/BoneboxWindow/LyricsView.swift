@@ -17,6 +17,9 @@ struct LyricsReader: View {
         // All sizes are for a height of 560 points, and a smaller window makes them smaller.
         GeometryReader { space in page(scale: min(space.size.height / 560, 1.4), in: space.size) }
             .clipped()
+            // Cutting something off only hides it. Without this, a line that scrolled out of view
+            // still takes the clicks on whatever is there.
+            .contentShape(.rect)
             .overlay(alignment: .bottomLeading) { Break(model: model, lyrics: lyrics) }
             .overlay(alignment: .bottom) {
                 if !model.follows, model.activity != .stopped {
