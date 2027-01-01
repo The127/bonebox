@@ -110,6 +110,10 @@ impl Groove {
     }
 }
 
+fn is_same_place(one: Beats, other: Beats) -> bool {
+    (one.0 - other.0).abs() < SAME_PLACE
+}
+
 /// The hits that a groove repeats.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Pattern {
@@ -135,10 +139,17 @@ impl Pattern {
     /// The longest pattern.
     pub const MOST_BARS: u32 = 2;
 
+    /// How hard a drum is hit at a place, or 0 if it isn't.
+    #[must_use]
+    pub fn strength_at(&self, drum: Drum, at: Beats) -> f64 {
+        let hit = self.hits.iter().find(|hit| hit.drum == drum && is_same_place(hit.at, at));
+        hit.map_or(0.0, |hit| hit.strength)
+    }
+
     /// Puts a hit into the pattern. It replaces one of the same drum at the same
     /// place, and a strength of 0 only takes that one out.
     pub fn set(&mut self, hit: Hit) {
-        self.hits.retain(|old| old.drum != hit.drum || (old.at.0 - hit.at.0).abs() >= SAME_PLACE);
+        self.hits.retain(|old| old.drum != hit.drum || !is_same_place(old.at, hit.at));
         if hit.strength > 0.0 {
             self.hits.push(hit);
             self.hits.sort_by(|a, b| a.at.0.total_cmp(&b.at.0));

@@ -1,13 +1,17 @@
 use std::collections::BTreeMap;
 use std::fmt::Display;
 
-use bonebox_project::{AmpModel, Effect, EffectKind, Settings, Song, Tempo, Track};
+use bonebox_drums::Style;
+use bonebox_project::{
+    AmpModel, Beats, Drum, Effect, EffectKind, Groove, Hit, KitName, Settings, Song, Tempo, Track,
+};
 use serde::Deserialize;
 
 use crate::Refused;
 use crate::session::Session;
 use crate::studio::{
-    MOST_BONESHAKERS, MOST_EFFECTS, in_range, in_tempo_range, no_such_effect, no_such_track,
+    MOST_BONESHAKERS, MOST_EFFECTS, bar_start, in_bars, in_pattern, in_pattern_bars, in_range,
+    in_tempo_range, missing_marker, no_such_effect, no_such_pattern, no_such_track,
     uses_boneshaker,
 };
 
@@ -110,6 +114,81 @@ pub enum Change {
         /// Whether it's on.
         on: bool,
     },
+    /// Sets one hit in the beat of a drum pattern.
+    SetHit {
+        /// The id of the pattern.
+        pattern: u32,
+        /// What is hit.
+        drum: Drum,
+        /// When, in beats from the start of the pattern. The first beat is 0, and a 16th is
+        /// 0.25.
+        beat: f64,
+        /// The strength now, or 0 if there is no hit.
+        from: f64,
+        /// The new strength, up to 1. Soft is 0.3, normal 0.7. 0 takes the hit out.
+        to: f64,
+    },
+    /// Adds a pattern to a drum track. It gets shorter if there is less room.
+    AddPattern {
+        /// The id of the track.
+        track: u32,
+        /// The bar where it starts. The first bar is 1.
+        bar: u32,
+        /// How many bars it plays, from 1 to 256.
+        bars: u32,
+        /// The beat to start from.
+        style: Style,
+    },
+    /// Sets how many bars a drum pattern plays.
+    SetBars {
+        /// The id of the pattern.
+        pattern: u32,
+        /// The value now.
+        from: u32,
+        /// The new value, from 1 to 256.
+        to: u32,
+    },
+    /// Sets how many bars the beat of a pattern has before it repeats.
+    SetPatternBars {
+        /// The id of the pattern.
+        pattern: u32,
+        /// The value now.
+        from: u32,
+        /// 1 or 2. A second bar starts as a copy of the first.
+        to: u32,
+    },
+    /// Chooses the drum kit of a track.
+    SetKit {
+        /// The id of the track.
+        track: u32,
+        /// The kit now.
+        from: KitName,
+        /// The new kit.
+        to: KitName,
+    },
+    /// Lets another take of a clip play.
+    ChooseTake {
+        /// The id of the clip.
+        clip: u32,
+        /// The id of the take that plays now.
+        from: u32,
+        /// The id of the take that should play.
+        to: u32,
+    },
+    /// Takes a clip or a drum pattern out of the song. Recordings stay on disk.
+    RemoveClip {
+        /// The id of the clip or the pattern.
+        clip: u32,
+    },
+    /// Names a section.
+    NameSection {
+        /// Its number, from 1 to 20.
+        number: u8,
+        /// The name now, if it has one.
+        from: Option<String>,
+        /// The new name. An empty one takes the old one away.
+        to: String,
+    },
     /// Sets the speed of the song. Recordings aren't stretched.
     SetTempo {
         /// The value now.
@@ -201,11 +280,83 @@ impl Draft {
                 let refused = || Refused::because("This track can't use that amp.");
                 self.song = self.song.with_amp(track, to).ok_or_else(refused)?;
             }
+            Change::SetHit { pattern, drum, beat, from, to } => {
+                self.set_hit(pattern, Hit { drum, at: Beats(beat), strength: to }, from)?;
+            }
+            Change::AddPattern { track, bar, bars, style } => {
+                let Some(bar) = bar.checked_sub(1) else {
+                    return Err(Refused::because("The first bar is 1."));
+                };
+                let refused =
+                    || Refused::because("There is a pattern already, or this isn't a drum track.");
+                let start = bar_start(bar);
+                let added = self.song.with_groove(track, start, in_bars(bars)?, style.pattern());
+                (self.song, _) = added.ok_or_else(refused)?;
+            }
+            Change::SetBars { pattern, from, to } => {
+                same("The length of the pattern", self.groove(pattern)?.bars, from)?;
+                let bars = in_bars(to)?;
+                self.change_groove(pattern, |groove| groove.bars = bars)?;
+            }
+            Change::SetPatternBars { pattern, from, to } => {
+                same("The length of the beat", self.groove(pattern)?.pattern.bars, from)?;
+                let bars = in_pattern_bars(to)?;
+                self.change_groove(pattern, |groove| groove.pattern.set_bars(bars))?;
+            }
+            Change::SetKit { track, from, to } => {
+                let no_drums = || Refused::because("This isn't a drum track.");
+                let now = self.track(track)?.drums.as_ref().ok_or_else(no_drums)?.kit;
+                if now != from {
+                    return Err(Refused::because("The track has another kit now."));
+                }
+                let changed = self.song.with_changed_drums(track, |drums| drums.kit = to);
+                self.song = changed.ok_or_else(no_drums)?;
+            }
+            Change::ChooseTake { clip, from, to } => {
+                let mut clips = self.song.tracks.iter().flat_map(|track| &track.clips);
+                let now = clips.find(|other| other.id == clip).ok_or_else(no_such_clip)?;
+                same("The take that plays", now.playing, from)?;
+                let refused = || Refused::because("This take doesn't exist.");
+                self.song = self.song.with_playing(clip, to).ok_or_else(refused)?;
+            }
+            Change::RemoveClip { clip } => {
+                self.song = self.song.without_clip(clip).ok_or_else(no_such_clip)?;
+            }
+            Change::NameSection { number, ref from, ref to } => {
+                let mut markers = self.song.markers.iter();
+                let marker = markers.find(|marker| marker.number == number);
+                if marker.ok_or_else(|| missing_marker(number))?.name != *from {
+                    return Err(Refused::because("The section has another name now."));
+                }
+                let named = self.song.with_marker_named(number, to);
+                self.song = named.ok_or_else(|| missing_marker(number))?;
+            }
             Change::SetTempo { from, to } => {
                 still("The tempo", self.song.tempo.0, from)?;
                 self.song = self.song.with_tempo(Tempo(in_tempo_range(to)?));
             }
         }
+        Ok(())
+    }
+
+    fn set_hit(&mut self, pattern: u32, hit: Hit, from: f64) -> Result<(), Refused> {
+        let now = &self.groove(pattern)?.pattern;
+        in_pattern(now.bars, hit)?;
+        still("The strength of the hit", now.strength_at(hit.drum, hit.at), from)?;
+        self.change_groove(pattern, |groove| groove.pattern.set(hit))
+    }
+
+    fn groove(&self, pattern: u32) -> Result<&Groove, Refused> {
+        self.song.groove(pattern).map(|(_, groove)| groove).ok_or_else(no_such_pattern)
+    }
+
+    fn change_groove(
+        &mut self,
+        pattern: u32,
+        change: impl FnOnce(&mut Groove),
+    ) -> Result<(), Refused> {
+        let changed = self.song.with_changed_groove(pattern, change);
+        self.song = changed.ok_or_else(no_such_pattern)?;
         Ok(())
     }
 
@@ -258,6 +409,17 @@ fn still<V: Into<f64> + Display + Copy>(what: &str, now: V, seen: V) -> Result<(
     }
     let now = (now.into() * 10.0).round() / 10.0;
     Err(Refused::because(format!("{what} is {now} now, and not {seen}.")))
+}
+
+fn same(what: &str, now: u32, seen: u32) -> Result<(), Refused> {
+    if now == seen {
+        return Ok(());
+    }
+    Err(Refused::because(format!("{what} is {now} now, and not {seen}.")))
+}
+
+fn no_such_clip() -> Refused {
+    Refused::because("This clip doesn't exist.")
 }
 
 fn count_boneshakers(song: &Song) -> usize {

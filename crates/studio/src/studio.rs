@@ -356,9 +356,7 @@ impl<C: Clock> Studio<C> {
                 self.change_groove(groove, |groove| groove.bars = bars)
             }
             Command::SetPatternBars { groove, bars } => {
-                if !(1..=Pattern::MOST_BARS).contains(&bars) {
-                    return Err(Refused("A pattern has 1 or 2 bars.".into()));
-                }
+                let bars = in_pattern_bars(bars)?;
                 self.change_groove(groove, |groove| groove.pattern.set_bars(bars))
             }
             Command::SetStyle { groove, style } => {
@@ -801,19 +799,13 @@ impl<C: Clock> Studio<C> {
     ) -> Result<(), Refused> {
         self.not_while_recording()?;
         let song = self.session.song().with_changed_groove(groove, change);
-        self.change_song(song.ok_or_else(|| Refused("This pattern doesn't exist.".into()))?)
+        self.change_song(song.ok_or_else(no_such_pattern)?)
     }
 
     fn set_hit(&mut self, groove: u32, hit: Hit) -> Result<(), Refused> {
         let found = self.session.song().groove(groove);
         let track = found.map(|(track, _)| track.id);
-        let bars = found.map_or(0, |(_, groove)| groove.pattern.bars);
-        if !(0.0..bar_start(bars).0).contains(&hit.at.0) {
-            return Err(Refused(format!("This pattern has {bars} bars.")));
-        }
-        if !(0.0..=1.0).contains(&hit.strength) {
-            return Err(Refused("The strength goes from 0 to 1.".into()));
-        }
+        in_pattern(found.map_or(0, |(_, groove)| groove.pattern.bars), hit)?;
         self.change_groove(groove, |groove| groove.pattern.set(hit))?;
         // While the song plays you hear it in its place anyway.
         if self.running.is_none()
@@ -1422,6 +1414,28 @@ fn view_effect(track: &Track, effect: &Effect) -> EffectStatus {
     }
 }
 
+pub(crate) fn no_such_pattern() -> Refused {
+    Refused("This pattern doesn't exist.".into())
+}
+
+pub(crate) fn in_pattern_bars(bars: u32) -> Result<u32, Refused> {
+    if (1..=Pattern::MOST_BARS).contains(&bars) {
+        Ok(bars)
+    } else {
+        Err(Refused("The beat of a pattern has 1 or 2 bars.".into()))
+    }
+}
+
+pub(crate) fn in_pattern(bars: u32, hit: Hit) -> Result<(), Refused> {
+    if !(0.0..bar_start(bars).0).contains(&hit.at.0) {
+        return Err(Refused(format!("The beat of this pattern has {bars} bars.")));
+    }
+    if !(0.0..=1.0).contains(&hit.strength) {
+        return Err(Refused("The strength goes from 0 to 1.".into()));
+    }
+    Ok(())
+}
+
 pub(crate) fn no_such_effect() -> Refused {
     Refused("This effect doesn't exist.".into())
 }
@@ -1430,11 +1444,11 @@ pub(crate) fn no_such_track() -> Refused {
     Refused("This track doesn't exist.".into())
 }
 
-fn missing_marker(number: u8) -> Refused {
+pub(crate) fn missing_marker(number: u8) -> Refused {
     Refused(format!("There is no section {number} yet. Press M to add one."))
 }
 
-fn bar_start(bar: u32) -> Beats {
+pub(crate) fn bar_start(bar: u32) -> Beats {
     Beats(f64::from(bar) * Beats::PER_BAR.0)
 }
 
@@ -1444,7 +1458,7 @@ fn first_recorded(song: &Song) -> u32 {
     recorded.map_or(song.tracks[0].id, |track| track.id)
 }
 
-fn in_bars(bars: u32) -> Result<u32, Refused> {
+pub(crate) fn in_bars(bars: u32) -> Result<u32, Refused> {
     if (1..=256).contains(&bars) {
         Ok(bars)
     } else {

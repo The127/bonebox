@@ -1907,3 +1907,149 @@ fn an_overview_of_a_whole_song_is_short() {
     println!("{} characters", json.len());
     assert!(json.len() < 20_000, "{} characters", json.len());
 }
+
+fn with_drum_pattern() -> (Room, u32, crate::PatternOverview) {
+    let mut room = Room::new(Plays::Nothing);
+    room.run(&[Command::AddTrack { instrument: Instrument::Drums }]);
+    let track = room.studio.overview().tracks[1].clone();
+    let pattern = track.drums.unwrap().patterns[0].clone();
+    (room, track.id, pattern)
+}
+
+fn edit(room: &mut Room, changes: Vec<Change>) -> Result<(), Refused> {
+    room.studio.execute(Command::EditSong { changes })
+}
+
+fn patterns(room: &Room) -> Vec<crate::PatternOverview> {
+    room.studio.overview().tracks[1].drums.clone().unwrap().patterns
+}
+
+#[test]
+fn an_edit_changes_hits_and_undo_brings_them_back() {
+    // arrange
+    let (mut room, _, before) = with_drum_pattern();
+    let (pattern, drum) = (before.id, Drum::Crash);
+    let set = |beat, to| Change::SetHit { pattern, drum, beat, from: 0.0, to };
+
+    // act
+    edit(&mut room, vec![set(0.0, 0.9), set(2.5, 0.3)]).unwrap();
+    let crashes = patterns(&room)[0].hits[&Drum::Crash].clone();
+    room.run(&[Command::Undo]);
+
+    // assert
+    assert_eq!(crashes, [[0.0, 0.9], [2.5, 0.3]]);
+    assert_eq!(patterns(&room), [before]);
+}
+
+#[test]
+fn an_edit_never_overwrites_a_hit_that_somebody_set_meanwhile() {
+    // arrange
+    let (mut room, _, seen) = with_drum_pattern();
+    let (groove, drum) = (seen.id, Drum::Crash);
+    room.run(&[Command::SetHit { groove, drum, beat: 0.0, strength: 0.7 }]);
+
+    // act
+    let change = Change::SetHit { pattern: groove, drum, beat: 0.0, from: 0.0, to: 0.0 };
+    let refused = edit(&mut room, vec![change]).unwrap_err().to_string();
+
+    // assert
+    assert!(refused.contains("is 0.7 now"), "{refused}");
+}
+
+#[test]
+fn an_edit_refuses_a_hit_after_the_end_of_the_pattern() {
+    // arrange
+    let (mut room, _, pattern) = with_drum_pattern();
+    let beat = f64::from(pattern.pattern_bars) * 4.0;
+
+    // act
+    let (pattern, drum) = (pattern.id, Drum::Kick);
+    let result = edit(&mut room, vec![Change::SetHit { pattern, drum, beat, from: 0.0, to: 0.7 }]);
+
+    // assert
+    assert!(result.is_err());
+}
+
+#[test]
+fn an_edit_makes_room_for_another_pattern() {
+    // arrange
+    let (mut room, track, first) = with_drum_pattern();
+
+    // act
+    let shorter = Change::SetBars { pattern: first.id, from: first.bars, to: 2 };
+    let second = Change::AddPattern { track, bar: 3, bars: 4, style: Style::HalfTime };
+    edit(&mut room, vec![shorter, second]).unwrap();
+
+    // assert
+    let places: Vec<_> = patterns(&room).iter().map(|p| (p.bar, p.bars)).collect();
+    assert_eq!(places, [(1, 2), (3, 4)]);
+}
+
+#[test]
+fn an_edit_counts_bars_from_1() {
+    // arrange
+    let (mut room, track, _) = with_drum_pattern();
+
+    // act
+    let change = Change::AddPattern { track, bar: 0, bars: 1, style: Style::Rock };
+    let refused = edit(&mut room, vec![change]).unwrap_err().to_string();
+
+    // assert
+    assert!(refused.contains("first bar is 1"), "{refused}");
+}
+
+#[test]
+fn an_edit_changes_the_kit_and_the_length_of_a_beat() {
+    // arrange
+    let (mut room, track, pattern) = with_drum_pattern();
+    let (from, to) = (pattern.pattern_bars, 3 - pattern.pattern_bars);
+
+    // act
+    let kit = Change::SetKit { track, from: crate::KitName::Rusty, to: crate::KitName::Ritual };
+    let length = Change::SetPatternBars { pattern: pattern.id, from, to };
+    edit(&mut room, vec![kit, length]).unwrap();
+
+    // assert
+    let drums = room.studio.overview().tracks[1].drums.clone().unwrap();
+    assert_eq!((drums.kit, drums.patterns[0].pattern_bars), (crate::KitName::Ritual, to));
+}
+
+#[test]
+fn an_edit_chooses_a_take_and_takes_a_clip_out() {
+    // arrange
+    let mut room = Room::new(Plays::Tone);
+    for _ in 0..2 {
+        room.run(&[Command::Record]);
+        room.wait_until(|status| status.beat > 3.0);
+        room.run(&[Command::Stop]);
+    }
+    let clip = room.studio.overview().tracks[0].clips[0].clone();
+
+    // act
+    let choose = Change::ChooseTake { clip: clip.id, from: clip.playing, to: clip.takes[0] };
+    edit(&mut room, vec![choose.clone()]).unwrap();
+    let playing = room.studio.overview().tracks[0].clips[0].playing;
+    let again = edit(&mut room, vec![choose]);
+    edit(&mut room, vec![Change::RemoveClip { clip: clip.id }]).unwrap();
+
+    // assert
+    assert_eq!((clip.takes.len(), playing), (2, clip.takes[0]));
+    assert!(again.is_err(), "somebody else chose a take meanwhile");
+    assert_eq!(room.studio.overview().tracks[0].clips, []);
+}
+
+#[test]
+fn an_edit_names_a_section() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    room.run(&[Command::ToggleMarker]);
+
+    // act
+    let change = Change::NameSection { number: 1, from: None, to: "Intro".to_owned() };
+    edit(&mut room, vec![change.clone()]).unwrap();
+    let again = edit(&mut room, vec![change]);
+
+    // assert
+    assert_eq!(room.studio.overview().sections[0].name.as_deref(), Some("Intro"));
+    assert!(again.is_err(), "it has another name meanwhile");
+}
