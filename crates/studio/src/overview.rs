@@ -4,6 +4,7 @@ use bonebox_project::{AmpModel, Beats, Clip, Drum, Effect, EffectKind, Groove, K
 use serde::Serialize;
 
 use crate::session::Session;
+use crate::written::version_of_pattern;
 use crate::{Activity, Instrument, Tuning};
 
 /// The open song for an AI. It's short, has the names that people see, and counts bars
@@ -127,6 +128,8 @@ pub struct PatternOverview {
     pub bars: u32,
     /// How many bars the beat has before it repeats, 1 or 2.
     pub pattern_bars: u32,
+    /// Changes whenever the beat does. An edit that replaces it has to name it.
+    pub version: String,
     /// For each drum its hits as `[beat, strength]`. The first beat is 0.
     pub hits: BTreeMap<Drum, Vec<[f64; 2]>>,
 }
@@ -189,6 +192,7 @@ fn of_groove(groove: &Groove) -> PatternOverview {
         bar: bar_of(groove.start),
         bars: groove.bars,
         pattern_bars: groove.pattern.bars,
+        version: version_of_pattern(&groove.pattern),
         hits,
     }
 }

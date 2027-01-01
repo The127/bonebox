@@ -1970,6 +1970,59 @@ fn an_edit_refuses_a_hit_after_the_end_of_the_pattern() {
     assert!(result.is_err());
 }
 
+fn kicks(pattern_bars: u32, beats: &[f64]) -> crate::WrittenBeat {
+    let hits = beats.iter().map(|beat| [*beat, 0.7]).collect();
+    crate::WrittenBeat { pattern_bars, hits: [(Drum::Kick, hits)].into() }
+}
+
+#[test]
+fn an_edit_replaces_the_whole_beat_of_a_pattern() {
+    // arrange
+    let (mut room, _, before) = with_drum_pattern();
+    let (pattern, from) = (before.id, before.version);
+
+    // act
+    let beat = kicks(1, &[2.0, 0.0]);
+    edit(&mut room, vec![Change::WritePattern { pattern, from, beat }]).unwrap();
+
+    // assert
+    let now = room.studio.overview().tracks[1].drums.clone().unwrap().patterns[0].clone();
+    assert_eq!((now.bars, now.pattern_bars), (before.bars, 1));
+    assert_eq!(now.hits, [(Drum::Kick, vec![[0.0, 0.7], [2.0, 0.7]])].into());
+}
+
+#[test]
+fn an_edit_never_replaces_a_beat_that_somebody_changed_meanwhile() {
+    // arrange
+    let (mut room, _, seen) = with_drum_pattern();
+    let (pattern, from) = (seen.id, seen.version);
+    let first = Change::WritePattern { pattern, from: from.clone(), beat: kicks(1, &[0.0]) };
+    edit(&mut room, vec![first]).unwrap();
+
+    // act
+    let second = Change::WritePattern { pattern, from, beat: kicks(1, &[1.0]) };
+    let result = edit(&mut room, vec![second]);
+
+    // assert
+    let now = room.studio.overview().tracks[1].drums.clone().unwrap().patterns[0].clone();
+    assert!(result.is_err());
+    assert_eq!(now.hits, [(Drum::Kick, vec![[0.0, 0.7]])].into());
+}
+
+#[test]
+fn an_edit_refuses_a_beat_with_a_hit_after_its_end() {
+    // arrange
+    let (mut room, _, seen) = with_drum_pattern();
+
+    // act
+    let (pattern, from) = (seen.id, seen.version);
+    let result =
+        edit(&mut room, vec![Change::WritePattern { pattern, from, beat: kicks(1, &[4.0]) }]);
+
+    // assert
+    assert!(result.is_err());
+}
+
 #[test]
 fn an_edit_makes_room_for_another_pattern() {
     // arrange

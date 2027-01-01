@@ -16,8 +16,8 @@ use crate::studio::{
     in_tempo_range, missing_marker, no_such_effect, no_such_pattern, no_such_track,
     uses_boneshaker, with_new_track,
 };
-use crate::written::{notes_in, version_of};
-use crate::{Instrument, Refused, WrittenNote};
+use crate::written::{notes_in, version_of, version_of_pattern};
+use crate::{Instrument, Refused, WrittenBeat, WrittenNote};
 
 /// Values are shown with one decimal, so `from` can be this far off.
 const ROUNDING: f64 = 0.051;
@@ -135,6 +135,15 @@ pub enum Change {
         from: f64,
         /// The new strength, up to 1. Soft is 0.3, normal 0.7. 0 takes the hit out.
         to: f64,
+    },
+    /// Replaces the whole beat of a drum pattern. That's easier than many single hits.
+    WritePattern {
+        /// The id of the pattern.
+        pattern: u32,
+        /// The `version` of the pattern that `get_song` showed.
+        from: String,
+        /// The new beat.
+        beat: WrittenBeat,
     },
     /// Adds a pattern to a drum track. It gets shorter if there is less room.
     AddPattern {
@@ -372,6 +381,7 @@ impl Change {
             Self::SetMuted { track, .. } => on("Mute", track),
             Self::SetSolo { track, .. } => on("Solo", track),
             Self::SetHit { .. }
+            | Self::WritePattern { .. }
             | Self::AddPattern { .. }
             | Self::SetBars { .. }
             | Self::SetPatternBars { .. } => "the drum patterns".to_owned(),
@@ -469,6 +479,15 @@ impl Draft {
             }
             Change::SetHit { pattern, drum, beat, from, to } => {
                 self.set_hit(pattern, Hit { drum, at: Beats(beat), strength: to }, from)?;
+            }
+            Change::WritePattern { pattern, ref from, ref beat } => {
+                if version_of_pattern(&self.groove(pattern)?.pattern) != *from {
+                    return Err(Refused::because(
+                        "The pattern has another beat now. Look at it with get_song first.",
+                    ));
+                }
+                let beat = beat.to_pattern()?;
+                self.change_groove(pattern, |groove| groove.pattern = beat)?;
             }
             Change::AddPattern { track, bar, bars, style } => {
                 let start = place_of(bar, bars)?.start;

@@ -1,11 +1,13 @@
+use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ops::Range;
 
-use bonebox_project::{Beats, Note, Track};
+use bonebox_project::{Beats, Drum, Hit, Note, Pattern, Track};
 use serde::{Deserialize, Serialize};
 
 use crate::Refused;
 use crate::overview::with_decimals;
+use crate::studio::{in_pattern, in_pattern_bars};
 
 const USUAL_STRENGTH: f64 = 0.7;
 /// A shorter note can't be seen or heard, in beats.
@@ -28,6 +30,42 @@ pub struct WrittenNote {
     /// How hard it's played, above 0 and up to 1. Normal is 0.7.
     #[serde(default = "usual_strength")]
     pub strength: f64,
+}
+
+/// The beat of a drum pattern as an AI writes it. `get_song` shows it in the same way.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct WrittenBeat {
+    /// How many bars it has before it repeats, 1 or 2.
+    pub pattern_bars: u32,
+    /// For each drum its hits as `[beat, strength]`. The first beat is 0, and a 16th is 0.25.
+    /// Soft is 0.3, normal 0.7, and 1 is the hardest.
+    pub hits: BTreeMap<Drum, Vec<[f64; 2]>>,
+}
+
+impl WrittenBeat {
+    pub(crate) fn to_pattern(&self) -> Result<Pattern, Refused> {
+        let mut pattern = Pattern { bars: in_pattern_bars(self.pattern_bars)?, hits: Vec::new() };
+        for (&drum, hits) in &self.hits {
+            for &[beat, strength] in hits {
+                let hit = Hit { drum, at: Beats(beat), strength };
+                in_pattern(pattern.bars, hit)?;
+                pattern.set(hit);
+            }
+        }
+        Ok(pattern)
+    }
+}
+
+/// Tells whether somebody changed the beat.
+pub(crate) fn version_of_pattern(pattern: &Pattern) -> String {
+    let mut hasher = DefaultHasher::new();
+    pattern.bars.hash(&mut hasher);
+    for hit in &pattern.hits {
+        (hit.drum, [hit.at.0, hit.strength].map(f64::to_bits)).hash(&mut hasher);
+    }
+    format!("{:016x}", hasher.finish())
 }
 
 /// The notes of some bars of a track.

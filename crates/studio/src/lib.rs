@@ -43,4 +43,4 @@ pub use status::{
 };
 pub use studio::Studio;
 pub use tuner::{Heard, StringStatus, TunerStatus};
-pub use written::{NotesOverview, WrittenNote};
+pub use written::{NotesOverview, WrittenBeat, WrittenNote};
