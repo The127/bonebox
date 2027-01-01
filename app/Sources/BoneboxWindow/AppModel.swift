@@ -75,6 +75,8 @@ package final class AppModel {
     /// The index of a word in the line that you match.
     var pickedWord: Int?
     @ObservationIgnored private var savingLyrics: Task<Void, Never>?
+    /// What was typed when the song had the same words the last time.
+    @ObservationIgnored private var savedLyrics = ""
     private static let showsLyricsKey = "showsLyrics"
     var theme: Theme {
         didSet {
@@ -525,7 +527,8 @@ package final class AppModel {
     }
 
     func writeLyrics() {
-        typedLyrics = lyricsText
+        savedLyrics = lyricsText
+        typedLyrics = savedLyrics
         lyricsTask = .write
     }
 
@@ -546,7 +549,37 @@ package final class AppModel {
 
     private func saveLyrics() {
         savingLyrics?.cancel()
-        if lyricsTask == .write, typedLyrics != lyricsText { send(.setLyrics(typedLyrics)) }
+        guard lyricsTask == .write, typedLyrics != savedLyrics else { return }
+        // Before sending, because the song doesn't keep an empty line at the end, and the text
+        // must not change while you type.
+        savedLyrics = typedLyrics
+        send(.setLyrics(typedLyrics))
+    }
+
+    /// Undo and AI tools change the lyrics too, also while the text is open. What you typed since
+    /// the last time wins.
+    private func showLyricsFromOutside(before: [Song.Line]) {
+        guard lyricsTask == .write, song.lyrics.map(\.text) != before.map(\.text),
+            typedLyrics == savedLyrics, !isSame(typedLyrics, lyricsText)
+        else { return }
+        savedLyrics = lyricsText
+        typedLyrics = savedLyrics
+    }
+
+    /// Whether the song would save both as the same words.
+    private func isSame(_ one: String, _ other: String) -> Bool {
+        func lines(_ text: String) -> [String] {
+            var lines = text.split(separator: "\n", omittingEmptySubsequences: false).map {
+                let line = $0.trimmingCharacters(in: .whitespaces)
+                guard line.hasPrefix("["), line.hasSuffix("]"), line.count > 1 else {
+                    return String($0)
+                }
+                return "[\(line.dropFirst().dropLast().trimmingCharacters(in: .whitespaces))]"
+            }
+            while lines.last?.isEmpty == true { lines.removeLast() }
+            return lines
+        }
+        return lines(one) == lines(other)
     }
 
     func finishLyrics() {
@@ -955,7 +988,9 @@ package final class AppModel {
         do {
             guard let current = try studio?.status() else { return }
             if current.revision != status?.revision {
+                let before = song.lyrics
                 song = try studio?.song() ?? Song()
+                showLyricsFromOutside(before: before)
             }
             if current.notesRevision != status?.notesRevision {
                 notes = try studio?.notes() ?? Notes()
