@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.3.0](https://github.com/The127/bonebox/compare/v0.2.0...v0.3.0) (2027-01-01)
+
+
+### Features
+
+* **app:** a menu item allows ai tools, and the window tells what they changed ([0afe136](https://github.com/The127/bonebox/commit/0afe136884761f5839482c198d3d152f09206c08))
+* **mcp:** ai tools can add a track that starts quietly ([18edb62](https://github.com/The127/bonebox/commit/18edb62fb8912a64932dfa2bf2f6fc15fcc0d678))
+* **mcp:** ai tools can add and remove section markers ([64e2b42](https://github.com/The127/bonebox/commit/64e2b424a8f555606c0d0240031ec5fa8839a939))
+* **mcp:** ai tools can measure how loud each track is ([6fb0155](https://github.com/The127/bonebox/commit/6fb015593ab033fa6433fffe6f9c74ba91d89316))
+* **mcp:** ai tools can read and write midi notes, and add tracks ([2ad1a49](https://github.com/The127/bonebox/commit/2ad1a49a0c78d9ec931849751e87b7615a058112))
+* **mcp:** ai tools can take a snapshot before a big change ([fb7292d](https://github.com/The127/bonebox/commit/fb7292d4f575cac84128d3fa63a855631ed6df65))
+* **mcp:** ai tools can tune, rename and remove tracks ([605c625](https://github.com/The127/bonebox/commit/605c625737f4fa3402f10a68fc9347f50808bf9f))
+* **mcp:** claude code and other ai tools can work on the open song with you ([e076e0c](https://github.com/The127/bonebox/commit/e076e0cb30d3e4bebd1bc13bb2706e0dd9fd1c55))
+* **remote:** other programs on the mac can read and edit the open song over a socket ([d94e17e](https://github.com/The127/bonebox/commit/d94e17e87b594b3a173bdd55ba5afddad01c3b05))
+* **studio:** a short overview of the open song for ai tools ([4801290](https://github.com/The127/bonebox/commit/4801290c39d4e72c4363c6b2838c47add20429ec))
+* **studio:** an edit can also change drums, takes and the names of sections ([796951b](https://github.com/The127/bonebox/commit/796951b024b6e89dac88e1a05d25f8ff89331863))
+* **studio:** an edit can move the midi notes of some bars, like for a key change ([7aaa297](https://github.com/The127/bonebox/commit/7aaa297d2de444086760308614ce818bfa9e806d))
+* **studio:** an edit can only turn up the volume and the gain by 2 ([61077da](https://github.com/The127/bonebox/commit/61077da15498eed9312e30512b2dfa42d79502ea))
+* **studio:** many changes to the sound can be made at once, as one step to undo ([5cc7eb7](https://github.com/The127/bonebox/commit/5cc7eb7a130b7c9990f3626239d44d02b3db1ca4))
+* **studio:** undo also brings back the volume, the knobs of effects and the tuning ([63e7897](https://github.com/The127/bonebox/commit/63e7897371cc689ca274c71ba52497285f3bf7ac))
+
+
+### Bug Fixes
+
+* **studio:** an edit can't put a drum pattern so far away that the memory runs out ([a12ccf7](https://github.com/The127/bonebox/commit/a12ccf7a00cb245cd27f1cc01fa77667c161155d))
+* **studio:** an empty track measures as silent ([3c965b0](https://github.com/The127/bonebox/commit/3c965b04b8fecd9ee56ab718da9165e63b537537))
+
 ## [0.2.0](https://github.com/The127/bonebox/compare/v0.1.0...v0.2.0) (2027-01-01)
 
 
