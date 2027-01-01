@@ -179,10 +179,14 @@ func show() {
     play(beat: 69)
     window("lyrics-edit", model)
     window("lyrics-edit-small", model, isSmall: true)
-    model.lyricsDesk.pickedWord = 2
+    model.lyricsDesk.pick(2, in: model.lyricsDesk.line!)
     model.pointsPerBeat = 60
     window("lyrics-word", model)
     model.pointsPerBeat = 17
+    model.lyricsDesk.isLarge = true
+    window("lyrics-large", model)
+    window("lyrics-large-small", model, isSmall: true)
+    model.lyricsDesk.isLarge = false
     model.lyricsDesk.toggleTapping()
     window("lyrics-tap", model)
     model.lyricsDesk.stop()

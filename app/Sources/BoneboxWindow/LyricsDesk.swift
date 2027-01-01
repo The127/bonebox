@@ -16,11 +16,13 @@ final class LyricsDesk {
         didSet { showLineOfCursor() }
     }
     /// The index of a word in the line that you see.
-    var pickedWord: Int? {
+    private(set) var pickedWord: Int? {
         // The arrow keys belong to the word now, and not to the text.
         didSet { if pickedWord != nil { Typing.end() } }
     }
     private(set) var isTapping = false
+    /// Whether the lyrics have the whole window.
+    var isLarge = false
     /// The line that is sung now. It only changes with the line, so that not everything is drawn
     /// again on every beat.
     private(set) var lineAtPlayhead: Int?
@@ -118,6 +120,20 @@ final class LyricsDesk {
         (chosenLine, pickedWord) = (text[..<range.lowerBound].count { $0 == "\n" }, nil)
     }
 
+    /// The tracks that can have lyrics, for the large view.
+    var voices: [Status.Track] {
+        model.status?.tracks.filter {
+            $0.instrument == .voice || !model.song.lyrics(of: $0.id).isEmpty
+        } ?? []
+    }
+
+    func isOpen(_ voice: Status.Track) -> Bool { voice.id == track }
+
+    func open(_ voice: Status.Track) { model.select(track: voice.id) }
+
+    /// The whole text with its headings, for the large view.
+    var page: [Song.Line] { all.filter { $0.kind != .empty } }
+
     // The line and its words.
 
     func choose(line: Int) {
@@ -132,17 +148,45 @@ final class LyricsDesk {
         choose(line: lines[now + steps].id)
     }
 
-    func listen() {
-        guard let line else { return }
+    func listen(to line: Song.Line) {
         choose(line: line.id)
         // A bit before, because many lines start before their bar.
         model.send(.setPlayhead(bar: Int(max((line.beat ?? 0) - 1, 0) / 4)))
         model.send(.play)
     }
 
-    func putWord(at beat: Double) {
-        guard let track, let line, let pickedWord else { return }
+    /// The bars around a line.
+    func beats(of line: Song.Line) -> ClosedRange<Double> {
+        line.beats(before: sungLines.first { $0.id > line.id })
+    }
+
+    func notes(of line: Song.Line) -> [Notes.Note] {
+        guard line.beat != nil else { return [] }
+        let beats = beats(of: line)
+        return notes.filter { beats.contains($0.beat) }
+    }
+
+    /// Whether there are notes before the next line starts.
+    func hasNotes(_ line: Song.Line) -> Bool {
+        let end = sungLines.first { $0.id > line.id }?.beat ?? .infinity
+        return line.words.contains { $0.beat != nil } || notes(of: line).contains { $0.beat < end }
+    }
+
+    /// Puts the picked word on a note, if it's in this line.
+    func putWord(at beat: Double, in line: Song.Line) {
+        guard let track, let pickedWord, self.line?.id == line.id else { return }
         model.send(.putWord(track: track, line: line.id, word: pickedWord, beat: beat))
+    }
+
+    func isPicked(_ word: Int, in line: Song.Line) -> Bool {
+        pickedWord == word && self.line?.id == line.id
+    }
+
+    /// A second click lets it go.
+    func pick(_ word: Int, in line: Song.Line) {
+        let isPicked = isPicked(word, in: line)
+        choose(line: line.id)
+        if !isPicked { pickedWord = word }
     }
 
     private func moveWord(by notes: Int) {

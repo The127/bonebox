@@ -31,6 +31,8 @@ package struct SongWindow: View {
                 if model.hasContent { SectionStrip(model: model) }
                 if model.isRecording || model.room == .perform {
                     PerformRoom(model: model)
+                } else if model.showsLyricsPage {
+                    LyricsPage(desk: model.lyricsDesk)
                 } else {
                     Timeline(model: model)
                     if let track = model.track { TrackPanel(model: model, track: track) }

@@ -13,6 +13,12 @@ Lyrics belong to a voice track. Each voice can have its own, like a lead singer 
 
 The text saves itself. If you correct a line later, it keeps its place.
 
+For more room, click "Enlarge". You see the whole text, and all lines with their notes below
+each other. ++esc++ goes back to the timeline.
+
+![The large view, with the text and all lines with their notes](images/lyrics-large.png#only-dark)
+![The large view, with the text and all lines with their notes](images/light/lyrics-large.png#only-light)
+
 Put what somebody else answers in round brackets, like `(oh yeah)`. It's shown smaller.
 
 ## Read them while you sing

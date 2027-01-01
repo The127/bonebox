@@ -490,6 +490,8 @@ package final class AppModel {
             recordOrStop()
         } else if Typing.end() || lyricsDesk.stop() {
             return true
+        } else if showsLyricsPage {
+            lyricsDesk.isLarge = false
         } else if room == .perform {
             room = .arrange
         } else if problem != nil || status?.problem != nil, status?.connected != nil {
@@ -536,6 +538,11 @@ package final class AppModel {
         chosenTab = .lyrics
         lyricsDesk.choose(line: lyric.id)
         if let beat = lyric.beat { send(.setPlayhead(bar: Int(max(beat, 0) / 4))) }
+    }
+
+    /// Whether the lyrics have the whole window instead of the timeline.
+    var showsLyricsPage: Bool {
+        room == .arrange && tab == .lyrics && lyricsDesk.isLarge
     }
 
     private func takeForLyrics(_ key: UInt16) -> Bool {
