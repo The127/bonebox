@@ -128,6 +128,35 @@ fn an_ai_adds_an_effect_and_turns_its_knob() {
 }
 
 #[test]
+fn an_ai_adds_a_track_and_replaces_its_notes() {
+    // arrange
+    let app = App::open();
+    let mut helper = app.helper();
+    let add = json!({
+        "change": "add_track", "instrument": "bass", "name": "Low end",
+        "notes": [{"beat": 0, "length": 1, "pitch": 28}]
+    });
+    let (added, _) = helper.call("edit_song", &json!({"changes": [add]}));
+    let added: Value = serde_json::from_str(&added).unwrap();
+    let track = added["changed_tracks"][0]["id"].clone();
+    let bars = json!({"track": track, "bar": 1, "bars": 1});
+    let seen: Value = serde_json::from_str(&helper.call("get_notes", &bars).0).unwrap();
+
+    // act
+    let write = json!({
+        "change": "write_notes", "track": track, "bar": 1, "bars": 1, "from": seen["version"],
+        "notes": [{"beat": 2, "length": 0.5, "pitch": 33, "strength": 0.9}]
+    });
+    let (answer, is_error) = helper.call("edit_song", &json!({"changes": [write]}));
+
+    // assert
+    assert!(!is_error, "{answer}");
+    let now: Value = serde_json::from_str(&helper.call("get_notes", &bars).0).unwrap();
+    assert_eq!(seen["notes"][0]["pitch"], 28);
+    assert_eq!(now["notes"], json!([{"beat": 2.0, "length": 0.5, "pitch": 33, "strength": 0.9}]));
+}
+
+#[test]
 fn a_refused_edit_is_an_error_that_the_ai_can_read() {
     // arrange
     let app = App::open();
@@ -168,7 +197,7 @@ fn an_older_ai_tool_can_connect_too() {
 
     // assert
     assert!(hello["instructions"].as_str().unwrap().contains("multitrack recorder"));
-    assert_eq!(tools["tools"].as_array().unwrap().len(), 2);
+    assert_eq!(tools["tools"].as_array().unwrap().len(), 3);
 }
 
 #[test]

@@ -70,6 +70,9 @@ pub struct TrackOverview {
     pub clips: Vec<ClipOverview>,
     /// Whether it has notes that the app can play.
     pub has_notes: bool,
+    /// The sound of its notes, as a General MIDI number from 0 to 127. Drums have none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sound: Option<u8>,
     /// Only a drum track has this.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub drums: Option<DrumsOverview>,
@@ -144,11 +147,16 @@ pub(crate) fn of_track(session: &Session, track: &Track, amps: Vec<AmpModel>) ->
         effects: track.effects.iter().map(of_effect).collect(),
         clips: track.clips.iter().map(of_clip).collect(),
         has_notes: !track.notes.is_empty(),
+        sound: track.drums.is_none().then(|| sound_of(track)),
         drums: track.drums.as_ref().map(|drums| DrumsOverview {
             kit: drums.kit,
             patterns: drums.grooves.iter().map(of_groove).collect(),
         }),
     }
+}
+
+pub(crate) fn sound_of(track: &Track) -> u8 {
+    track.program.unwrap_or(track.instrument.program())
 }
 
 fn of_effect(effect: &Effect) -> EffectOverview {
@@ -208,7 +216,7 @@ fn rounded(value: f32) -> f64 {
     with_decimals(f64::from(value), 1)
 }
 
-fn with_decimals(value: f64, decimals: i32) -> f64 {
+pub(crate) fn with_decimals(value: f64, decimals: i32) -> f64 {
     let factor = 10_f64.powi(decimals);
     (value * factor).round() / factor
 }

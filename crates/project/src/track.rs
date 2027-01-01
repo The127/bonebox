@@ -30,6 +30,7 @@ pub struct Track {
 
 /// What is played on a track. It decides which amp fits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Instrument {
     /// An electric guitar.

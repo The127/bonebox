@@ -2189,3 +2189,166 @@ fn an_edit_never_makes_a_song_endless() {
     assert!(refused.contains("first 500 bars"), "{refused}");
     assert_eq!(patterns(&room), [before]);
 }
+
+fn note(beat: f64, pitch: u8) -> crate::WrittenNote {
+    crate::WrittenNote { beat, length: 1.0, pitch, strength: 0.7 }
+}
+
+#[test]
+fn an_edit_replaces_the_notes_of_some_bars_and_leaves_the_others() {
+    // arrange
+    let mut room = with_demo_song();
+    let track = room.studio.overview().tracks[0].id;
+    let (before, after) = (pitches(&room, track, 1..5), pitches(&room, track, 7..49));
+    let from = Some(room.studio.notes_in(track, 5, 2).unwrap().version);
+
+    // act
+    let notes = vec![note(4.0, 45), note(0.0, 40)];
+    edit(&mut room, vec![Change::WriteNotes { track, bar: 5, bars: 2, from, notes }]).unwrap();
+
+    // assert
+    let written = room.studio.notes_in(track, 5, 2).unwrap().notes;
+    assert_eq!(written, [note(0.0, 40), note(4.0, 45)]);
+    assert_eq!((pitches(&room, track, 1..5), pitches(&room, track, 7..49)), (before, after));
+}
+
+#[test]
+fn an_edit_never_overwrites_notes_that_somebody_changed_meanwhile() {
+    // arrange
+    let mut room = with_demo_song();
+    let track = room.studio.overview().tracks[0].id;
+    let from = Some(room.studio.notes_in(track, 1, 4).unwrap().version);
+    room.run(&[Command::RemoveNotes { track }]);
+
+    // act
+    let notes = vec![note(0.0, 40)];
+    let result = edit(&mut room, vec![Change::WriteNotes { track, bar: 1, bars: 4, from, notes }]);
+
+    // assert
+    assert!(result.is_err());
+    assert_eq!(room.studio.notes_in(track, 1, 4).unwrap().notes, []);
+}
+
+#[test]
+fn an_edit_that_never_looked_only_writes_into_empty_bars() {
+    // arrange
+    let mut room = with_demo_song();
+    let track = room.studio.overview().tracks[0].id;
+    let write = |bar| {
+        let notes = vec![note(0.0, 40)];
+        vec![Change::WriteNotes { track, bar, bars: 1, from: None, notes }]
+    };
+
+    // act
+    let onto_others = edit(&mut room, write(1));
+    let into_empty = edit(&mut room, write(60));
+
+    // assert
+    assert!(onto_others.unwrap_err().to_string().contains("get_notes"));
+    assert!(into_empty.is_ok());
+}
+
+#[test]
+fn an_edit_refuses_a_note_that_makes_no_sense() {
+    // arrange
+    let (mut room, track, _) = with_delay();
+    let usual = note(0.0, 40);
+    let wrong = [
+        crate::WrittenNote { beat: 4.0, ..usual },
+        crate::WrittenNote { beat: -1.0, ..usual },
+        crate::WrittenNote { length: 0.0, ..usual },
+        crate::WrittenNote { length: 1e9, ..usual },
+        crate::WrittenNote { pitch: 200, ..usual },
+        crate::WrittenNote { strength: 0.0, ..usual },
+    ];
+
+    for note in wrong {
+        // act
+        let (from, notes) = (None, vec![note]);
+        let write = Change::WriteNotes { track, bar: 1, bars: 1, from, notes };
+        let result = edit(&mut room, vec![write]);
+
+        // assert
+        assert!(result.is_err(), "{note:?}");
+    }
+}
+
+#[test]
+fn an_edit_writes_no_notes_on_drums() {
+    // arrange
+    let (mut room, track, _) = with_drum_pattern();
+
+    // act
+    let (from, notes) = (None, vec![note(0.0, 36)]);
+    let result = edit(&mut room, vec![Change::WriteNotes { track, bar: 1, bars: 1, from, notes }]);
+
+    // assert
+    assert!(result.is_err());
+}
+
+fn organ(notes: Vec<crate::WrittenNote>) -> Change {
+    let name = Some("Ghost organ".to_owned());
+    Change::AddTrack { instrument: Instrument::Keys, name, sound: Some(19), bar: 2, notes }
+}
+
+#[test]
+fn an_edit_adds_a_track_with_notes_as_one_step() {
+    // arrange
+    let (mut room, active, _) = with_delay();
+
+    // act
+    edit(&mut room, vec![organ(vec![note(0.0, 60)])]).unwrap();
+    let status = room.studio.status();
+    let added = room.studio.overview().tracks[1].clone();
+    let notes = room.studio.notes_in(added.id, 2, 1).unwrap().notes;
+    room.run(&[Command::Undo]);
+
+    // assert
+    assert_eq!((added.name.as_str(), added.sound), ("Ghost organ", Some(19)));
+    assert_eq!(notes, [note(0.0, 60)]);
+    assert_eq!(status.active_track, active, "the person stays on their track");
+    assert_eq!(status.ai_edit.as_deref(), Some("AI added the track Ghost organ."));
+    assert_eq!(room.studio.status().tracks.len(), 1);
+}
+
+#[test]
+fn an_edit_adds_drums_that_play_like_those_of_the_window() {
+    // arrange
+    let (mut room, _, by_hand) = with_drum_pattern();
+
+    // act
+    let (instrument, name, sound, notes) = (Instrument::Drums, None, None, Vec::new());
+    edit(&mut room, vec![Change::AddTrack { instrument, name, sound, bar: 1, notes }]).unwrap();
+
+    // assert
+    let added = room.studio.overview().tracks[2].drums.clone().unwrap().patterns[0].clone();
+    assert_eq!((added.bars, added.hits), (by_hand.bars, by_hand.hits));
+}
+
+#[test]
+fn an_edit_refuses_more_tracks_than_a_song_can_have() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+
+    // act
+    let result = edit(&mut room, vec![organ(Vec::new()); 16]);
+
+    // assert
+    assert!(result.is_err());
+    assert_eq!(room.studio.status().tracks.len(), 1);
+}
+
+#[test]
+fn an_edit_changes_the_sound_of_the_notes() {
+    // arrange
+    let (mut room, _, _) = with_delay();
+    edit(&mut room, vec![organ(vec![note(0.0, 60)])]).unwrap();
+    let track = room.studio.overview().tracks[1].id;
+
+    // act
+    edit(&mut room, vec![Change::SetSound { track, from: 19, to: 52 }]).unwrap();
+
+    // assert
+    assert_eq!(room.studio.overview().tracks[1].sound, Some(52));
+    assert_eq!(room.studio.notes_in(track, 2, 1).unwrap().notes, [note(0.0, 60)]);
+}

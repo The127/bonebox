@@ -23,8 +23,8 @@ To stop all AI tools, choose "Allow AI Tools" again.
 
 ## What an AI tool can do
 
-It can see the tracks, sections, effects, takes and drum patterns of the open song, and the
-track that you work on. You can say "this track".
+It can see the tracks, sections, effects, takes, MIDI notes and drum patterns of the open
+song, and the track that you work on. You can say "this track".
 
 It can change:
 
@@ -33,9 +33,11 @@ It can change:
 - drum patterns and kits
 - which take plays, and which clips are in the song
 - the names of sections, and the tempo
-- the key, by moving the MIDI notes of some bars up or down
+- the MIDI notes, like a new bass line, a second voice or another key
 
-It can't play, record, add tracks, write new MIDI notes or open another song. It can't hear the
+It can also add a track with its own sound and notes. You stay on your track.
+
+It can't play, record, remove tracks or open another song. It can't hear the
 song either, so tell it how a change sounds.
 
 ## Who decides
@@ -52,7 +54,7 @@ You do:
 ## Your song and your privacy
 
 bonebox itself sends nothing over the internet and opens no network port. But an AI tool may
-send what it sees to the company that runs it. That's the names and settings in your song, and
-never the recordings.
+send what it sees to the company that runs it. That's the names, settings and MIDI
+notes in your song, and never the recordings.
 
 Any program that runs under your user on this Mac can use the connection while it's allowed.

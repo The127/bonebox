@@ -24,6 +24,15 @@ pub type SharedStudio = Arc<Mutex<Option<Studio>>>;
 pub enum Request {
     /// Tells what is in the song and how it sounds.
     GetSong,
+    /// Tells the MIDI notes of some bars of a track.
+    GetNotes {
+        /// The id of the track.
+        track: u32,
+        /// The first bar. The first bar of the song is 1.
+        bar: u32,
+        /// How many bars.
+        bars: u32,
+    },
     /// Makes all of the changes or none.
     EditSong {
         /// They are made in this order.

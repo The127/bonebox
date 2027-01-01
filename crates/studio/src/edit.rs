@@ -4,18 +4,20 @@ use std::ops::Range;
 
 use bonebox_drums::Style;
 use bonebox_project::{
-    AmpModel, Beats, Drum, Effect, EffectKind, Groove, Hit, KitName, Settings, Song, Tempo, Track,
+    AmpModel, Beats, Drum, Effect, EffectKind, Groove, Hit, KitName, Note, Settings, Song, Tempo,
+    Track,
 };
 use serde::{Deserialize, Serialize};
 
-use crate::Refused;
-use crate::overview::name_of;
+use crate::overview::{name_of, sound_of};
 use crate::session::Session;
 use crate::studio::{
     MOST_BONESHAKERS, MOST_EFFECTS, bar_start, in_bars, in_pattern, in_pattern_bars, in_range,
     in_tempo_range, missing_marker, no_such_effect, no_such_pattern, no_such_track,
-    uses_boneshaker,
+    uses_boneshaker, with_new_track,
 };
+use crate::written::{notes_in, version_of};
+use crate::{Instrument, Refused, WrittenNote};
 
 /// Values are shown with one decimal, so `from` can be this far off.
 const ROUNDING: f64 = 0.051;
@@ -195,6 +197,49 @@ pub enum Change {
         /// The new name. An empty one takes the old one away.
         to: String,
     },
+    /// Replaces the MIDI notes that start in some bars. The app plays them where the track has
+    /// no recording. Drum tracks have patterns instead.
+    WriteNotes {
+        /// The id of the track.
+        track: u32,
+        /// The first bar. The first bar of the song is 1.
+        bar: u32,
+        /// How many bars.
+        bars: u32,
+        /// The `version` that `get_notes` showed for exactly these bars. It can only be left
+        /// out if there are no notes yet.
+        #[serde(default)]
+        from: Option<String>,
+        /// The new notes. None at all leaves the bars empty.
+        notes: Vec<WrittenNote>,
+    },
+    /// Adds a track below the others. Drums start with a rock beat under the whole song.
+    AddTrack {
+        /// What is played on it. For anything that isn't a guitar, a bass, a violin or a
+        /// voice, take keys and choose a sound.
+        instrument: Instrument,
+        /// What it's called. Without this it's named after the instrument.
+        #[serde(default)]
+        name: Option<String>,
+        /// The sound of its notes, as a General MIDI number from 0 to 127.
+        #[serde(default)]
+        sound: Option<u8>,
+        /// The bar from which the beats of `notes` are counted. The first bar is 1.
+        #[serde(default = "first_bar")]
+        bar: u32,
+        /// The MIDI notes that it starts with.
+        #[serde(default)]
+        notes: Vec<WrittenNote>,
+    },
+    /// Chooses the sound of the MIDI notes of a track.
+    SetSound {
+        /// The id of the track.
+        track: u32,
+        /// The sound now.
+        from: u8,
+        /// A General MIDI number from 0 to 127. 0 is a piano, 19 a church organ, 52 a choir.
+        to: u8,
+    },
     /// Moves the MIDI notes that start in some bars up or down, like for a key change. Drums
     /// and recordings have no MIDI notes, so they stay as they are.
     TransposeNotes {
@@ -216,14 +261,23 @@ pub enum Change {
     },
 }
 
+fn first_bar() -> u32 {
+    1
+}
+
 /// A copy of the song that takes the changes, so that the song itself gets all or none.
 pub(crate) struct Draft {
     pub(crate) song: Song,
     pub(crate) settings: BTreeMap<u32, Settings>,
+    /// Where the song ended before the changes.
+    end: Beats,
 }
 
 /// What the changes are about, for the person at the window.
 pub(crate) fn describe(song: &Song, changes: &[Change]) -> String {
+    if let ([Change::AddTrack { .. }], Some(added)) = (changes, song.tracks.last()) {
+        return format!("AI added the track {}.", added.name);
+    }
     let mut things: Vec<String> = Vec::new();
     for change in changes {
         let thing = change.thing(song);
@@ -239,10 +293,13 @@ pub(crate) fn describe(song: &Song, changes: &[Change]) -> String {
 }
 
 impl Change {
-    /// The track whose notes it moves. An overview doesn't show the notes.
+    /// The track whose notes it changes. An overview doesn't show the notes.
     #[must_use]
-    pub fn transposed_track(&self) -> Option<u32> {
-        if let Self::TransposeNotes { track, .. } = *self { Some(track) } else { None }
+    pub fn track_with_new_notes(&self) -> Option<u32> {
+        match *self {
+            Self::TransposeNotes { track, .. } | Self::WriteNotes { track, .. } => Some(track),
+            _ => None,
+        }
     }
 
     /// The song is the one after the changes, except for what they took out.
@@ -279,7 +336,11 @@ impl Change {
             Self::ChooseTake { .. } => "which take plays".to_owned(),
             Self::RemoveClip { .. } => "the clips".to_owned(),
             Self::NameSection { .. } => "the sections".to_owned(),
-            Self::TransposeNotes { track, .. } => on("the MIDI notes", track),
+            Self::TransposeNotes { track, .. } | Self::WriteNotes { track, .. } => {
+                on("the MIDI notes", track)
+            }
+            Self::AddTrack { .. } => "the tracks".to_owned(),
+            Self::SetSound { track, .. } => on("the sound of the notes", track),
             Self::SetTempo { .. } => "the tempo".to_owned(),
         }
     }
@@ -295,7 +356,7 @@ impl Draft {
         let song = Song::clone(session.song());
         let boneshakers = count_boneshakers(&song);
         let settings = session.all_settings();
-        let mut draft = Self { song, settings: settings.clone() };
+        let mut draft = Self { song, settings: settings.clone(), end: session.end() };
         for (index, change) in changes.iter().enumerate() {
             draft.apply(change).map_err(|refused| {
                 Refused::because(format!("Change {}: {refused} Nothing was changed.", index + 1))
@@ -330,6 +391,7 @@ impl Draft {
         Ok(())
     }
 
+    #[expect(clippy::too_many_lines, reason = "it's a list of all changes")]
     fn apply(&mut self, change: &Change) -> Result<(), Refused> {
         match *change {
             Change::SetVolume { track, from, to } => {
@@ -413,6 +475,21 @@ impl Draft {
                 let named = self.song.with_marker_named(number, to);
                 self.song = named.ok_or_else(|| missing_marker(number))?;
             }
+            Change::WriteNotes { track, bar, bars, ref from, ref notes } => {
+                self.write_notes(track, &place_of(bar, bars)?, from.as_deref(), notes)?;
+            }
+            Change::AddTrack { instrument, ref name, sound, bar, ref notes } => {
+                let track = self.add_track(instrument, name.as_deref(), sound)?;
+                if !notes.is_empty() {
+                    let bars = (LAST_BAR + 1).saturating_sub(bar);
+                    self.write_notes(track, &place_of(bar, bars)?, None, notes)?;
+                }
+            }
+            Change::SetSound { track, from, to } => {
+                let now = sound_of(self.track(track)?);
+                same("The sound", now.into(), from.into())?;
+                self.set_sound(track, to)?;
+            }
             Change::TransposeNotes { track, bar, bars, semitones } => {
                 self.transpose(track, bar, bars, semitones)?;
             }
@@ -422,6 +499,65 @@ impl Draft {
             }
         }
         Ok(())
+    }
+
+    fn add_track(
+        &mut self,
+        instrument: Instrument,
+        name: Option<&str>,
+        sound: Option<u8>,
+    ) -> Result<u32, Refused> {
+        let (song, track) = with_new_track(&self.song, instrument, self.end)?;
+        let name = name.map(str::trim).filter(|name| !name.is_empty());
+        let named = name.and_then(|name| song.with_track_name(track, name));
+        self.song = named.unwrap_or(song);
+        if let Some(sound) = sound {
+            self.set_sound(track, sound)?;
+        }
+        Ok(track)
+    }
+
+    fn write_notes(
+        &mut self,
+        track: u32,
+        place: &Range<Beats>,
+        from: Option<&str>,
+        new: &[WrittenNote],
+    ) -> Result<(), Refused> {
+        let now = self.pitched_track(track)?;
+        let nothing = version_of([].iter());
+        if version_of(notes_in(now, place)) != from.unwrap_or(&nothing) {
+            return Err(Refused::because(
+                "These bars have other notes now. Look at them with get_notes first.",
+            ));
+        }
+        let program = now.program;
+        let others = now.notes.iter().filter(|note| !place.contains(&note.at)).copied();
+        let mut notes: Vec<Note> = others.collect();
+        for note in new {
+            notes.push(note.to_note(place)?);
+        }
+        notes.sort_by(|a, b| a.at.0.total_cmp(&b.at.0).then(a.pitch.cmp(&b.pitch)));
+        self.song = self.song.with_notes(track, notes, program).ok_or_else(no_such_track)?;
+        Ok(())
+    }
+
+    fn set_sound(&mut self, track: u32, sound: u8) -> Result<(), Refused> {
+        if sound > 127 {
+            return Err(Refused::because("A sound is a number from 0 to 127."));
+        }
+        let notes = self.pitched_track(track)?.notes.to_vec();
+        let changed = self.song.with_notes(track, notes, Some(sound));
+        self.song = changed.ok_or_else(no_such_track)?;
+        Ok(())
+    }
+
+    fn pitched_track(&self, track: u32) -> Result<&Track, Refused> {
+        let found = self.track(track)?;
+        if found.drums.is_some() {
+            return Err(Refused::because("A drum track has patterns and no MIDI notes."));
+        }
+        Ok(found)
     }
 
     fn transpose(&mut self, track: u32, bar: u32, bars: u32, semitones: i8) -> Result<(), Refused> {
@@ -519,7 +655,7 @@ fn still<V: Into<f64> + Display + Copy>(what: &str, now: V, seen: V) -> Result<(
 }
 
 /// Where some bars are in the song. The first bar is 1.
-fn place_of(bar: u32, bars: u32) -> Result<Range<Beats>, Refused> {
+pub(crate) fn place_of(bar: u32, bars: u32) -> Result<Range<Beats>, Refused> {
     let first = bar.checked_sub(1).ok_or_else(|| Refused::because("The first bar is 1."))?;
     let end = first.saturating_add(bars);
     if end > LAST_BAR {

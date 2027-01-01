@@ -27,6 +27,16 @@ struct EditSong {
     changes: Vec<Change>,
 }
 
+#[derive(Debug, Deserialize, JsonSchema)]
+struct GetNotes {
+    /// The id of the track.
+    track: u32,
+    /// The first bar. The first bar of the song is 1.
+    bar: u32,
+    /// How many bars. A section at a time is a good size.
+    bars: u32,
+}
+
 #[tool_router]
 impl Helper {
     #[tool(
@@ -39,6 +49,22 @@ impl Helper {
     )]
     async fn get_song(&self) -> CallToolResult {
         self.pass_on(Request::GetSong).await
+    }
+
+    #[tool(
+        description = "Shows the MIDI notes of one track for some bars. Call it before you write \
+            or replace notes, also for the other tracks, so that new notes fit their key, chords \
+            and rhythm. `version` is what `write_notes` needs as `from`, for exactly the same \
+            bars. `open_strings` are the pitches of a guitar, bass or violin, and nothing below \
+            the lowest one can be played on it. A track with recordings can have no notes, \
+            because the app doesn't know what was played.",
+        annotations(title = "Look at the notes", read_only_hint = true, open_world_hint = false)
+    )]
+    async fn get_notes(
+        &self,
+        Parameters(GetNotes { track, bar, bars }): Parameters<GetNotes>,
+    ) -> CallToolResult {
+        self.pass_on(Request::GetNotes { track, bar, bars }).await
     }
 
     #[tool(
@@ -85,7 +111,8 @@ impl Helper {
     instructions = "Bonebox is a multitrack recorder for guitar, bass, voice, drums and MIDI. Use \
         these tools when somebody asks about the song that they have open, or wants to change its \
         sound: volume, distortion, amps, effects like reverb, delay, chorus or compressor, drum \
-        patterns, takes, sections, tempo, or the key of MIDI notes. They work on the song at the same time and hear \
+        patterns, takes, sections, tempo, or wants \
+        new tracks or MIDI notes, like a bass line, a second voice or another key. They work on the song at the same time and hear \
         every edit at once. You can't hear it, so make small changes, say what you did and ask \
         how it sounds. You can't play, record or open songs. If they don't like an edit, they can \
         undo it in Bonebox."

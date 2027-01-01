@@ -108,23 +108,27 @@ fn answer(mut stream: &UnixStream, is_open: &AtomicBool, studio: &SharedStudio) 
 fn reply_to(request: Request, studio: &mut Studio) -> Reply {
     match request {
         Request::GetSong => done(&studio.overview()),
+        Request::GetNotes { track, bar, bars } => match studio.notes_in(track, bar, bars) {
+            Ok(notes) => done(&notes),
+            Err(reason) => refused(reason.to_string()),
+        },
         Request::EditSong { changes } => {
             let before = studio.overview();
-            let transposed: Vec<u32> =
-                changes.iter().filter_map(Change::transposed_track).collect();
+            let with_new_notes: Vec<u32> =
+                changes.iter().filter_map(Change::track_with_new_notes).collect();
             match studio.execute(Command::EditSong { changes }) {
-                Ok(()) => done(&edited(&before, studio.overview(), &transposed)),
+                Ok(()) => done(&edited(&before, studio.overview(), &with_new_notes)),
                 Err(reason) => refused(reason.to_string()),
             }
         }
     }
 }
 
-fn edited(before: &Overview, now: Overview, transposed: &[u32]) -> Edited {
+fn edited(before: &Overview, now: Overview, with_new_notes: &[u32]) -> Edited {
     let changed = now
         .tracks
         .into_iter()
-        .filter(|track| transposed.contains(&track.id) || !before.tracks.contains(track));
+        .filter(|track| with_new_notes.contains(&track.id) || !before.tracks.contains(track));
     Edited { tempo: now.tempo, changed_tracks: changed.collect() }
 }
 

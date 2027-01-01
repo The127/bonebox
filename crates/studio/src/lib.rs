@@ -20,6 +20,7 @@ mod status;
 mod studio;
 mod tuner;
 mod writer;
+mod written;
 
 pub use bonebox_drums::Style;
 pub use bonebox_export::Format;
@@ -40,3 +41,4 @@ pub use status::{
 };
 pub use studio::Studio;
 pub use tuner::{Heard, StringStatus, TunerStatus};
+pub use written::{NotesOverview, WrittenNote};

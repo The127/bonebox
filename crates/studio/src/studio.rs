@@ -21,6 +21,7 @@ use crate::player::{self, Player};
 use crate::session::{Session, Slider};
 use crate::tuner::Tuner;
 use crate::writer::Writer;
+use crate::written::{self, NotesOverview, WrittenNote};
 use crate::{
     Activity, Change, Clock, Command, EffectStatus, ExportWhat, Format, Instrument, KnobStatus,
     NotesView, Overview, Refused, SectionOverview, Settings, SongView, Status, SystemClock,
@@ -465,6 +466,22 @@ impl<C: Clock> Studio<C> {
         }
     }
 
+    /// The notes of some bars of a track, for an AI. The first bar is 1.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the track or the bars don't exist.
+    pub fn notes_in(&self, track: u32, bar: u32, bars: u32) -> Result<NotesOverview, Refused> {
+        let place = edit::place_of(bar, bars)?;
+        let found = self.session.song().track(track).ok_or_else(no_such_track)?;
+        let notes = || written::notes_in(found, &place);
+        Ok(NotesOverview {
+            version: written::version_of(notes()),
+            open_strings: found.instrument.strings(self.session.settings(track).tuning),
+            notes: notes().map(|note| WrittenNote::of(note, place.start)).collect(),
+        })
+    }
+
     /// What there is to play on each track. Only ask when its revision changed.
     #[must_use]
     pub fn notes(&self) -> NotesView {
@@ -772,15 +789,8 @@ impl<C: Clock> Studio<C> {
 
     fn add_track(&mut self, instrument: Instrument) -> Result<(), Refused> {
         self.not_while_recording()?;
-        if self.session.song().tracks.len() == MAX_TRACKS {
-            return Err(Refused(format!("A song has {MAX_TRACKS} tracks at most.")));
-        }
-        let (mut song, track) = self.session.song().with_track(instrument);
-        if instrument == Instrument::Drums {
-            let bars = bar_at(self.session.end() + Beats(Beats::PER_BAR.0 - 0.01)).max(4);
-            let with_beat = song.with_groove(track, Beats(0.0), bars, Style::Rock.pattern());
-            song = with_beat.map_or(song, |(song, _)| song);
-        }
+        let end = self.session.end();
+        let (song, track) = with_new_track(self.session.song(), instrument, end)?;
         self.change_song(song)?;
         self.choose_track(track)
     }
@@ -1412,6 +1422,24 @@ impl<C: Clock> Drop for Studio<C> {
         let _ = self.stop();
         let _ = self.session.save();
     }
+}
+
+/// Drums start with a beat under the whole song. Returns the id of the track too.
+pub(crate) fn with_new_track(
+    song: &Song,
+    instrument: Instrument,
+    end: Beats,
+) -> Result<(Song, u32), Refused> {
+    if song.tracks.len() >= MAX_TRACKS {
+        return Err(Refused(format!("A song has {MAX_TRACKS} tracks at most.")));
+    }
+    let (mut song, track) = song.with_track(instrument);
+    if instrument == Instrument::Drums {
+        let bars = bar_at(end + Beats(Beats::PER_BAR.0 - 0.01)).max(4);
+        let with_beat = song.with_groove(track, Beats(0.0), bars, Style::Rock.pattern());
+        song = with_beat.map_or(song, |(song, _)| song);
+    }
+    Ok((song, track))
 }
 
 pub(crate) fn uses_boneshaker(track: &Track) -> bool {
