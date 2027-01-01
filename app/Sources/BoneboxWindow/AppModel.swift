@@ -55,6 +55,11 @@ package final class AppModel {
     private(set) var readsSheet: Set<Instrument>
     /// Whether the timeline follows the song. It stops when you scroll yourself.
     private(set) var follows = true
+    /// How much earlier than their sound the notes in Perform reach the line. Your eyes and
+    /// the screen take a while too, and nothing can measure that.
+    private(set) var notesEarlierMs: Double
+    static let mostTimingMs = -300.0...300.0
+    var showsTiming = false
     var typedTempo = ""
     private(set) var taps = TapTempo()
     var pointsPerBeat = 28.0
@@ -65,12 +70,14 @@ package final class AppModel {
     @ObservationIgnored private var refreshed = Date.now
     @ObservationIgnored private var levels: [Float] = [0, 0]
     private static let readsSheetKey = "readsSheet"
+    private static let notesEarlierKey = "notesEarlierMs"
     @ObservationIgnored private var tapping: Task<Void, Never>?
     @ObservationIgnored private var pointsPerBeatBeforeZoom: Double?
 
     package init(library: URL) {
         let saved = UserDefaults.standard.stringArray(forKey: Self.readsSheetKey)
         readsSheet = Set(saved?.compactMap(Instrument.init) ?? [.voice])
+        notesEarlierMs = UserDefaults.standard.double(forKey: Self.notesEarlierKey)
         do {
             studio = try Studio(library: library)
         } catch {
@@ -125,6 +132,25 @@ package final class AppModel {
         guard let status, status.activity != .stopped else { return beat }
         let since = min(max(date.timeIntervalSince(refreshed), 0), 0.1)
         return beat + since * status.tempo / 60
+    }
+
+    /// The beat to play now, which is what Perform shows.
+    func beatToPlay(at date: Date) -> Double { beat(at: date) + beatsEarlier }
+    var beatToPlay: Double { beat + beatsEarlier }
+
+    private var beatsEarlier: Double {
+        guard let status, status.activity != .stopped else { return 0 }
+        return notesEarlierMs / 1_000 * status.tempo / 60
+    }
+
+    var timing: String {
+        let ms = Int(abs(notesEarlierMs))
+        return ms == 0 ? "With the sound" : "\(ms) ms \(notesEarlierMs > 0 ? "earlier" : "later")"
+    }
+
+    func setNotesEarlier(ms: Double) {
+        notesEarlierMs = ms
+        UserDefaults.standard.set(ms, forKey: Self.notesEarlierKey)
     }
 
     /// Whether there is anything to hear or to play.
@@ -374,7 +400,7 @@ package final class AppModel {
 
     private var hasPopover: Bool {
         showsTempo || showsRename || asksForInstrument || showsExport || showsSnapshots
-            || namedMarker != nil || asksForEffect
+            || namedMarker != nil || asksForEffect || showsTiming
     }
 
     func toggleSheet(for instrument: Instrument) {
@@ -401,7 +427,7 @@ package final class AppModel {
     private func stepBack() -> Bool {
         if hasPopover {
             (namedMarker, showsSnapshots) = (nil, false)
-            (showsTempo, showsRename) = (false, false)
+            (showsTempo, showsRename, showsTiming) = (false, false, false)
             (asksForInstrument, showsExport, asksForEffect) = (false, false, false)
         } else if let export = status?.export, export.state != .running {
             send(.endExport)

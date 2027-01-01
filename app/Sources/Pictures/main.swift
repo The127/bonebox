@@ -140,6 +140,8 @@ func show() {
     model.room = .perform
     play(beat: 70.5)
     window("play", model)
+    window("play-small", model, isSmall: true)
+    picture("timing", of: TimingPopover(model: model).preferredColorScheme(.dark))
     play(beat: 70.5) { ($0.activity, $0.capturableSeconds) = (.recording, nil) }
     window("record", model)
     play(beat: 61.2) { ($0.activity, $0.capturableSeconds) = (.countingIn, nil) }

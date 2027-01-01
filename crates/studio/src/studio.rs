@@ -366,7 +366,7 @@ impl<C: Clock> Studio<C> {
         self.listen_to_strings();
 
         let song = self.session.song();
-        let position = self.player.as_ref().and_then(|player| player.deck().position());
+        let position = self.position_you_hear();
         let beat = match (&self.running, position) {
             (Some(_), Some(position)) => song.tempo.to_beats(position, self.sample_rate()).0,
             _ => bar_start(self.playhead).0,
@@ -1109,9 +1109,26 @@ impl<C: Clock> Studio<C> {
         self.go_to(bar_at(start))
     }
 
+    /// The engine is always a little ahead, because the sound takes a while to your ears.
+    fn position_you_hear(&self) -> Option<i64> {
+        let map = &self.running.as_ref()?.map;
+        let player = self.player.as_ref()?;
+        let deck = player.deck();
+        let output_ms = player.delay().map_or(0.0, |delay| delay.output_ms);
+        #[expect(clippy::cast_possible_truncation, reason = "a short time")]
+        let on_the_way = (output_ms / 1_000.0 * deck.sample_rate()).round() as i64;
+        let position = deck.position()? - on_the_way;
+        let elapsed = deck.tape().end().saturating_sub(map.tape_start).cast_signed();
+        match &map.repeat {
+            Some(repeat) if position < repeat.start && elapsed >= repeat.end - map.from => {
+                Some(position + repeat.end - repeat.start)
+            }
+            _ => Some(position.max(map.from)),
+        }
+    }
+
     fn bar_you_hear(&self) -> Option<u32> {
-        let position = self.player.as_ref()?.deck().position()?;
-        self.running.as_ref()?;
+        let position = self.position_you_hear()?;
         Some(bar_at(self.session.song().tempo.to_beats(position, self.sample_rate())))
     }
 

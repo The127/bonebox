@@ -53,7 +53,7 @@ private struct BigCount: View {
     let model: AppModel
 
     var body: some View {
-        let place = SongPlace(beat: model.beat)
+        let place = SongPlace(beat: model.beatToPlay)
         VStack(spacing: 24) {
             Text("\(model.activity == .countingIn ? place.beatInBar : place.bar)")
                 .font(.stage(190))
@@ -73,7 +73,7 @@ private struct BigCount: View {
 
 /// Chooses whose notes you see and who plays them.
 private struct PerformBar: View {
-    let model: AppModel
+    @Bindable var model: AppModel
     let track: Status.Track?
 
     private var players: [Status.Track] {
@@ -114,6 +114,13 @@ private struct PerformBar: View {
                     ],
                     used: model.readsSheet.contains(track.instrument)
                 ) { _ in model.toggleSheet(for: track.instrument) }
+                Button("Timing") { model.showsTiming = true }
+                    .buttonStyle(BigButton())
+                    .fixedSize()
+                    .help("Moves the notes earlier or later. Now: \(model.timing)")
+                    .popover(isPresented: $model.showsTiming, arrowEdge: .bottom) {
+                        TimingPopover(model: model)
+                    }
                 OnOffButton(
                     "Focus", isOn: model.status?.focusedTrack == track.id,
                     help: "Lowers all other tracks by 12 dB (H)"
@@ -171,7 +178,7 @@ private struct WhatsNext: View {
         guard let here = model.section,
             let next = model.sections.first(where: { $0.bar > here.bar })
         else { return "Last section" }
-        let bars = Int((Double(next.bar) - model.beat / 4).rounded(.up))
+        let bars = Int((Double(next.bar) - model.beatToPlay / 4).rounded(.up))
         return "\(next.name) in \(bars) \(bars == 1 ? "bar" : "bars")"
     }
 }

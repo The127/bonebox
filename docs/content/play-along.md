@@ -17,6 +17,15 @@ Guitar, bass and violin show a tab. The numbers are frets, and for a violin they
 fingers. Other instruments show the names of the notes. Every instrument can switch to
 the score, and a voice starts with it.
 
+## Move the notes earlier or later
+
+A note reaches the line when you hear its beat. bonebox knows how long the sound takes to the
+speakers and waits for it. It doesn't know how long your screen and your eyes take.
+
+If you always play a little late, click "Timing" while the song plays and move the notes
+earlier. If you play early, move them later. This only changes what you see in Perform, and
+your recordings stay where they are.
+
 ## Choose what you hear
 
 - "MIDI playback" plays the notes of this track with the sounds of the app. Turn it off to

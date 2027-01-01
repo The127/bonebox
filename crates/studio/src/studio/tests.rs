@@ -527,6 +527,48 @@ fn the_speakers_change_their_rate_for_the_song_that_you_open() {
 }
 
 #[test]
+fn the_beat_is_the_one_that_you_hear() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    room.run(&[Command::Play]);
+    room.wait_until(|status| status.beat > 1.0);
+
+    // act
+    let beat = room.studio.status().beat;
+
+    // assert
+    let computed = room.studio.playing().unwrap().deck().position().unwrap();
+    let heard = Tempo(240.0).to_beats(computed - DELAY.cast_signed() as i64, RATE).0;
+    assert!((beat - heard).abs() < 0.001, "it says {beat} and you hear {heard}");
+}
+
+#[test]
+fn a_loop_starts_over_when_you_hear_it_start_over() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    room.run(&[Command::SetPlayhead { bar: 1 }, Command::SetLoop { bars: Some(1) }]);
+    room.run(&[Command::Play]);
+    let first = room.studio.status().beat;
+
+    // act
+    let computed = |room: &Room| room.studio.playing().unwrap().deck().position().unwrap();
+    while computed(&room) < 90_000 {
+        room.listen_for(0.001);
+    }
+    while computed(&room) > 90_000 {
+        room.listen_for(0.001);
+    }
+    let jumped = room.studio.status().beat;
+    room.listen_for(0.03);
+    let later = room.studio.status().beat;
+
+    // assert
+    assert_eq!(first, 4.0);
+    assert!((7.9..8.0).contains(&jumped), "you still hear the end, but it says {jumped}");
+    assert!((4.0..4.1).contains(&later), "you hear the start, but it says {later}");
+}
+
+#[test]
 fn nothing_can_change_the_song_while_recording() {
     // arrange
     let mut room = Room::new(Plays::Tone);
@@ -917,9 +959,8 @@ fn keys_that_you_play_are_recorded_as_notes() {
 
     // assert
     let notes = notes_of(&room, track);
-    let on_the_way = DELAY as f64 / RATE * 4.0;
     assert_eq!(notes.len(), 1);
-    assert!((notes[0].at.0 - (pressed - on_the_way)).abs() < 1e-6, "it's where you heard it");
+    assert!((notes[0].at.0 - pressed).abs() < 1e-6, "it's where you heard it");
     assert!((notes[0].length.0 - (released - pressed)).abs() < 1e-6);
     room.run(&[Command::Undo]);
     assert_eq!(notes_of(&room, track), [], "one step back takes the recording away");

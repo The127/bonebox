@@ -16,8 +16,8 @@ The surprise is the speakers. For the ones in a MacBook Air, macOS reports about
 Headphones with a cable avoid that part, so they're the easiest way to lower the latency.
 
 Bluetooth is the opposite. It packs the sound, sends it and unpacks it, and that takes so
-long that nobody can play to it. That's why bonebox refuses it instead of letting you
-wonder why you can't keep time.
+long that nobody can play a guitar through it. That's why bonebox refuses it while an audio
+interface is connected, instead of letting you wonder why you can't keep time.
 
 ## Why your recordings are still in time
 
@@ -26,6 +26,12 @@ when your note arrived, every recording would sit a little behind the drums.
 
 bonebox knows the latency, so it moves each recording back by exactly that much. It ends up
 where you heard yourself play it. The same is true for MIDI from the computer keyboard.
+
+## Why the screen waits for the sound
+
+The app computes the sound before you hear it. If the screen showed that moment, every note
+would reach the line too early. bonebox holds the beat on the screen back until its sound
+comes out of the speakers. In Perform, you can [move the notes](play-along.md) on top of that.
 
 ## How sure the number is
 

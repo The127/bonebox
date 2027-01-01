@@ -28,7 +28,7 @@ struct PlayAlongView: View {
     var body: some View {
         TimelineView(.animation(paused: model.activity == .stopped)) { time in
             Canvas { context, size in
-                let beat = model.beat(at: time.date)
+                let beat = model.beatToPlay(at: time.date)
                 drawBars(in: context, size: size, beat: beat)
                 if isSheet {
                     let music = SheetMusic(

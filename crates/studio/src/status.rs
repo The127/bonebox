@@ -19,7 +19,7 @@ pub struct Status {
     pub revision: u64,
     /// What the song is doing.
     pub activity: Activity,
-    /// Where the song is, in beats. Negative during the count-in at the start.
+    /// Where the song is that you hear, in beats. Negative during the count-in at the start.
     pub beat: f64,
     /// The bar where playing and recording start.
     pub playhead_bar: u32,
