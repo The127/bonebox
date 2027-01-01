@@ -2175,3 +2175,17 @@ fn an_edit_says_when_there_are_no_notes_to_move() {
     // assert
     assert!(refused.contains("no MIDI notes"), "{refused}");
 }
+
+#[test]
+fn an_edit_never_makes_a_song_endless() {
+    // arrange
+    let (mut room, track, before) = with_drum_pattern();
+
+    // act
+    let far = Change::AddPattern { track, bar: 1_000_000, bars: 1, style: Style::Rock };
+    let refused = edit(&mut room, vec![far]).unwrap_err().to_string();
+
+    // assert
+    assert!(refused.contains("first 500 bars"), "{refused}");
+    assert_eq!(patterns(&room), [before]);
+}

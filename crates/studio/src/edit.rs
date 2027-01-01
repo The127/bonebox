@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::fmt::Display;
+use std::ops::Range;
 
 use bonebox_drums::Style;
 use bonebox_project::{
@@ -21,6 +22,8 @@ const ROUNDING: f64 = 0.051;
 /// How far one edit can turn up the volume or the gain. Somebody may wear headphones.
 const MOST_LOUDER: f32 = 2.0;
 const MOST_SEMITONES: i8 = 24;
+/// The app keeps the sound of a whole drum track in memory, so a song can't be endless.
+const LAST_BAR: u32 = 500;
 
 /// One part of an edit. `from` is the value that the AI saw. If somebody turned the knob
 /// since then, the edit is refused and their value stays.
@@ -366,12 +369,9 @@ impl Draft {
                 self.set_hit(pattern, Hit { drum, at: Beats(beat), strength: to }, from)?;
             }
             Change::AddPattern { track, bar, bars, style } => {
-                let Some(bar) = bar.checked_sub(1) else {
-                    return Err(Refused::because("The first bar is 1."));
-                };
+                let start = place_of(bar, bars)?.start;
                 let refused =
                     || Refused::because("There is a pattern already, or this isn't a drum track.");
-                let start = bar_start(bar);
                 let added = self.song.with_groove(track, start, in_bars(bars)?, style.pattern());
                 (self.song, _) = added.ok_or_else(refused)?;
             }
@@ -425,16 +425,15 @@ impl Draft {
     }
 
     fn transpose(&mut self, track: u32, bar: u32, bars: u32, semitones: i8) -> Result<(), Refused> {
-        let first = bar.checked_sub(1).ok_or_else(|| Refused::because("The first bar is 1."))?;
+        let place = place_of(bar, bars)?;
         if !(-MOST_SEMITONES..=MOST_SEMITONES).contains(&semitones) {
             let reason = format!("Notes can move by {MOST_SEMITONES} semitones at most.");
             return Err(Refused::because(reason));
         }
-        let (start, end) = (bar_start(first), bar_start(first.saturating_add(bars)));
         let now = self.track(track)?;
         let (program, mut notes) = (now.program, now.notes.to_vec());
         let mut moved = 0;
-        for note in notes.iter_mut().filter(|note| note.at >= start && note.at < end) {
+        for note in notes.iter_mut().filter(|note| place.contains(&note.at)) {
             let pitch = note.pitch.checked_add_signed(semitones).filter(|pitch| *pitch <= 127);
             let too_far = || Refused::because("Some notes would be too low or too high for MIDI.");
             note.pitch = pitch.ok_or_else(too_far)?;
@@ -517,6 +516,16 @@ fn still<V: Into<f64> + Display + Copy>(what: &str, now: V, seen: V) -> Result<(
     }
     let now = (now.into() * 10.0).round() / 10.0;
     Err(Refused::because(format!("{what} is {now} now, and not {seen}.")))
+}
+
+/// Where some bars are in the song. The first bar is 1.
+fn place_of(bar: u32, bars: u32) -> Result<Range<Beats>, Refused> {
+    let first = bar.checked_sub(1).ok_or_else(|| Refused::because("The first bar is 1."))?;
+    let end = first.saturating_add(bars);
+    if end > LAST_BAR {
+        return Err(Refused::because(format!("An edit can only reach the first {LAST_BAR} bars.")));
+    }
+    Ok(bar_start(first)..bar_start(end))
 }
 
 fn same(what: &str, now: u32, seen: u32) -> Result<(), Refused> {
