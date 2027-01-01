@@ -22,20 +22,20 @@ pub struct Overview {
     pub playhead_bar: u32,
     /// The id of the track that the person works on.
     pub active_track: u32,
-    /// The parts of the song, like a verse.
-    pub sections: Vec<SectionOverview>,
+    /// Where each part of the song starts, like a verse. It goes on until the next marker.
+    pub section_markers: Vec<SectionMarkerOverview>,
     /// The tracks from top to bottom.
     pub tracks: Vec<TrackOverview>,
 }
 
-/// A part of the song.
+/// The start of a part of the song.
 #[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct SectionOverview {
+pub struct SectionMarkerOverview {
     /// Its number, from 1 to 20.
     pub number: u8,
     /// What it's called.
     pub name: Option<String>,
-    /// The bar where it starts.
+    /// The bar where the part starts.
     pub bar: u32,
 }
 

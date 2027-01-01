@@ -4,12 +4,12 @@ use std::ops::Range;
 
 use bonebox_drums::Style;
 use bonebox_project::{
-    AmpModel, Beats, Drum, Effect, EffectKind, Groove, Hit, KitName, Note, Settings, Song, Tempo,
-    Track,
+    AmpModel, Beats, Drum, Effect, EffectKind, Groove, Hit, KitName, Marker, Note, Settings, Song,
+    Tempo, Track,
 };
 use serde::{Deserialize, Serialize};
 
-use crate::overview::{name_of, sound_of};
+use crate::overview::{bar_of, name_of, sound_of};
 use crate::session::Session;
 use crate::studio::{
     MOST_BONESHAKERS, MOST_EFFECTS, bar_start, in_bars, in_pattern, in_pattern_bars, in_range,
@@ -188,8 +188,24 @@ pub enum Change {
         /// The id of the clip or the pattern.
         clip: u32,
     },
-    /// Names a section.
-    NameSection {
+    /// Sets a section marker at a bar. The section goes on until the next marker.
+    AddSectionMarker {
+        /// The bar where it starts. The first bar is 1.
+        bar: u32,
+        /// What it's called, like "Chorus".
+        #[serde(default)]
+        name: Option<String>,
+    },
+    /// Takes only a section marker away, so that the section before goes on. Everything that
+    /// is played there stays.
+    RemoveSectionMarker {
+        /// Its number, from 1 to 20.
+        number: u8,
+        /// The bar where it starts now.
+        bar: u32,
+    },
+    /// Names a section marker.
+    NameSectionMarker {
         /// Its number, from 1 to 20.
         number: u8,
         /// The name now, if it has one.
@@ -335,7 +351,9 @@ impl Change {
             Self::SetKit { track, .. } => on("the kit", track),
             Self::ChooseTake { .. } => "which take plays".to_owned(),
             Self::RemoveClip { .. } => "the clips".to_owned(),
-            Self::NameSection { .. } => "the sections".to_owned(),
+            Self::AddSectionMarker { .. }
+            | Self::RemoveSectionMarker { .. }
+            | Self::NameSectionMarker { .. } => "the sections".to_owned(),
             Self::TransposeNotes { track, .. } | Self::WriteNotes { track, .. } => {
                 on("the MIDI notes", track)
             }
@@ -466,11 +484,18 @@ impl Draft {
             Change::RemoveClip { clip } => {
                 self.song = self.song.without_clip(clip).ok_or_else(no_such_clip)?;
             }
-            Change::NameSection { number, ref from, ref to } => {
-                let mut markers = self.song.markers.iter();
-                let marker = markers.find(|marker| marker.number == number);
-                if marker.ok_or_else(|| missing_marker(number))?.name != *from {
-                    return Err(Refused::because("The section has another name now."));
+            Change::AddSectionMarker { bar, ref name } => {
+                self.add_section_marker(bar, name.as_deref())?;
+            }
+            Change::RemoveSectionMarker { number, bar } => {
+                let start = self.section_marker(number)?.start;
+                same("The bar of the section marker", bar_of(start), bar)?;
+                let removed = self.song.with_marker_toggled(start);
+                self.song = removed.ok_or_else(|| missing_marker(number))?;
+            }
+            Change::NameSectionMarker { number, ref from, ref to } => {
+                if self.section_marker(number)?.name != *from {
+                    return Err(Refused::because("The section marker has another name now."));
                 }
                 let named = self.song.with_marker_named(number, to);
                 self.song = named.ok_or_else(|| missing_marker(number))?;
@@ -499,6 +524,27 @@ impl Draft {
             }
         }
         Ok(())
+    }
+
+    fn add_section_marker(&mut self, bar: u32, name: Option<&str>) -> Result<(), Refused> {
+        let start = place_of(bar, 1)?.start;
+        let at_start = |song: &Song| song.markers.iter().find(|m| m.start == start).cloned();
+        if let Some(other) = at_start(&self.song) {
+            let reason = format!("The section marker {} is there already.", other.number);
+            return Err(Refused::because(reason));
+        }
+        let too_many = || Refused::because("A song has 20 section markers at most.");
+        self.song = self.song.with_marker_toggled(start).ok_or_else(too_many)?;
+        if let (Some(name), Some(added)) = (name, at_start(&self.song)) {
+            let named = self.song.with_marker_named(added.number, name);
+            self.song = named.ok_or_else(|| missing_marker(added.number))?;
+        }
+        Ok(())
+    }
+
+    fn section_marker(&self, number: u8) -> Result<&Marker, Refused> {
+        let found = self.song.markers.iter().find(|marker| marker.number == number);
+        found.ok_or_else(|| missing_marker(number))
     }
 
     fn add_track(

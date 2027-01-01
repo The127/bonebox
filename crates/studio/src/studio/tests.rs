@@ -1857,7 +1857,7 @@ fn an_overview_has_the_names_and_bars_of_the_window() {
     let overview = room.studio.overview();
 
     // assert
-    let chorus = &overview.sections[2];
+    let chorus = &overview.section_markers[2];
     let marker = room.studio.song().markers[2].beat;
     assert_eq!((overview.playhead_bar, chorus.name.as_deref()), (5, Some("Chorus")));
     assert_eq!(f64::from(chorus.bar - 1) * 4.0, marker);
@@ -2045,12 +2045,12 @@ fn an_edit_names_a_section() {
     room.run(&[Command::ToggleMarker]);
 
     // act
-    let change = Change::NameSection { number: 1, from: None, to: "Intro".to_owned() };
+    let change = Change::NameSectionMarker { number: 1, from: None, to: "Intro".to_owned() };
     edit(&mut room, vec![change.clone()]).unwrap();
     let again = edit(&mut room, vec![change]);
 
     // assert
-    assert_eq!(room.studio.overview().sections[0].name.as_deref(), Some("Intro"));
+    assert_eq!(room.studio.overview().section_markers[0].name.as_deref(), Some("Intro"));
     assert!(again.is_err(), "it has another name meanwhile");
 }
 
@@ -2351,4 +2351,70 @@ fn an_edit_changes_the_sound_of_the_notes() {
     // assert
     assert_eq!(room.studio.overview().tracks[1].sound, Some(52));
     assert_eq!(room.studio.notes_in(track, 2, 1).unwrap().notes, [note(0.0, 60)]);
+}
+
+fn section_markers(room: &Room) -> Vec<(u8, u32, Option<String>)> {
+    let markers = room.studio.overview().section_markers;
+    markers.into_iter().map(|marker| (marker.number, marker.bar, marker.name)).collect()
+}
+
+fn add_section_marker(bar: u32, name: &str) -> Change {
+    Change::AddSectionMarker { bar, name: Some(name.to_owned()) }
+}
+
+#[test]
+fn an_edit_adds_sections_as_one_step() {
+    // arrange
+    let (mut room, _, _) = with_delay();
+
+    // act
+    edit(&mut room, vec![add_section_marker(1, "Intro"), add_section_marker(5, "Verse")]).unwrap();
+    let added = section_markers(&room);
+    room.run(&[Command::Undo]);
+
+    // assert
+    assert_eq!(added, [(1, 1, Some("Intro".to_owned())), (2, 5, Some("Verse".to_owned()))]);
+    assert_eq!(section_markers(&room), []);
+}
+
+#[test]
+fn an_edit_never_replaces_a_section_that_is_there() {
+    // arrange
+    let (mut room, _, _) = with_delay();
+    edit(&mut room, vec![add_section_marker(5, "Mine")]).unwrap();
+
+    // act
+    let refused = edit(&mut room, vec![add_section_marker(5, "Chorus")]).unwrap_err().to_string();
+
+    // assert
+    assert!(refused.contains("section marker 1 is there already"), "{refused}");
+    assert_eq!(section_markers(&room), [(1, 5, Some("Mine".to_owned()))]);
+}
+
+#[test]
+fn an_edit_refuses_more_sections_than_a_song_can_have() {
+    // arrange
+    let (mut room, _, _) = with_delay();
+
+    // act
+    let result = edit(&mut room, (1..=21).map(|bar| add_section_marker(bar, "Part")).collect());
+
+    // assert
+    assert!(result.is_err());
+    assert_eq!(section_markers(&room), []);
+}
+
+#[test]
+fn an_edit_removes_a_section_only_where_it_was_seen() {
+    // arrange
+    let (mut room, _, _) = with_delay();
+    edit(&mut room, vec![add_section_marker(1, "Intro"), add_section_marker(5, "Verse")]).unwrap();
+
+    // act
+    let moved_meanwhile = edit(&mut room, vec![Change::RemoveSectionMarker { number: 2, bar: 9 }]);
+    edit(&mut room, vec![Change::RemoveSectionMarker { number: 2, bar: 5 }]).unwrap();
+
+    // assert
+    assert!(moved_meanwhile.is_err());
+    assert_eq!(section_markers(&room), [(1, 1, Some("Intro".to_owned()))]);
 }

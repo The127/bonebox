@@ -31,7 +31,7 @@ pub use clock::{Clock, SystemClock};
 pub use command::{Command, ExportWhat, Refused};
 pub use edit::Change;
 pub use overview::{
-    ClipOverview, DrumsOverview, EffectOverview, Overview, PatternOverview, SectionOverview,
+    ClipOverview, DrumsOverview, EffectOverview, Overview, PatternOverview, SectionMarkerOverview,
     TrackOverview,
 };
 pub use status::{

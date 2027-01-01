@@ -32,7 +32,7 @@ It can change:
 - amps, effects and their knobs
 - drum patterns and kits
 - which take plays, and which clips are in the song
-- the names of sections, and the tempo
+- the sections with their names, and the tempo
 - the MIDI notes, like a new bass line, a second voice or another key
 
 It can also add a track with its own sound and notes. You stay on your track.

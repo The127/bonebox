@@ -9,7 +9,7 @@ mod listener;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use bonebox_studio::{Change, Studio, TrackOverview};
+use bonebox_studio::{Change, SectionMarkerOverview, Studio, TrackOverview};
 use serde::{Deserialize, Serialize};
 
 pub use client::{AskError, ask};
@@ -60,6 +60,9 @@ pub enum Reply {
 #[derive(Serialize)]
 struct Edited {
     tempo: f64,
+    /// Only if they changed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    section_markers: Option<Vec<SectionMarkerOverview>>,
     changed_tracks: Vec<TrackOverview>,
 }
 

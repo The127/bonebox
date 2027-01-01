@@ -40,7 +40,7 @@ struct GetNotes {
 #[tool_router]
 impl Helper {
     #[tool(
-        description = "Shows the song that is open in Bonebox: tempo, sections, and every track \
+        description = "Shows the song that is open in Bonebox: tempo, section markers, and every track \
             with its volume, amp, effects and their knobs, clips with takes, and drum patterns. \
             `active_track` is the track that the person works on, so that's what \"this track\" \
             means. Bars count from 1, and volume, gain and knobs go from 0 to 10. Call it before \
@@ -111,7 +111,7 @@ impl Helper {
     instructions = "Bonebox is a multitrack recorder for guitar, bass, voice, drums and MIDI. Use \
         these tools when somebody asks about the song that they have open, or wants to change its \
         sound: volume, distortion, amps, effects like reverb, delay, chorus or compressor, drum \
-        patterns, takes, sections, tempo, or wants \
+        patterns, takes, section markers, tempo, or wants \
         new tracks or MIDI notes, like a bass line, a second voice or another key. They work on the song at the same time and hear \
         every edit at once. You can't hear it, so make small changes, say what you did and ask \
         how it sounds. You can't play, record or open songs. If they don't like an edit, they can \

@@ -129,7 +129,9 @@ fn edited(before: &Overview, now: Overview, with_new_notes: &[u32]) -> Edited {
         .tracks
         .into_iter()
         .filter(|track| with_new_notes.contains(&track.id) || !before.tracks.contains(track));
-    Edited { tempo: now.tempo, changed_tracks: changed.collect() }
+    let section_markers =
+        (now.section_markers != before.section_markers).then_some(now.section_markers);
+    Edited { tempo: now.tempo, section_markers, changed_tracks: changed.collect() }
 }
 
 fn done(result: &impl Serialize) -> Reply {

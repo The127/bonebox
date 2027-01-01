@@ -24,7 +24,7 @@ use crate::writer::Writer;
 use crate::written::{self, NotesOverview, WrittenNote};
 use crate::{
     Activity, Change, Clock, Command, EffectStatus, ExportWhat, Format, Instrument, KnobStatus,
-    NotesView, Overview, Refused, SectionOverview, Settings, SongView, Status, SystemClock,
+    NotesView, Overview, Refused, SectionMarkerOverview, Settings, SongView, Status, SystemClock,
     TrackStatus, Tuning,
 };
 
@@ -445,7 +445,7 @@ impl<C: Clock> Studio<C> {
     #[must_use]
     pub fn overview(&self) -> Overview {
         let song = self.session.song();
-        let sections = song.markers.iter().map(|marker| SectionOverview {
+        let section_markers = song.markers.iter().map(|marker| SectionMarkerOverview {
             number: marker.number,
             name: marker.name.clone(),
             bar: overview::bar_of(marker.start),
@@ -461,7 +461,7 @@ impl<C: Clock> Studio<C> {
             bars: bar_at(self.session.end() + Beats(Beats::PER_BAR.0 - 0.01)),
             playhead_bar: self.playhead + 1,
             active_track: self.active_track,
-            sections: sections.collect(),
+            section_markers: section_markers.collect(),
             tracks: tracks.collect(),
         }
     }
