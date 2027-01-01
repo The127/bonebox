@@ -2,7 +2,8 @@
 
 Press ++cmd+e++, choose what you want and as what, and click "Export…".
 
-![The export window](images/export.png){ width="480" }
+![The export window](images/export.png#only-dark){ width="480" }
+![The export window](images/light/export.png#only-light){ width="480" }
 
 ## To send it to someone
 

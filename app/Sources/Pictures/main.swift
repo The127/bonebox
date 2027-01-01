@@ -5,7 +5,8 @@ import SwiftUI
 @testable import BoneboxWindow
 
 // Takes a picture of every important view, with a demo song and without an audio
-// interface. Look at them after every change in the window. Run it with `just pictures`.
+// interface. Look at them after every change in the window. Run it with `just pictures`, or with
+// `just pictures target/light light` for the light theme.
 
 let arguments = CommandLine.arguments
 let output = URL(filePath: arguments[1])
@@ -13,6 +14,8 @@ let demo = URL(filePath: arguments[2])
 let library = FileManager.default.temporaryDirectory.appending(path: "bonebox-\(UUID())")
 try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
 NSApplication.shared.setActivationPolicy(.accessory)
+let theme = arguments.count > 3 ? Theme(rawValue: arguments[3])! : .dark
+NSApplication.shared.appearance = theme.appearance
 defer { try? FileManager.default.removeItem(at: library) }
 
 @MainActor
@@ -132,7 +135,7 @@ func show() {
     model.send(.setAmp(track: guitar, .guitar2))
     play(beat: 70)
     window("pedals", model)
-    picture("add-effect", of: AddEffectPopover(model: model).preferredColorScheme(.dark))
+    picture("add-effect", of: AddEffectPopover(model: model))
     model.select(clip: 900, on: model.track!)
     play(beat: 70)
     window("takes", model)
@@ -141,7 +144,7 @@ func show() {
     play(beat: 70.5)
     window("play", model)
     window("play-small", model, isSmall: true)
-    picture("timing", of: TimingPopover(model: model).preferredColorScheme(.dark))
+    picture("timing", of: TimingPopover(model: model))
     play(beat: 70.5) { ($0.activity, $0.capturableSeconds) = (.recording, nil) }
     window("record", model)
     play(beat: 61.2) { ($0.activity, $0.capturableSeconds) = (.countingIn, nil) }
@@ -185,17 +188,17 @@ func show() {
     window("problem", model)
 
     (model.exportScope, model.exportFormat) = (.stems, .wav)
-    picture("export", of: ExportPopover(model: model).preferredColorScheme(.dark))
-    picture("add-track", of: AddTrackPopover(model: model).preferredColorScheme(.dark))
+    picture("export", of: ExportPopover(model: model))
+    picture("add-track", of: AddTrackPopover(model: model))
     for name in ["Before the solo", "Long chorus", ""] {
         model.takeSnapshot()
         model.typedSnapshot = name
         model.renameSnapshot()
     }
     model.takeSnapshot()
-    picture("snapshots", of: SnapshotsPopover(model: model).preferredColorScheme(.dark))
+    picture("snapshots", of: SnapshotsPopover(model: model))
     model.openTempo()
-    picture("speed", of: TempoPopover(model: model).preferredColorScheme(.dark))
+    picture("speed", of: TempoPopover(model: model))
     model.showsTempo = false
 
     model.openDemoSong()

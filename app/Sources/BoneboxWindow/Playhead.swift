@@ -50,7 +50,6 @@ final class PlayheadView: NSView {
         self.movesTimeline = movesTimeline
         super.init(frame: .zero)
         wantsLayer = true
-        line.backgroundColor = NSColor(Look.ink).cgColor
         layer?.addSublayer(line)
         setAccessibilityElement(false)
     }
@@ -61,6 +60,14 @@ final class PlayheadView: NSView {
     isolated deinit {
         if let scrollWatcher { NotificationCenter.default.removeObserver(scrollWatcher) }
         if let dragWatcher { NSEvent.removeMonitor(dragWatcher) }
+    }
+
+    /// A layer keeps its colour, so it needs the new one when the theme changes.
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            line.backgroundColor = NSColor(Look.ink).cgColor
+        }
     }
 
     /// Clicks go to the bars below.

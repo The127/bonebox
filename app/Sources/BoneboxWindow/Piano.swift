@@ -91,6 +91,7 @@ struct PianoView: View {
             .buttonStyle(BigButton(height: .medium))
             GeometryReader { space in
                 Canvas { context, size in draw(in: context, size: size) }
+                    .paintedForever()
                     .gesture(
                         DragGesture(minimumDistance: 0)
                             .onChanged { model.click(step: step(at: $0.location, in: space.size)) }
@@ -131,7 +132,7 @@ struct PianoView: View {
                 cornerRadii: .init(
                     bottomLeading: Look.Radius.small, bottomTrailing: Look.Radius.small))
             context.fill(shape, with: .color(isHeld ? color : isBlack ? Look.ground : Look.ink))
-            if isBlack { context.stroke(shape, with: .color(Look.line)) }
+            context.stroke(shape, with: .color(Look.line))
             let label = Text(PianoKeys.label(for: step))
                 .font(.look(.body, isStrong: true))
                 .foregroundStyle(isBlack && !isHeld ? Look.ink : Look.onBright)

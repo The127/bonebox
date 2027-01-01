@@ -14,7 +14,8 @@ Boneshaker, a clean one, a bass, an organ and drums. You can change everything i
 app never overwrites your changes. For a fresh copy, rename it and choose "Open Demo Song"
 again.
 
-![A tab for the rhythm guitar](images/play.png)
+![A tab for the rhythm guitar](images/play.png#only-dark)
+![A tab for the rhythm guitar](images/light/play.png#only-light)
 
 ## Choose how you read it
 

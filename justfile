@@ -31,14 +31,15 @@ demo-song:
     python3 crates/studio/demo/make-demo.py crates/studio/demo/skeleton-crew.mid
 
 # Take a picture of every important view of the app.
-pictures folder="target/pictures":
+pictures folder="target/pictures" theme="dark":
     cargo build --release -p bonebox-ffi
     swift build --package-path app --product Pictures -Xlinker -L{{justfile_directory()}}/target/release
-    app/.build/debug/Pictures {{folder}} app/demo/demo.mid
+    app/.build/debug/Pictures {{folder}} app/demo/demo.mid {{theme}}
 
 # Take the pictures of the documentation again.
-docs-pictures: (pictures "target/docs-pictures")
-    for name in song effects takes play record piano drums tuner export snapshots look; do sips -Z 2000 target/docs-pictures/$name.png --out docs/content/images/$name.png >/dev/null; done
+docs-pictures: (pictures "target/docs-pictures") (pictures "target/docs-pictures/light" "light")
+    mkdir -p docs/content/images/light
+    for name in song effects takes play record piano drums tuner export snapshots look light/song light/effects light/takes light/play light/record light/piano light/drums light/tuner light/export light/snapshots light/look; do sips -Z 2000 target/docs-pictures/$name.png --out docs/content/images/$name.png >/dev/null; done
 
 # Draw the icon again after you changed `app/icon/make-icon.swift`.
 icon:

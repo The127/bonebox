@@ -5,7 +5,10 @@
 bonebox is a multitrack recorder for macOS. It's made for writing songs with a guitar in your
 hands: open the app, play, and record with one key.
 
-![The Arrange view with six tracks](docs/content/images/song.png)
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/content/images/light/song.png">
+  <img src="docs/content/images/song.png" alt="The Arrange view with six tracks">
+</picture>
 
 A DAW is built for producing a finished track. bonebox covers the step before that, from the
 first riff to a rough arrangement. When the song is ready for mixing, export the stems and

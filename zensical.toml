@@ -59,10 +59,26 @@ features = [
   "content.code.copy",
 ]
 
-[project.theme.palette]
+# The first one follows the system, until somebody clicks the button.
+[[project.theme.palette]]
+media = "(prefers-color-scheme)"
+primary = "custom"
+accent = "custom"
+toggle = { icon = "lucide/sun-moon", name = "Switch to the light theme" }
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+primary = "custom"
+accent = "custom"
+toggle = { icon = "lucide/sun", name = "Switch to the dark theme" }
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
 scheme = "slate"
 primary = "custom"
 accent = "custom"
+toggle = { icon = "lucide/moon", name = "Follow the system" }
 
 [project.markdown_extensions]
 admonition = {}

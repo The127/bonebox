@@ -1,6 +1,32 @@
 /* `just look` writes this from `app/look/tokens.json`. */
 
 :root {
+  --radius-small: 5px;
+  --radius-medium: 8px;
+  --radius-large: 12px;
+}
+
+[data-md-color-scheme="default"] {
+  --ground: #f4f0e7;
+  --panel: #fcf9f2;
+  --raised: #e9e3d6;
+  --line: #d2c9b8;
+  --ink: #221f1b;
+  --soft: #5f574d;
+  --bone: #5c4526;
+  --on-bright: #fffaf0;
+  --record: #cf2e1f;
+  --warning: #945400;
+  --good: #1b7546;
+  --guitar: #b04a0c;
+  --bass: #806200;
+  --violin: #7a46c8;
+  --voice: #1d6cba;
+  --drums: #bd2f66;
+  --keys: #0c7670;
+}
+
+[data-md-color-scheme="slate"] {
   --ground: #17161b;
   --panel: #1f1e25;
   --raised: #2b2933;
@@ -18,7 +44,4 @@
   --voice: #74b9ff;
   --drums: #ff94b8;
   --keys: #74d4cf;
-  --radius-small: 5px;
-  --radius-medium: 8px;
-  --radius-large: 12px;
 }

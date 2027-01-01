@@ -11,6 +11,7 @@ struct BoneboxApp: App {
     var body: some Scene {
         Window("Bonebox", id: "song") {
             SongWindow(model: model)
+                .onAppear { model.showTheme() }
                 .task { await model.runUntilCancelled() }
         }
         .windowStyle(.hiddenTitleBar)

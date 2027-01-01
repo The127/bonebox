@@ -89,7 +89,6 @@ package struct Gallery: View {
         .foregroundStyle(Look.ink)
         .frame(width: 900)
         .background(Look.panel)
-        .environment(\.colorScheme, .dark)
     }
 
     private func box(_ art: GearArt) -> some View {

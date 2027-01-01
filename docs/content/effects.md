@@ -3,7 +3,8 @@
 Every track has a chain of effects. The sound goes through it from left to right. Your
 recordings are stored without it, so you can change everything later.
 
-![The Effects tab of a guitar track](images/effects.png)
+![The Effects tab of a guitar track](images/effects.png#only-dark)
+![The Effects tab of a guitar track](images/light/effects.png#only-light)
 
 To hear a few chains at work, click the name of the song and choose "Open Demo Song".
 

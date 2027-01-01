@@ -198,8 +198,15 @@ package struct Stompbox<Dials: View>: View {
         }
         .frame(width: 152, height: gearHeight)
         .background { Enamel(color: art.color) }
+        .paintedForever()
         .overlay { ChosenRing(isChosen: isChosen) }
     }
+}
+
+extension View {
+    /// A real pedal or piano has the same colours by day and by night, so it ignores the light
+    /// theme.
+    package func paintedForever() -> some View { environment(\.colorScheme, .dark) }
 }
 
 private struct FootSwitch: View {
@@ -277,6 +284,8 @@ private struct ChosenRing: View {
     var body: some View {
         RoundedRectangle(cornerRadius: Look.Radius.large)
             .strokeBorder(isChosen ? Look.ink : .clear, lineWidth: 2)
+            // Around it, because a dark ring doesn't show on a dark amp.
+            .padding(-4)
             .allowsHitTesting(false)
     }
 }
@@ -333,6 +342,7 @@ package struct AmpHead<Logo: View, Dials: View>: View {
             }
             .padding(10)
             .background { Enamel(color: isHeavy ? Look.Gear.iron : Look.Gear.leather) }
+            .paintedForever()
             .overlay { ChosenRing(isChosen: isChosen) }
         }
         .frame(width: isHeavy ? 372 : 236, height: gearHeight)

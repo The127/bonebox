@@ -5,7 +5,8 @@
 3. Play one string and follow the text. "Too low, tune up" means that you tighten the
    string.
 
-![The tuner shows the D string as too low](images/tuner.png)
+![The tuner shows the D string as too low](images/tuner.png#only-dark)
+![The tuner shows the D string as too low](images/light/tuner.png#only-light)
 
 A string turns green once it stays in tune for a moment. When all are green, press ++t++
 again.

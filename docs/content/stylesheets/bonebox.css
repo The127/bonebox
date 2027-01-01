@@ -1,31 +1,31 @@
 /* The look of the app. The colours come from tokens.css, which is made from the same
    file as the ones in the app. */
 
-[data-md-color-scheme="slate"] {
+[data-md-color-scheme] {
   --md-text-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
   --md-code-font: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
   --md-default-bg-color: var(--ground);
-  --md-default-bg-color--light: #17161bcc;
-  --md-default-bg-color--lighter: #17161b80;
-  --md-default-bg-color--lightest: #17161b33;
+  --md-default-bg-color--light: color-mix(in srgb, var(--ground) 80%, transparent);
+  --md-default-bg-color--lighter: color-mix(in srgb, var(--ground) 50%, transparent);
+  --md-default-bg-color--lightest: color-mix(in srgb, var(--ground) 20%, transparent);
   --md-default-fg-color: var(--ink);
   --md-default-fg-color--light: var(--soft);
-  --md-default-fg-color--lighter: #6b6675;
+  --md-default-fg-color--lighter: color-mix(in srgb, var(--soft) 50%, var(--ground));
   --md-default-fg-color--lightest: var(--line);
   --md-primary-fg-color: var(--panel);
   --md-primary-fg-color--light: var(--raised);
   --md-primary-fg-color--dark: var(--ground);
   --md-primary-bg-color: var(--ink);
   --md-primary-bg-color--light: var(--soft);
-  --md-accent-fg-color: #ffffff;
-  --md-accent-fg-color--transparent: #e9dfc81a;
+  --md-accent-fg-color: var(--ink);
+  --md-accent-fg-color--transparent: color-mix(in srgb, var(--bone) 10%, transparent);
   --md-accent-bg-color: var(--ground);
-  --md-typeset-color: #ded8d0;
+  --md-typeset-color: color-mix(in srgb, var(--ink) 90%, var(--ground));
   --md-typeset-a-color: var(--bone);
   --md-typeset-table-color: var(--line);
-  --md-typeset-table-color--light: #ffffff06;
-  --md-typeset-mark-color: #ff9f634d;
+  --md-typeset-table-color--light: color-mix(in srgb, var(--ink) 3%, transparent);
+  --md-typeset-mark-color: color-mix(in srgb, var(--guitar) 30%, transparent);
   --md-code-bg-color: var(--panel);
   --md-code-fg-color: var(--ink);
   --md-code-hl-string-color: var(--good);
@@ -35,11 +35,21 @@
   --md-footer-bg-color: var(--panel);
   --md-footer-bg-color--dark: var(--panel);
   --md-mermaid-node-bg-color: var(--raised);
-  --md-mermaid-node-fg-color: #6b6675;
+  --md-mermaid-node-fg-color: color-mix(in srgb, var(--soft) 50%, var(--ground));
   --md-mermaid-label-bg-color: var(--ground);
   --md-mermaid-label-fg-color: var(--ink);
   --md-mermaid-edge-color: var(--soft);
+}
 
+/* The search wants its colours as three numbers. */
+
+[data-md-color-scheme="default"] {
+  --color-background: 244 240 231;
+  --color-background-subtle: 233 227 214;
+  --color-backdrop: 34 31 27;
+}
+
+[data-md-color-scheme="slate"] {
   --color-background: 23 22 27;
   --color-background-subtle: 43 41 51;
   --color-backdrop: 14 13 17;
@@ -105,7 +115,7 @@
 .md-typeset kbd {
   background: none;
   color: var(--ink);
-  border: 1px solid #6b6675;
+  border: 1px solid color-mix(in srgb, var(--soft) 50%, var(--ground));
   border-radius: var(--radius-small);
   box-shadow: none;
   font-family: ui-rounded, var(--md-text-font);
@@ -139,8 +149,9 @@
 .md-typeset .admonition-title,
 .md-typeset summary { background: none; }
 
-.md-typeset p > img:only-child {
-  display: block;
+/* Every picture is there twice, and the theme hides one of them. */
+
+.md-typeset p > img {
   border: 1px solid var(--line);
   border-radius: var(--radius-large);
 }
@@ -149,7 +160,7 @@
 
 .md-top {
   background: var(--bone);
-  color: var(--ground);
+  color: var(--on-bright);
   border-radius: var(--radius-large);
 }
 
@@ -168,11 +179,11 @@
   text-decoration: none;
 }
 
-.md-typeset .button.first { background: var(--bone); color: var(--ground); }
+.md-typeset .button.first { background: var(--bone); color: var(--on-bright); }
 .md-typeset .button:hover { filter: brightness(1.12); }
 
 .md-typeset .hero { text-align: center; max-width: 40rem; margin: 1.6rem auto 2.2rem; }
-.md-typeset .hero p > img:only-child { width: 104px; margin: 0 auto; border: 0; border-radius: 0; }
+.md-typeset .hero p > img { width: 104px; margin: 0 auto; border: 0; border-radius: 0; }
 
 .md-typeset .hero h1 {
   font-size: clamp(2.1rem, 6vw, 3.1rem);

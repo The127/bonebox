@@ -3,7 +3,8 @@
 You don't need a piano to play one. On a keys track, the letters of your keyboard play
 notes, laid out like in FL Studio.
 
-![The piano shows which letter plays which note](images/piano.png)
+![The piano shows which letter plays which note](images/piano.png#only-dark)
+![The piano shows which letter plays which note](images/light/piano.png#only-light)
 
 1. Press ++a++ and choose Keys.
 2. Choose a sound at the bottom, like Piano or Organ.

@@ -20,7 +20,8 @@ If somebody has to read these docs to use a feature, the feature isn't done.
 
 ## Components
 
-![All components of bonebox](images/look.png)
+![All components of bonebox](images/look.png#only-dark)
+![All components of bonebox](images/light/look.png#only-light)
 
 They are in the Swift module `BoneboxLook`. It knows nothing about songs, so every view can
 use it.
@@ -52,29 +53,36 @@ only makes sense with a song, like the wave of a recording, stays with its view.
 All of them are in `app/look/tokens.json`. The app and this site are made from that file.
 To change one, edit it there and run `just look`.
 
+Every colour has a dark and a light version, and the window follows the system. `just look`
+fails if a text would be hard to read in one of them. Look at your change in both with
+`just pictures` and `just pictures target/light light`.
+
 `just lint` refuses colours, text sizes and corners that are typed into a view.
 
 <!-- tokens -->
 
+| Colour | Dark | Light | For |
+| --- | --- | --- | --- |
+| `ground` | <span class="swatch" style="background: #17161b"></span> `#17161b` | <span class="swatch" style="background: #f4f0e7"></span> `#f4f0e7` | The window behind everything |
+| `panel` | <span class="swatch" style="background: #1f1e25"></span> `#1f1e25` | <span class="swatch" style="background: #fcf9f2"></span> `#fcf9f2` | Bars and panels |
+| `raised` | <span class="swatch" style="background: #2b2933"></span> `#2b2933` | <span class="swatch" style="background: #e9e3d6"></span> `#e9e3d6` | Buttons, and the row that you are on |
+| `line` | <span class="swatch" style="background: #393642"></span> `#393642` | <span class="swatch" style="background: #d2c9b8"></span> `#d2c9b8` | Thin lines, and the used part of a choice |
+| `ink` | <span class="swatch" style="background: #f1ece1"></span> `#f1ece1` | <span class="swatch" style="background: #221f1b"></span> `#221f1b` | Text, and the ring around what is chosen |
+| `soft` | <span class="swatch" style="background: #b3adba"></span> `#b3adba` | <span class="swatch" style="background: #5f574d"></span> `#5f574d` | Text that is less important |
+| `bone` | <span class="swatch" style="background: #e9dfc8"></span> `#e9dfc8` | <span class="swatch" style="background: #5c4526"></span> `#5c4526` | What is switched on, and the one thing that the app suggests |
+| `onBright` | <span class="swatch" style="background: #17161b"></span> `#17161b` | <span class="swatch" style="background: #fffaf0"></span> `#fffaf0` | Text on bone, red and the instruments |
+| `record` | <span class="swatch" style="background: #ff5a4d"></span> `#ff5a4d` | <span class="swatch" style="background: #cf2e1f"></span> `#cf2e1f` | Recording and clipping |
+| `warning` | <span class="swatch" style="background: #ffb454"></span> `#ffb454` | <span class="swatch" style="background: #945400"></span> `#945400` | A problem, or something close to one |
+| `good` | <span class="swatch" style="background: #79cfa0"></span> `#79cfa0` | <span class="swatch" style="background: #1b7546"></span> `#1b7546` | In tune, or a good level |
+| `guitar` | <span class="swatch" style="background: #ff9f63"></span> `#ff9f63` | <span class="swatch" style="background: #b04a0c"></span> `#b04a0c` | Music of this instrument, and nothing else |
+| `bass` | <span class="swatch" style="background: #efcd62"></span> `#efcd62` | <span class="swatch" style="background: #806200"></span> `#806200` | Music of this instrument, and nothing else |
+| `violin` | <span class="swatch" style="background: #c6a0ff"></span> `#c6a0ff` | <span class="swatch" style="background: #7a46c8"></span> `#7a46c8` | Music of this instrument, and nothing else |
+| `voice` | <span class="swatch" style="background: #74b9ff"></span> `#74b9ff` | <span class="swatch" style="background: #1d6cba"></span> `#1d6cba` | Music of this instrument, and nothing else |
+| `drums` | <span class="swatch" style="background: #ff94b8"></span> `#ff94b8` | <span class="swatch" style="background: #bd2f66"></span> `#bd2f66` | Music of this instrument, and nothing else |
+| `keys` | <span class="swatch" style="background: #74d4cf"></span> `#74d4cf` | <span class="swatch" style="background: #0c7670"></span> `#0c7670` | Music of this instrument, and nothing else |
+
 | Colour | Value | For |
 | --- | --- | --- |
-| `ground` | <span class="swatch" style="background: #17161b"></span> `#17161b` | The window behind everything |
-| `panel` | <span class="swatch" style="background: #1f1e25"></span> `#1f1e25` | Bars and panels |
-| `raised` | <span class="swatch" style="background: #2b2933"></span> `#2b2933` | Buttons, and the row that you are on |
-| `line` | <span class="swatch" style="background: #393642"></span> `#393642` | Thin lines, and the used part of a choice |
-| `ink` | <span class="swatch" style="background: #f1ece1"></span> `#f1ece1` | Text, and the ring around what is chosen |
-| `soft` | <span class="swatch" style="background: #b3adba"></span> `#b3adba` | Text that is less important |
-| `bone` | <span class="swatch" style="background: #e9dfc8"></span> `#e9dfc8` | What is switched on, and the one thing that the app suggests |
-| `onBright` | <span class="swatch" style="background: #17161b"></span> `#17161b` | Text on bone, red and the instruments |
-| `record` | <span class="swatch" style="background: #ff5a4d"></span> `#ff5a4d` | Recording and clipping |
-| `warning` | <span class="swatch" style="background: #ffb454"></span> `#ffb454` | A problem, or something close to one |
-| `good` | <span class="swatch" style="background: #79cfa0"></span> `#79cfa0` | In tune, or a good level |
-| `guitar` | <span class="swatch" style="background: #ff9f63"></span> `#ff9f63` | Music of this instrument, and nothing else |
-| `bass` | <span class="swatch" style="background: #efcd62"></span> `#efcd62` | Music of this instrument, and nothing else |
-| `violin` | <span class="swatch" style="background: #c6a0ff"></span> `#c6a0ff` | Music of this instrument, and nothing else |
-| `voice` | <span class="swatch" style="background: #74b9ff"></span> `#74b9ff` | Music of this instrument, and nothing else |
-| `drums` | <span class="swatch" style="background: #ff94b8"></span> `#ff94b8` | Music of this instrument, and nothing else |
-| `keys` | <span class="swatch" style="background: #74d4cf"></span> `#74d4cf` | Music of this instrument, and nothing else |
 | `Gear.iron` | <span class="swatch" style="background: #0f0e12"></span> `#0f0e12` | Drawn devices, and nothing else |
 | `Gear.metal` | <span class="swatch" style="background: #c9c6cf"></span> `#c9c6cf` | Drawn devices, and nothing else |
 | `Gear.brass` | <span class="swatch" style="background: #b89a5e"></span> `#b89a5e` | Drawn devices, and nothing else |
@@ -113,7 +121,7 @@ To change one, edit it there and run `just look`.
 
 Effects look like the real thing, because guitarists know their pedals by how they look. The
 materials of `Gear` are only for these drawings, so they don't take a meaning away from another
-colour. A new pedal needs a paint and a picture made of bones.
+colour. They look the same in the light theme, like the piano. A new pedal needs a paint and a picture made of bones.
 
 `stage` is for what you read from where you stand, like the bar or the string in the tuner.
 It has no fixed size.

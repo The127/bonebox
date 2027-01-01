@@ -7,7 +7,8 @@ to the bar where you want to start, and press ++r++.
 It counts in one bar. You hear the other tracks while you play, and the old takes of this
 track are silent. Press ++r++ or ++space++ to stop.
 
-![While you record, you only see your notes, the bar and your level](images/record.png)
+![While you record, you only see your notes, the bar and your level](images/record.png#only-dark)
+![While you record, you only see your notes, the bar and your level](images/light/record.png#only-light)
 
 ## Turn the metronome on or off
 
@@ -18,7 +19,8 @@ Click the metronome next to the play button, or press ++c++. The count-in always
 Everything that you record at the same place stays there as a take. Click the recording to
 see them all, and click the one that should play. ++1++ to ++9++ do the same.
 
-![Three takes of the rhythm guitar, and the first one clipped](images/takes.png)
+![Three takes of the rhythm guitar, and the first one clipped](images/takes.png#only-dark)
+![Three takes of the rhythm guitar, and the first one clipped](images/light/takes.png#only-light)
 
 ## Record in a loop
 

@@ -2,7 +2,8 @@
 
 Press ++a++ and choose Drums. A rock pattern plays under everything that you recorded.
 
-![The step sequencer with a pattern of two bars](images/drums.png)
+![The step sequencer with a pattern of two bars](images/drums.png#only-dark)
+![The step sequencer with a pattern of two bars](images/light/drums.png#only-light)
 
 ## Edit a pattern
 

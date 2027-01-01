@@ -21,7 +21,8 @@ your hands: open the app, play, and record with one key.
 
 </div>
 
-![The Arrange view with six tracks](images/song.png)
+![The Arrange view with six tracks](images/song.png#only-dark)
+![The Arrange view with six tracks](images/light/song.png#only-light)
 
 A DAW is built for producing a finished track. bonebox covers the step before that, from the
 first riff to a rough arrangement. When the song is ready for mixing,

@@ -4,7 +4,7 @@ import SwiftUI
 /// Every action has a menu item. The most important ones are single keys, because
 /// you press them with an instrument in your hands.
 package struct SongCommands: Commands {
-    private let model: AppModel
+    @Bindable private var model: AppModel
 
     package init(model: AppModel) { self.model = model }
 
@@ -54,6 +54,12 @@ package struct SongCommands: Commands {
             Button("Redo") { model.send(.redo) }
                 .keyboardShortcut("z", modifiers: [.command, .shift])
                 .disabled(!(model.status?.canRedo ?? false) || model.isRecording)
+        }
+        CommandGroup(before: .toolbar) {
+            Picker("Appearance", selection: $model.theme) {
+                ForEach(Theme.allCases, id: \.self) { Text($0.name) }
+            }
+            Divider()
         }
         CommandMenu("Song") {
             Button(model.activity == .stopped ? "Play" : "Stop") { model.playOrStop() }

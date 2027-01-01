@@ -5,7 +5,8 @@ something that could go wrong, like a new chorus or another mix.
 
 Press ++cmd+s++. The snapshot is saved at once. Type a name for it, or just go on.
 
-![The list of snapshots](images/snapshots.png){ width="460" }
+![The list of snapshots](images/snapshots.png#only-dark){ width="460" }
+![The list of snapshots](images/light/snapshots.png#only-light){ width="460" }
 
 Songs save themselves all the time, so you never need ++cmd+s++ to save your work.
 

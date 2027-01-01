@@ -36,7 +36,6 @@ package struct SongWindow: View {
         .background(Look.ground)
         .ignoresSafeArea()
         .frame(minWidth: 1100, minHeight: 620)
-        .preferredColorScheme(.dark)
         .dropDestination(for: URL.self) { files, _ in
             guard let file = files.first(where: Midi.isMidi), !model.isRecording else {
                 return false

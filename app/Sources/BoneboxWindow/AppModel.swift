@@ -60,6 +60,12 @@ package final class AppModel {
     private(set) var notesEarlierMs: Double
     static let mostTimingMs = -300.0...300.0
     var showsTiming = false
+    var theme: Theme {
+        didSet {
+            UserDefaults.standard.set(theme.rawValue, forKey: Self.themeKey)
+            showTheme()
+        }
+    }
     var typedTempo = ""
     private(set) var taps = TapTempo()
     var pointsPerBeat = 28.0
@@ -71,12 +77,15 @@ package final class AppModel {
     @ObservationIgnored private var levels: [Float] = [0, 0]
     private static let readsSheetKey = "readsSheet"
     private static let notesEarlierKey = "notesEarlierMs"
+    private static let themeKey = "theme"
     @ObservationIgnored private var tapping: Task<Void, Never>?
     @ObservationIgnored private var pointsPerBeatBeforeZoom: Double?
 
     package init(library: URL) {
         let saved = UserDefaults.standard.stringArray(forKey: Self.readsSheetKey)
         readsSheet = Set(saved?.compactMap(Instrument.init) ?? [.voice])
+        let savedTheme = UserDefaults.standard.string(forKey: Self.themeKey)
+        theme = savedTheme.flatMap(Theme.init) ?? .system
         notesEarlierMs = UserDefaults.standard.double(forKey: Self.notesEarlierKey)
         do {
             studio = try Studio(library: library)
@@ -399,6 +408,11 @@ package final class AppModel {
     private var hasPopover: Bool {
         showsTempo || showsRename || asksForInstrument || showsExport || showsSnapshots
             || namedMarker != nil || asksForEffect || showsTiming
+    }
+
+    /// For all windows of the app, with its menus and popovers.
+    package func showTheme() {
+        NSApplication.shared.appearance = theme.appearance
     }
 
     func toggleSheet(for instrument: Instrument) {

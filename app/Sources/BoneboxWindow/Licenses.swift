@@ -60,7 +60,6 @@ package struct LicensesView: View {
         .foregroundStyle(Look.ink)
         .background(Look.ground)
         .frame(minWidth: 760, minHeight: 440)
-        .preferredColorScheme(.dark)
     }
 
     private func row(_ license: License) -> some View {
