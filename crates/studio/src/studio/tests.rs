@@ -2576,6 +2576,61 @@ fn an_ai_takes_a_snapshot_with_a_name() {
     assert!(names.contains(&first) && names.contains(&second), "{names:?}");
 }
 
+#[test]
+fn an_ai_renames_the_song_and_the_window_tells() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+
+    // act
+    let name = room.studio.rename_song_for_ai("Song 1", "Bone Choir").unwrap();
+
+    // assert
+    let status = room.studio.status();
+    assert_eq!((name.as_str(), status.song.as_str()), ("Bone Choir", "Bone Choir"));
+    assert_eq!(status.note.as_deref(), Some("AI renamed the song from Song 1 to Bone Choir."));
+}
+
+#[test]
+fn an_ai_never_renames_a_song_that_it_did_not_see() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+
+    // act
+    let result = room.studio.rename_song_for_ai("Another song", "Bone Choir");
+
+    // assert
+    assert!(result.is_err());
+    assert_eq!(room.studio.status().song, "Song 1");
+}
+
+#[test]
+fn an_ai_cannot_take_the_name_of_a_song_away() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+
+    // act
+    let result = room.studio.rename_song_for_ai("Song 1", " ");
+
+    // assert
+    assert!(result.is_err());
+    assert_eq!(room.studio.status().song, "Song 1");
+}
+
+#[test]
+fn an_ai_cannot_rename_the_song_while_you_record() {
+    // arrange
+    let (mut room, _, _) = with_delay();
+    let name = room.studio.status().song;
+    room.run(&[Command::Record]);
+
+    // act
+    let result = room.studio.rename_song_for_ai(&name, "Bone Choir");
+
+    // assert
+    assert!(result.is_err());
+    assert_eq!(room.studio.status().song, name);
+}
+
 fn lufs(room: &mut Room, bars: Range<u32>) -> Vec<(bool, Option<f64>)> {
     let measurement = room.studio.measurement(bars.start, bars.end - bars.start).unwrap();
     let tracks = measurement.run().unwrap().tracks;

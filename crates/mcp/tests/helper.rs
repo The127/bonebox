@@ -157,6 +157,21 @@ fn an_ai_adds_a_track_and_replaces_its_notes() {
 }
 
 #[test]
+fn an_ai_renames_the_song() {
+    // arrange
+    let app = App::open();
+    let mut helper = app.helper();
+
+    // act
+    let names = json!({"from": "Song 1", "to": "Bone Choir"});
+    let (answer, is_error) = helper.call("rename_song", &names);
+
+    // assert
+    assert!(!is_error, "{answer}");
+    assert_eq!(helper.song()["song"], "Bone Choir");
+}
+
+#[test]
 fn a_refused_edit_is_an_error_that_the_ai_can_read() {
     // arrange
     let app = App::open();
@@ -197,7 +212,7 @@ fn an_older_ai_tool_can_connect_too() {
 
     // assert
     assert!(hello["instructions"].as_str().unwrap().contains("multitrack recorder"));
-    assert_eq!(tools["tools"].as_array().unwrap().len(), 5);
+    assert_eq!(tools["tools"].as_array().unwrap().len(), 6);
 }
 
 #[test]

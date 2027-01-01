@@ -51,6 +51,14 @@ struct TakeSnapshot {
     name: String,
 }
 
+#[derive(Debug, Deserialize, JsonSchema)]
+struct RenameSong {
+    /// The name that `get_song` showed.
+    from: String,
+    /// The new name.
+    to: String,
+}
+
 #[tool_router]
 impl Helper {
     #[tool(
@@ -118,6 +126,25 @@ impl Helper {
         Parameters(TakeSnapshot { name }): Parameters<TakeSnapshot>,
     ) -> CallToolResult {
         self.pass_on(Request::TakeSnapshot { name }).await
+    }
+
+    #[tool(
+        description = "Gives the open song another name, which is also the name of its folder. \
+            Only do this if the person wants it, because undo doesn't take it back. The name gets \
+            a number if another song has it already. The answer has the name that it got.",
+        annotations(
+            title = "Rename the song",
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
+    )]
+    async fn rename_song(
+        &self,
+        Parameters(RenameSong { from, to }): Parameters<RenameSong>,
+    ) -> CallToolResult {
+        self.pass_on(Request::RenameSong { from, to }).await
     }
 
     #[tool(

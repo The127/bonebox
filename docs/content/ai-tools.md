@@ -39,6 +39,9 @@ It can change:
 It can also add a track with its own sound and notes, or remove one. You stay on your track.
 Before a big change it can take a [snapshot](snapshots.md), which it can't delete.
 
+It can also rename the song. ++cmd+z++ doesn't take that back, so the window tells you the
+old name.
+
 It can measure how loud each track is in a section, to help you with the balance. But it can't
 hear the song, so tell it how a change sounds. It can't play, record or open another song.
 

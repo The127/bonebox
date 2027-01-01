@@ -187,6 +187,14 @@ impl Session {
         self.note.as_ref()
     }
 
+    /// Something that nobody has closed yet stays too.
+    pub(crate) fn add_note(&mut self, text: &str) {
+        self.note = Some(match self.note.take() {
+            Some(before) => format!("{before} {text}"),
+            None => text.to_owned(),
+        });
+    }
+
     pub(crate) fn close_note(&mut self) {
         self.note = None;
     }

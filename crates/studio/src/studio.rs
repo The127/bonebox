@@ -509,6 +509,30 @@ impl<C: Clock> Studio<C> {
         Ok(renamed.unwrap_or(first))
     }
 
+    /// Gives the song another name for an AI. Returns the name that it got, with a number if
+    /// another song has that name already.
+    ///
+    /// # Errors
+    ///
+    /// Fails while you record, if the song isn't called `from` any more, or if its folder
+    /// can't be renamed.
+    pub fn rename_song_for_ai(&mut self, from: &str, to: &str) -> Result<String, Refused> {
+        self.not_while_recording()?;
+        let before = self.session.name();
+        if before != from {
+            return Err(Refused(format!("The open song is called \"{before}\" now.")));
+        }
+        if to.trim().is_empty() {
+            return Err(Refused("A song needs a name.".to_owned()));
+        }
+        self.session.rename(to).map_err(Refused::because)?;
+        let name = self.session.name();
+        if name != before {
+            self.session.add_note(&format!("AI renamed the song from {before} to {name}."));
+        }
+        Ok(name)
+    }
+
     fn snapshot_names(&self) -> Vec<String> {
         self.session.snapshots().iter().map(|snapshot| snapshot.name.clone()).collect()
     }

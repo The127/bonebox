@@ -45,6 +45,13 @@ pub enum Request {
         /// What it's called.
         name: String,
     },
+    /// Gives the song another name.
+    RenameSong {
+        /// The name now.
+        from: String,
+        /// The new name.
+        to: String,
+    },
     /// Makes all of the changes or none.
     EditSong {
         /// They are made in this order.

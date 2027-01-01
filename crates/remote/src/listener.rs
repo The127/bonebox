@@ -144,6 +144,10 @@ fn reply_to(request: Request, studio: &mut Studio) -> Reply {
             Ok(name) => done(&format!("Saved as \"{name}\".")),
             Err(reason) => refused(reason.to_string()),
         },
+        Request::RenameSong { from, to } => match studio.rename_song_for_ai(&from, &to) {
+            Ok(name) => done(&format!("The song is called \"{name}\" now.")),
+            Err(reason) => refused(reason.to_string()),
+        },
         Request::EditSong { changes } => {
             let before = studio.overview();
             let with_new_notes: Vec<u32> =
