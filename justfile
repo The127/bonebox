@@ -26,6 +26,10 @@ look:
     python3 app/look/make-look.py
     swift format --in-place app/Sources/BoneboxLook/Tokens.swift
 
+# Write the notes of the demo song again after you changed `make-demo.py`.
+demo-song:
+    python3 crates/studio/demo/make-demo.py crates/studio/demo/skeleton-crew.mid
+
 # Take a picture of every important view of the app.
 pictures folder="target/pictures":
     cargo build --release -p bonebox-ffi

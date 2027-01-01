@@ -12,7 +12,12 @@ const KEYS_VOLUME: f32 = 3.0;
 
 /// Makes a song from a MIDI file, with a track for each instrument.
 pub(crate) fn song(path: &Path) -> Result<(Song, BTreeMap<u32, Settings>), Refused> {
-    let score = open(path)?;
+    song_from(&std::fs::read(path).map_err(Refused::because)?)
+}
+
+/// The same for a file that was read already.
+pub(crate) fn song_from(file: &[u8]) -> Result<(Song, BTreeMap<u32, Settings>), Refused> {
+    let score = read(file).map_err(Refused::because)?;
     let mut song = Song::default().with_tempo(Tempo(score.tempo.0.clamp(40.0, 240.0)));
     let first = song.tracks[0].id;
     let mut settings = BTreeMap::new();

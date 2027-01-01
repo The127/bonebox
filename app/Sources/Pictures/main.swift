@@ -196,6 +196,13 @@ func show() {
     picture("snapshots", of: SnapshotsPopover(model: model).preferredColorScheme(.dark))
     model.openTempo()
     picture("speed", of: TempoPopover(model: model).preferredColorScheme(.dark))
+    model.showsTempo = false
+
+    model.openDemoSong()
+    model.select(track: track("Rhythm guitar"))
+    model.open(.effects)
+    play(beat: 50)
+    window("demo-song", model)
 }
 
 show()

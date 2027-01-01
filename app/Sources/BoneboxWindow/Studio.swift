@@ -3,7 +3,7 @@ import Foundation
 
 /// The commands of `crates/studio`.
 enum Command: Encodable {
-    case connect, record, play, stop, capture, undo, redo, newSong, toggleMarker
+    case connect, record, play, stop, capture, undo, redo, newSong, openDemoSong, toggleMarker
     case goToMarker(Int)
     case nameMarker(Int, String)
     case setPlayhead(bar: Int)
@@ -77,6 +77,7 @@ enum Command: Encodable {
         case .undo: try name("undo")
         case .redo: try name("redo")
         case .newSong: try name("new_song")
+        case .openDemoSong: try name("open_demo_song")
         case .toggleMarker: try name("toggle_marker")
         case .nameMarker(let number, let text):
             try name("name_marker")

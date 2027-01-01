@@ -1169,6 +1169,40 @@ fn a_snapshot_restores_the_song_and_its_sound_and_can_be_undone() {
 }
 
 #[test]
+fn the_demo_song_has_sections_effects_and_notes_that_can_be_played() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+
+    // act
+    room.run(&[Command::OpenDemoSong, Command::Play]);
+
+    // assert
+    let status = room.studio.status();
+    assert_eq!((status.song.as_str(), status.tracks.len()), ("Skeleton Crew", 6));
+    assert!(status.tracks.iter().filter(|track| track.effects.len() > 1).count() >= 4);
+    assert_eq!(room.studio.song().markers[2].name.as_deref(), Some("Chorus"));
+    for track in room.studio.notes().tracks.iter().filter(|track| !track.strings.is_empty()) {
+        let is_playable = track.notes.iter().all(|note| note.fret.is_some() && note.octaves == 0);
+        assert!(is_playable, "track {} has notes that are on no string", track.id);
+    }
+}
+
+#[test]
+fn opening_the_demo_song_again_keeps_what_you_changed() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    room.run(&[Command::OpenDemoSong, Command::SetTempo { value: 90.0 }, Command::NewSong]);
+
+    // act
+    room.run(&[Command::OpenDemoSong]);
+
+    // assert
+    let status = room.studio.status();
+    assert_eq!(status.tempo, 90.0);
+    assert_eq!(status.songs.iter().filter(|name| name.contains("Skeleton")).count(), 1);
+}
+
+#[test]
 fn an_empty_song_cant_be_exported() {
     // arrange
     let mut room = Room::new(Plays::Nothing);

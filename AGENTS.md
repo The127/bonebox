@@ -58,7 +58,8 @@ shadows ignore the scale of a drawing.
   copy.
 - If bonebox is running, someone may be recording. Ask before you close it.
 - The repository is public. Don't put in songs, names, paths or anything else of the person
-  you work for. Demo material is in `app/demo`.
+  you work for. The song for the pictures is in `app/demo`, and the one that comes with the app
+  in `crates/studio/demo`.
 - Never look for keys or passwords, and never open one that somebody gives you. Pipe it to
   where it belongs.
 - Don't copy code or sounds from other projects without asking, not even from the owner's

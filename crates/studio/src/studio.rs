@@ -10,6 +10,7 @@ use bonebox_project::{
     Tempo, Track,
 };
 
+use crate::demo;
 use crate::export::{Export, Source};
 use crate::import;
 use crate::keyboard::{Keyboard, Place, TypedNotes};
@@ -193,6 +194,14 @@ impl<C: Clock> Studio<C> {
             Command::RenameSong { name } => {
                 self.not_while_recording()?;
                 self.session.rename(&name).map_err(Refused::because)
+            }
+            Command::OpenDemoSong => {
+                // Someone may have changed it, so it never gets replaced.
+                if self.session.names().iter().any(|name| name == demo::NAME) {
+                    return self.go_to_song(|session| session.open_song(demo::NAME));
+                }
+                let (song, settings) = demo::song()?;
+                self.go_to_song(|session| session.start_song(demo::NAME, &song, &settings))
             }
             Command::ImportSong { path, name } => {
                 let (song, settings) = import::song(&path)?;

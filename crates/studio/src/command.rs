@@ -128,6 +128,8 @@ pub enum Command {
         /// The new name.
         name: String,
     },
+    /// Opens the song that comes with the app, and puts it into the library if it isn't there.
+    OpenDemoSong,
     /// Makes a new song from a MIDI file, with a track for each instrument.
     ImportSong {
         /// The MIDI file.

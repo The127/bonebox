@@ -9,6 +9,11 @@ instruments.
 3. Press ++space++. The notes move towards the line, and you play each one when it gets
    there.
 
+No MIDI file at hand? Choose "Open Demo Song" in the same menu. It has two guitars with a
+Boneshaker, a clean one, a bass, an organ and drums. You can change everything in it, and the
+app never overwrites your changes. For a fresh copy, rename it and choose "Open Demo Song"
+again.
+
 ![A tab for the rhythm guitar](images/play.png)
 
 ## Choose how you read it

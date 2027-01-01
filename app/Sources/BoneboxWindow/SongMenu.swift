@@ -20,6 +20,7 @@ struct SongMenu: View {
             Divider()
             Button("New Song") { model.send(.newSong) }
             Button("New Song from MIDI…") { model.chooseMidiSong() }
+            Button("Open Demo Song") { model.openDemoSong() }
             Button("Rename…") { model.openRename() }
             Divider()
             Button("Take Snapshot") { model.takeSnapshot() }

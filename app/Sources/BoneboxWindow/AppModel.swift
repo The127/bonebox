@@ -462,6 +462,15 @@ package final class AppModel {
         }
     }
 
+    /// Puts it into the library if it isn't there yet.
+    func openDemoSong() {
+        selectedClip = nil
+        send(.openDemoSong)
+    }
+
+    /// Whether nobody did anything with the app yet.
+    var isFirstStart: Bool { !hasContent && status?.songs.count == 1 }
+
     func importSong(_ file: URL) {
         selectedClip = nil
         send(

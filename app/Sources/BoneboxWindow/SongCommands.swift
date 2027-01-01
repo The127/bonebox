@@ -30,6 +30,8 @@ package struct SongCommands: Commands {
             Button("New Song from MIDI…") { model.chooseMidiSong() }
                 .keyboardShortcut("i")
                 .disabled(model.isRecording)
+            Button("Open Demo Song") { model.openDemoSong() }
+                .disabled(model.isRecording)
         }
         CommandGroup(replacing: .saveItem) {
             // Songs save themselves, so the usual key is free for this.

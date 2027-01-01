@@ -5,6 +5,7 @@
 
 mod clock;
 mod command;
+mod demo;
 mod drummer;
 mod export;
 mod guide;

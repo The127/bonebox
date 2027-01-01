@@ -5,6 +5,8 @@ recordings are stored without it, so you can change everything later.
 
 ![The Effects tab of a guitar track](images/effects.png)
 
+To hear a few chains at work, click the name of the song and choose "Open Demo Song".
+
 ## Add an effect
 
 1. Click a track, and open the Effects tab at the bottom.
