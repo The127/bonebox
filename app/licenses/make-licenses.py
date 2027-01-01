@@ -18,7 +18,11 @@ HERE = Path(__file__).parent
 PROGRAMS = ["bonebox-ffi", "bonebox-mcp"]
 TARGET = "aarch64-apple-darwin"
 # These crates come without their license file.
-OWN_FILES = {"https://github.com/madsmtm/objc2": HERE / "objc2.txt"}
+OWN_FILES = {
+    "https://github.com/madsmtm/objc2": HERE / "objc2.txt",
+    "https://github.com/rustaudio/dasp.git": HERE / "dasp.txt",
+    "https://github.com/rustaudio/sample.git": HERE / "dasp.txt",
+}
 # Their license files are fine, but cargo-about doesn't find the authors in them.
 READ_DIRECTLY = {"libm"}
 # What the standard library of Rust brings along on a Mac.
