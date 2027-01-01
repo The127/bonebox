@@ -20,6 +20,11 @@ enum Command: Encodable {
     case export(ExportWhat, SoundFormat, path: String)
     case endExport
     case closeNote
+    case setLyrics(String)
+    case startLyric(line: Int)
+    case putWord(line: Int, word: Int, beat: Double)
+    case moveWord(line: Int, word: Int, notes: Int)
+    case releaseWord(line: Int, word: Int)
     case takeSnapshot
     case restoreSnapshot(String)
     case renameSnapshot(String, to: String)
@@ -58,11 +63,19 @@ enum Command: Encodable {
     case removeSample(track: Int, Drum)
     case playDrum(track: Int, Drum)
 
+    /// Whether something else is open afterwards.
+    var leavesSong: Bool {
+        switch self {
+        case .newSong, .openSong, .openDemoSong, .importSong, .restoreSnapshot: true
+        default: false
+        }
+    }
+
     private enum Key: String, CodingKey {
         case command, value, input, number, bar, bars, on, clip, take, track, instrument, string,
             tuning
         case like, groove, style, drum, beat, strength, kit, path, name, program, what, format,
-            pitch, new, amp, effect, kind, knob, to
+            pitch, new, amp, effect, kind, knob, to, text, line, word, notes
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -125,6 +138,26 @@ enum Command: Encodable {
             try json.encode(path, forKey: .path)
         case .endExport: try name("end_export")
         case .closeNote: try name("close_note")
+        case .setLyrics(let text):
+            try name("set_lyrics")
+            try json.encode(text, forKey: .text)
+        case .startLyric(let line):
+            try name("start_lyric")
+            try json.encode(line, forKey: .line)
+        case .putWord(let line, let word, let beat):
+            try name("put_word")
+            try json.encode(line, forKey: .line)
+            try json.encode(word, forKey: .word)
+            try json.encode(beat, forKey: .beat)
+        case .moveWord(let line, let word, let notes):
+            try name("move_word")
+            try json.encode(line, forKey: .line)
+            try json.encode(word, forKey: .word)
+            try json.encode(notes, forKey: .notes)
+        case .releaseWord(let line, let word):
+            try name("release_word")
+            try json.encode(line, forKey: .line)
+            try json.encode(word, forKey: .word)
         case .takeSnapshot: try name("take_snapshot")
         case .restoreSnapshot(let snapshot):
             try name("restore_snapshot")
@@ -540,6 +573,19 @@ struct Sheet: Decodable, Equatable {
 struct Song: Decodable, Equatable {
     var tracks: [Track] = []
     var markers: [Marker] = []
+    var lyrics: [Line] = []
+
+    init() {}
+
+    init(from decoder: any Decoder) throws {
+        let json = try decoder.container(keyedBy: CodingKeys.self)
+        tracks = try json.decode([Track].self, forKey: .tracks)
+        markers = try json.decode([Marker].self, forKey: .markers)
+        lyrics = try json.decode([Line].self, forKey: .lyrics)
+        for index in lyrics.indices { lyrics[index].id = index }
+    }
+
+    private enum CodingKeys: CodingKey { case tracks, markers, lyrics }
 
     struct Track: Decodable, Equatable, Identifiable {
         var id: Int

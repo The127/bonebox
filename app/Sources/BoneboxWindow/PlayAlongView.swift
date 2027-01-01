@@ -17,7 +17,8 @@ struct PlayAlongView: View {
         belt = model.belt
         music = Music(
             part: part, instrument: track.instrument, name: track.name,
-            isSheet: model.readsSheet.contains(track.instrument))
+            isSheet: model.readsSheet.contains(track.instrument),
+            words: part.id == model.singer?.id ? model.song.lyrics.flatMap(\.words) : [])
     }
 
     var body: some View {
@@ -130,14 +131,19 @@ struct Music: Equatable {
     let instrument: Instrument
     let name: String
     let isSheet: Bool
+    /// What is sung on the notes.
+    let words: [Song.Word]
     let pointsPerBeat: Double
 
     private static let topMargin = 34.0
     /// How far something reaches out of its place, in points.
     private static let margin = 130.0
 
-    init(part: Notes.Track, instrument: Instrument, name: String, isSheet: Bool) {
-        (self.part, self.instrument, self.name, self.isSheet) = (part, instrument, name, isSheet)
+    init(
+        part: Notes.Track, instrument: Instrument, name: String, isSheet: Bool, words: [Song.Word]
+    ) {
+        (self.part, self.instrument, self.name) = (part, instrument, name)
+        (self.isSheet, self.words) = (isSheet, words)
         // Fast parts get more room, so that the numbers don't lie on each other.
         let starts = part.notes.map(\.beat)
         let gaps = zip(starts, starts.dropFirst()).map { $1 - $0 }.filter { $0 > 0.05 }.sorted()
@@ -191,6 +197,7 @@ struct Music: Equatable {
         let beats =
             (start - Self.margin) / pointsPerBeat...(end + Self.margin) / pointsPerBeat
         drawBars(in: context, height: height, beats: beats)
+        drawWords(in: context, height: height, beats: beats)
         if isSheet {
             return sheet.drawNotes(in: context, height: height, beats: beats, playingAt: nil)
         }
@@ -244,6 +251,17 @@ struct Music: Equatable {
                     .foregroundStyle(Look.soft)
                 context.draw(number, at: CGPoint(x: place + 8, y: 14), anchor: .leading)
             }
+        }
+    }
+
+    private func drawWords(
+        in context: GraphicsContext, height: Double, beats: ClosedRange<Double>
+    ) {
+        for word in words {
+            guard let beat = word.beat, beats.contains(beat) else { continue }
+            let text = Text(word.text).font(.look(.heading)).foregroundStyle(Look.ink)
+            context.draw(
+                text, at: CGPoint(x: beat * pointsPerBeat, y: height - 26), anchor: .leading)
         }
     }
 

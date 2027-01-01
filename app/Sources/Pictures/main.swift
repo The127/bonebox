@@ -14,6 +14,8 @@ let demo = URL(filePath: arguments[2])
 let library = FileManager.default.temporaryDirectory.appending(path: "bonebox-\(UUID())")
 try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
 NSApplication.shared.setActivationPolicy(.accessory)
+// What the last run left switched on must not show up in the pictures.
+UserDefaults.standard.removeObject(forKey: "showsLyrics")
 let theme = arguments.count > 3 ? Theme(rawValue: arguments[3])! : .dark
 NSApplication.shared.appearance = theme.appearance
 defer { try? FileManager.default.removeItem(at: library) }
@@ -154,6 +156,46 @@ func show() {
     play(beat: 61.2) { ($0.activity, $0.capturableSeconds) = (.countingIn, nil) }
     window("count-in", model)
     model.pretend { $0.activity = .stopped }
+
+    model.toggleLyrics()
+    model.pretend(beat: 64)
+    window("lyrics-empty", model)
+    let singer = model.status!.tracks.first { $0.name == "Lead guitar" }!
+    let instrument = singer.instrument
+    model.send(.setInstrument(track: singer.id, .voice))
+    model.writeLyrics()
+    model.typedLyrics = """
+        [Verse]
+        the kettle sings at seven (at seven)
+        and nobody is home
+
+        [Chorus]
+        rattle on, rattle on (rattle on)
+        every bone knows the song
+        rattle on, darling
+        we have danced all along
+        """
+    window("lyrics-write", model)
+    model.finishLyrics()
+    play(beat: 69)
+    window("lyrics", model)
+    window("lyrics-small", model, isSmall: true)
+    play(beat: 69) { ($0.activity, $0.capturableSeconds) = (.recording, nil) }
+    window("lyrics-record", model)
+    model.pretend { $0.activity = .stopped }
+    model.matchWords()
+    model.pickedWord = 2
+    window("lyrics-match", model)
+    window("lyrics-match-small", model, isSmall: true)
+    model.tapLyrics()
+    window("lyrics-tap", model)
+    model.finishLyrics()
+    model.toggleLyrics()
+    model.select(track: singer.id)
+    play(beat: 69)
+    window("lyrics-score", model)
+    model.send(.setInstrument(track: singer.id, instrument))
+    model.send(.setLyrics(""))
 
     model.room = .arrange
     play { status in

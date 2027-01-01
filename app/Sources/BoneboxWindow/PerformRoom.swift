@@ -16,7 +16,13 @@ struct PerformRoom: View {
         VStack(spacing: 0) {
             if !model.isRecording { PerformBar(model: model, track: track) }
             Group {
-                if let track, let part = model.notes(of: track) {
+                if model.showsLyrics {
+                    LyricsView(model: model)
+                        .opacity(model.activity == .countingIn ? 0.25 : 1)
+                        .overlay {
+                            if model.activity == .countingIn { BigCount(model: model) }
+                        }
+                } else if let track, let part = model.notes(of: track) {
                     PlayAlongView(model: model, track: track, part: part)
                         .opacity(model.activity == .countingIn ? 0.25 : 1)
                         .overlay {
@@ -97,7 +103,11 @@ private struct PerformBar: View {
                 .onAppear { list.scrollTo(track?.id) }
                 .onChange(of: track?.id) { _, id in withAnimation { list.scrollTo(id) } }
             }
-            if let track, let part = model.notes(of: track) {
+            if model.showsLyrics { LyricsButtons(model: model) }
+            OnOffButton("Lyrics", isOn: model.showsLyrics, help: "Shows the lyrics (W)") {
+                model.toggleLyrics()
+            }
+            if !model.showsLyrics, let track, let part = model.notes(of: track) {
                 if let tuning = part.betterTuning {
                     Button("Use \(tuning.name)") {
                         model.send(.setTuning(track: track.id, tuning))

@@ -21,6 +21,7 @@ field. On a keys track in Perform and while you record on it, the letters are
 | Key | What it does |
 | --- | --- |
 | ++n++ | Switches between Arrange and Perform |
+| ++w++ | Shows or hides the [lyrics](lyrics.md) in Perform |
 | ++arrow-left++ ++arrow-right++ | Moves the playhead by one bar |
 | ++arrow-up++ ++arrow-down++ | Goes to the track above or below |
 | ++option+1++ to ++option+0++ | Goes to the sections 1 to 10 |

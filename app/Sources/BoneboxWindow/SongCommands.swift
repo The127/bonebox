@@ -50,12 +50,16 @@ package struct SongCommands: Commands {
                 .disabled(model.isRecording)
         }
         CommandGroup(replacing: .undoRedo) {
-            Button("Undo") { model.send(.undo) }
+            Button("Undo") { model.undo() }
                 .keyboardShortcut("z")
-                .disabled(!(model.status?.canUndo ?? false) || model.isRecording)
-            Button("Redo") { model.send(.redo) }
+                .disabled(
+                    !(model.status?.canUndo ?? false || model.lyricsTask == .write)
+                        || model.isRecording)
+            Button("Redo") { model.redo() }
                 .keyboardShortcut("z", modifiers: [.command, .shift])
-                .disabled(!(model.status?.canRedo ?? false) || model.isRecording)
+                .disabled(
+                    !(model.status?.canRedo ?? false || model.lyricsTask == .write)
+                        || model.isRecording)
         }
         CommandGroup(before: .toolbar) {
             AppearanceMenu(model: model)
@@ -77,6 +81,9 @@ package struct SongCommands: Commands {
             }
             .keyboardShortcut("n", modifiers: [])
             .disabled(model.isRecording)
+            Button("Lyrics") { model.toggleLyrics() }
+                .keyboardShortcut("w", modifiers: [])
+                .disabled(model.isRecording)
             Button("Focus Track") { model.toggleFocus(model.track?.id) }
                 .keyboardShortcut("h", modifiers: [])
                 .disabled(model.isRecording)

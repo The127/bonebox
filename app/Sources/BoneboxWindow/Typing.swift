@@ -13,4 +13,24 @@ enum Typing {
         field.keyDown(with: event)
         return true
     }
+
+    /// Returns `false` if the cursor is in no text.
+    static func undo() -> Bool {
+        guard let field else { return false }
+        field.undoManager?.undo()
+        return true
+    }
+
+    /// Returns `false` if the cursor is in no text.
+    static func redo() -> Bool {
+        guard let field else { return false }
+        field.undoManager?.redo()
+        return true
+    }
+
+    private static var field: NSTextView? {
+        (NSApplication.shared.keyWindow?.firstResponder as? NSTextView).flatMap {
+            $0.isEditable ? $0 : nil
+        }
+    }
 }
