@@ -10,7 +10,8 @@ to travel seven metres, so it's like an amp on the other side of a room.
 ## Where the time goes
 
 The app itself needs very little. It works in pieces of 64 samples, which is a bit more
-than a millisecond.
+than a millisecond. Without an audio interface, nobody plays a guitar through the app. Then it
+works in pieces of 256 samples, so that the sound doesn't crackle when the Mac is busy.
 
 The surprise is the speakers. For the ones in a MacBook Air, macOS reports about 13 ms.
 Headphones with a cable avoid that part, so they're the easiest way to lower the latency.

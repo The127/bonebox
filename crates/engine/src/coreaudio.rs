@@ -11,9 +11,13 @@ use device::{ChangedRate, CombinedDevice, Device};
 pub use error::EngineError;
 use io::RunningIo;
 
-/// A small block keeps the delay short. Built-in speakers and USB interfaces
-/// both handle it on an M series Mac.
-const BLOCK_FRAMES: u32 = 64;
+/// A small block keeps the delay short while you play through the app. Built-in speakers and
+/// USB interfaces both handle it on an M series Mac.
+const LIVE_BLOCK_FRAMES: u32 = 64;
+/// Without an interface nobody hears their guitar through the app. macOS sometimes wakes the
+/// audio thread a few milliseconds late, and a longer block hides that. It's still short
+/// enough to play notes on the computer keyboard.
+const PLAYBACK_BLOCK_FRAMES: u32 = 256;
 
 /// Plays the song, and the guitar through its effects, for as long as it exists.
 pub struct Engine {
@@ -84,7 +88,7 @@ impl Engine {
             .and_then(|rate| ChangedRate::new(output, rate));
 
         let device = CombinedDevice::new(interface, output)?;
-        device.set_block_frames(BLOCK_FRAMES)?;
+        device.set_block_frames(block_frames(interface.is_some()))?;
         device.check_format()?;
 
         let (deck, processor) = Deck::new(device.sample_rate()?);
@@ -147,11 +151,30 @@ impl Engine {
     }
 }
 
+fn block_frames(has_interface: bool) -> u32 {
+    if has_interface { LIVE_BLOCK_FRAMES } else { PLAYBACK_BLOCK_FRAMES }
+}
+
 impl fmt::Debug for Engine {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Engine")
             .field("interface", &self.names.0)
             .field("output", &self.names.1)
             .finish_non_exhaustive()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_song_without_an_interface_gets_more_time_for_each_block() {
+        // act
+        let (live, playback) = (block_frames(true), block_frames(false));
+
+        // assert
+        assert_eq!(live, 64);
+        assert!(playback >= 4 * live);
     }
 }
