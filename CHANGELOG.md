@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.4.0](https://github.com/The127/bonebox/compare/v0.3.0...v0.4.0) (2027-01-01)
+
+
+### Features
+
+* **app:** lyrics belong to a voice, stand below its notes and find them much better ([e029cc5](https://github.com/The127/bonebox/commit/e029cc594623dd3c69ce3537c26e59df47942e3c))
+* **app:** lyrics in perform, with every word on its notes ([a8f82cc](https://github.com/The127/bonebox/commit/a8f82cca317f9ec76782ff22a7388925b896c547))
+* **app:** scroll through the lyrics in perform, and click a line to go there ([315bd16](https://github.com/The127/bonebox/commit/315bd1616268627c1895ff90ab7bcb757572c946))
+* **app:** the lyrics can have the whole window, with all lines and their notes ([429f567](https://github.com/The127/bonebox/commit/429f567b9997a5458f883498130d4b5443ae43fc))
+* **mcp:** ai tools can add a track with its effects and drum patterns in one step ([ff16c29](https://github.com/The127/bonebox/commit/ff16c296298b5b9368a6f0d4d9e5293385e894ba))
+* **mcp:** ai tools can copy bars, like for a second chorus ([c7e229e](https://github.com/The127/bonebox/commit/c7e229e7680ee0c5ade3691e0cdff29c09507855))
+* **mcp:** ai tools can measure how loud every section is at once ([4b13f40](https://github.com/The127/bonebox/commit/4b13f400ef5a3574286dbac57ea901bfb8450839))
+* **mcp:** ai tools can rename the song ([ec18bc0](https://github.com/The127/bonebox/commit/ec18bc0c891b97c1c02b6f100bc46315c85bc220))
+* **mcp:** ai tools can write a whole drum beat at once ([116fbe8](https://github.com/The127/bonebox/commit/116fbe8cb442a7cc95ec047d10de1b5b4e29c486))
+* **mcp:** ai tools know what the knobs of the effects do in seconds, hertz and decibels ([dd6ca6c](https://github.com/The127/bonebox/commit/dd6ca6c471970af7b0086a562e29fecb43b2fb4f))
+* **studio:** a song has lyrics, which find the notes of the singer by themselves ([0c968c6](https://github.com/The127/bonebox/commit/0c968c6a64ac589cb749581dec0d6da0acf59304))
+
+
+### Bug Fixes
+
+* **app:** a click on a section no longer hits a line of the lyrics that scrolled out of view ([3cef3b1](https://github.com/The127/bonebox/commit/3cef3b1c9b4e8142177febf46ccb8561ed038742))
+* **app:** the open text of the lyrics shows changes by undo and ai tools, and doesn't overwrite them ([cc4acbb](https://github.com/The127/bonebox/commit/cc4acbbec6ec830984808fe2e971d4722f7dfd84))
+* **app:** you can see that there are more tracks below ([ab07846](https://github.com/The127/bonebox/commit/ab078461503cedc453ce2f84e1012c136bdb8738))
+* **engine:** a song crackles less when the mac is busy and no audio interface is connected ([3e5945b](https://github.com/The127/bonebox/commit/3e5945b8c527cc8f42bdd712d97e0317d97bffc3))
+* **mcp:** an ai tool notices that it needs to connect again after an update ([4cc4818](https://github.com/The127/bonebox/commit/4cc4818354f15c2bab08d24e514fe3d3323c9102))
+* **studio:** a line of the lyrics can start before its section, where somebody put it ([974005b](https://github.com/The127/bonebox/commit/974005b6e7122afcc948df57145a421e1279aaab))
+* **studio:** new drums also play under the notes that the same edit adds ([1140a3b](https://github.com/The127/bonebox/commit/1140a3bee00e43099162109032b8680a020ed2ba))
+
 ## [0.3.0](https://github.com/The127/bonebox/compare/v0.2.0...v0.3.0) (2027-01-01)
 
 
