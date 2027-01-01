@@ -8,7 +8,7 @@ use std::sync::{Arc, PoisonError};
 use std::thread;
 use std::time::Duration;
 
-use bonebox_studio::{Command, Overview, Studio};
+use bonebox_studio::{Change, Command, Overview, Studio};
 use serde::Serialize;
 
 use crate::{Edited, Reply, Request, SharedStudio};
@@ -110,16 +110,21 @@ fn reply_to(request: Request, studio: &mut Studio) -> Reply {
         Request::GetSong => done(&studio.overview()),
         Request::EditSong { changes } => {
             let before = studio.overview();
+            let transposed: Vec<u32> =
+                changes.iter().filter_map(Change::transposed_track).collect();
             match studio.execute(Command::EditSong { changes }) {
-                Ok(()) => done(&edited(&before, studio.overview())),
+                Ok(()) => done(&edited(&before, studio.overview(), &transposed)),
                 Err(reason) => refused(reason.to_string()),
             }
         }
     }
 }
 
-fn edited(before: &Overview, now: Overview) -> Edited {
-    let changed = now.tracks.into_iter().filter(|track| !before.tracks.contains(track));
+fn edited(before: &Overview, now: Overview, transposed: &[u32]) -> Edited {
+    let changed = now
+        .tracks
+        .into_iter()
+        .filter(|track| transposed.contains(&track.id) || !before.tracks.contains(track));
     Edited { tempo: now.tempo, changed_tracks: changed.collect() }
 }
 
@@ -137,8 +142,6 @@ fn refused(reason: impl Into<String>) -> Reply {
 #[cfg(test)]
 mod tests {
     use std::sync::Mutex;
-
-    use bonebox_studio::Change;
 
     use super::*;
     use crate::{AskError, ask};

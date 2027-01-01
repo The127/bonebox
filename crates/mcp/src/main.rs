@@ -85,7 +85,7 @@ impl Helper {
     instructions = "Bonebox is a multitrack recorder for guitar, bass, voice, drums and MIDI. Use \
         these tools when somebody asks about the song that they have open, or wants to change its \
         sound: volume, distortion, amps, effects like reverb, delay, chorus or compressor, drum \
-        patterns, takes, sections and tempo. They work on the song at the same time and hear \
+        patterns, takes, sections, tempo, or the key of MIDI notes. They work on the song at the same time and hear \
         every edit at once. You can't hear it, so make small changes, say what you did and ask \
         how it sounds. You can't play, record or open songs. If they don't like an edit, they can \
         undo it in Bonebox."

@@ -20,6 +20,7 @@ use crate::studio::{
 const ROUNDING: f64 = 0.051;
 /// How far one edit can turn up the volume or the gain. Somebody may wear headphones.
 const MOST_LOUDER: f32 = 2.0;
+const MOST_SEMITONES: i8 = 24;
 
 /// One part of an edit. `from` is the value that the AI saw. If somebody turned the knob
 /// since then, the edit is refused and their value stays.
@@ -191,6 +192,18 @@ pub enum Change {
         /// The new name. An empty one takes the old one away.
         to: String,
     },
+    /// Moves the MIDI notes that start in some bars up or down, like for a key change. Drums
+    /// and recordings have no MIDI notes, so they stay as they are.
+    TransposeNotes {
+        /// The id of the track.
+        track: u32,
+        /// The first bar. The first bar of the song is 1.
+        bar: u32,
+        /// How many bars.
+        bars: u32,
+        /// How far, from -24 to 24. Negative is down, and 12 is an octave.
+        semitones: i8,
+    },
     /// Sets the speed of the song. Recordings aren't stretched.
     SetTempo {
         /// The value now.
@@ -223,6 +236,12 @@ pub(crate) fn describe(song: &Song, changes: &[Change]) -> String {
 }
 
 impl Change {
+    /// The track whose notes it moves. An overview doesn't show the notes.
+    #[must_use]
+    pub fn transposed_track(&self) -> Option<u32> {
+        if let Self::TransposeNotes { track, .. } = *self { Some(track) } else { None }
+    }
+
     /// The song is the one after the changes, except for what they took out.
     fn thing(&self, song: &Song) -> String {
         let on = |what: &str, track: u32| match song.track(track) {
@@ -257,6 +276,7 @@ impl Change {
             Self::ChooseTake { .. } => "which take plays".to_owned(),
             Self::RemoveClip { .. } => "the clips".to_owned(),
             Self::NameSection { .. } => "the sections".to_owned(),
+            Self::TransposeNotes { track, .. } => on("the MIDI notes", track),
             Self::SetTempo { .. } => "the tempo".to_owned(),
         }
     }
@@ -393,11 +413,37 @@ impl Draft {
                 let named = self.song.with_marker_named(number, to);
                 self.song = named.ok_or_else(|| missing_marker(number))?;
             }
+            Change::TransposeNotes { track, bar, bars, semitones } => {
+                self.transpose(track, bar, bars, semitones)?;
+            }
             Change::SetTempo { from, to } => {
                 still("The tempo", self.song.tempo.0, from)?;
                 self.song = self.song.with_tempo(Tempo(in_tempo_range(to)?));
             }
         }
+        Ok(())
+    }
+
+    fn transpose(&mut self, track: u32, bar: u32, bars: u32, semitones: i8) -> Result<(), Refused> {
+        let first = bar.checked_sub(1).ok_or_else(|| Refused::because("The first bar is 1."))?;
+        if !(-MOST_SEMITONES..=MOST_SEMITONES).contains(&semitones) {
+            let reason = format!("Notes can move by {MOST_SEMITONES} semitones at most.");
+            return Err(Refused::because(reason));
+        }
+        let (start, end) = (bar_start(first), bar_start(first.saturating_add(bars)));
+        let now = self.track(track)?;
+        let (program, mut notes) = (now.program, now.notes.to_vec());
+        let mut moved = 0;
+        for note in notes.iter_mut().filter(|note| note.at >= start && note.at < end) {
+            let pitch = note.pitch.checked_add_signed(semitones).filter(|pitch| *pitch <= 127);
+            let too_far = || Refused::because("Some notes would be too low or too high for MIDI.");
+            note.pitch = pitch.ok_or_else(too_far)?;
+            moved += 1;
+        }
+        if moved == 0 {
+            return Err(Refused::because("There are no MIDI notes in these bars of the track."));
+        }
+        self.song = self.song.with_notes(track, notes, program).ok_or_else(no_such_track)?;
         Ok(())
     }
 

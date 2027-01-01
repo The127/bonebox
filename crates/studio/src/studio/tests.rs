@@ -2110,3 +2110,68 @@ fn what_an_ai_changed_goes_away_when_undo_would_take_something_else() {
     // assert
     assert_eq!(room.studio.status().ai_edit, None);
 }
+
+fn with_demo_song() -> Room {
+    let mut room = Room::new(Plays::Nothing);
+    room.run(&[Command::OpenDemoSong]);
+    room
+}
+
+fn pitches(room: &Room, track: u32, bars: Range<u32>) -> Vec<u8> {
+    let beats = f64::from(bars.start - 1) * 4.0..f64::from(bars.end - 1) * 4.0;
+    let song = room.studio.session.song();
+    let notes = song.track(track).unwrap().notes.iter();
+    notes.filter(|note| beats.contains(&note.at.0)).map(|note| note.pitch).collect()
+}
+
+#[test]
+fn an_edit_moves_the_notes_of_some_bars_and_undo_brings_them_back() {
+    // arrange
+    let mut room = with_demo_song();
+    let track = room.studio.overview().tracks[0].id;
+    let (before, last) = (pitches(&room, track, 1..37), pitches(&room, track, 37..49));
+    let revision = room.studio.status().notes_revision;
+
+    // act
+    let change = Change::TransposeNotes { track, bar: 37, bars: 12, semitones: 2 };
+    edit(&mut room, vec![change]).unwrap();
+    let moved = (pitches(&room, track, 1..37), pitches(&room, track, 37..49));
+    let shows_new_tabs = room.studio.status().notes_revision > revision;
+    room.run(&[Command::Undo]);
+
+    // assert
+    let higher: Vec<u8> = last.iter().map(|pitch| pitch + 2).collect();
+    assert_eq!(moved, (before, higher));
+    assert!(shows_new_tabs);
+    assert_eq!(pitches(&room, track, 37..49), last);
+}
+
+#[test]
+fn an_edit_refuses_to_move_notes_out_of_range() {
+    // arrange
+    let mut room = with_demo_song();
+    let track = room.studio.overview().tracks[0].id;
+    let before = pitches(&room, track, 1..49);
+
+    // act
+    let change = Change::TransposeNotes { track, bar: 1, bars: 48, semitones: -100 };
+    let result = edit(&mut room, vec![change]);
+
+    // assert
+    assert!(result.is_err());
+    assert_eq!(pitches(&room, track, 1..49), before);
+}
+
+#[test]
+fn an_edit_says_when_there_are_no_notes_to_move() {
+    // arrange
+    let mut room = with_demo_song();
+    let drums = room.studio.overview().tracks[5].id;
+
+    // act
+    let change = Change::TransposeNotes { track: drums, bar: 1, bars: 4, semitones: 2 };
+    let refused = edit(&mut room, vec![change]).unwrap_err().to_string();
+
+    // assert
+    assert!(refused.contains("no MIDI notes"), "{refused}");
+}

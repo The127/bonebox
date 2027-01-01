@@ -33,8 +33,9 @@ It can change:
 - drum patterns and kits
 - which take plays, and which clips are in the song
 - the names of sections, and the tempo
+- the key, by moving the MIDI notes of some bars up or down
 
-It can't play, record, add tracks, change MIDI notes or open another song. It can't hear the
+It can't play, record, add tracks, write new MIDI notes or open another song. It can't hear the
 song either, so tell it how a change sounds.
 
 ## Who decides
