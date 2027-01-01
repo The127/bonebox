@@ -67,7 +67,7 @@ package final class AppModel {
     @ObservationIgnored private var knobs: [Int: Knobs] = [:]
     @ObservationIgnored private var studio: Studio?
     @ObservationIgnored private var quietRefreshes = 0
-    @ObservationIgnored private var refreshed = Date.now
+    @ObservationIgnored private var clock = SongClock()
     @ObservationIgnored private var levels: [Float] = [0, 0]
     private static let readsSheetKey = "readsSheet"
     private static let notesEarlierKey = "notesEarlierMs"
@@ -126,12 +126,10 @@ package final class AppModel {
         notes.tracks.first { $0.id == track?.id }
     }
 
-    /// The studio tells the beat about 30 times a second. This goes on smoothly in
-    /// between.
+    /// While the song plays, this doesn't read `beat`. Otherwise every new beat would draw
+    /// the notes once more between two pictures of the screen, and they would shake.
     func beat(at date: Date) -> Double {
-        guard let status, status.activity != .stopped else { return beat }
-        let since = min(max(date.timeIntervalSince(refreshed), 0), 0.1)
-        return beat + since * status.tempo / 60
+        activity == .stopped ? beat : clock.beat(at: date)
     }
 
     /// The beat to play now, which is what Perform shows.
@@ -773,7 +771,9 @@ package final class AppModel {
             if current.notesRevision != status?.notesRevision {
                 notes = try studio?.notes() ?? Notes()
             }
-            refreshed = .now
+            if current.activity != .stopped {
+                clock.hear(current.beat, at: .now, tempo: current.tempo)
+            }
             if current.activity == .recording {
                 if status?.activity == .recording, current.beat < beat {
                     livePeaks = []
@@ -810,7 +810,11 @@ package final class AppModel {
         beat: Double? = nil, level: Float? = nil, clips: [Int: [Song.Clip]] = [:],
         status change: (inout Status) -> Void = { _ in }
     ) {
-        if let beat { self.beat = beat }
+        if let beat {
+            self.beat = beat
+            clock = SongClock()
+            clock.hear(beat, at: .now, tempo: status?.tempo ?? 120)
+        }
         if let level {
             for _ in 0..<5 { inputMeters[liveTrack?.input.index ?? 0].update(peak: level) }
         }
