@@ -240,6 +240,9 @@ pub enum Change {
         /// The sound of its notes, as a General MIDI number from 0 to 127.
         #[serde(default)]
         sound: Option<u8>,
+        /// The loudness, from 0 to 7. Without this it's 5, which is a lot for a background.
+        #[serde(default)]
+        volume: Option<f32>,
         /// The bar from which the beats of `notes` are counted. The first bar is 1.
         #[serde(default = "first_bar")]
         bar: u32,
@@ -376,7 +379,7 @@ impl Draft {
         let settings = session.all_settings();
         let mut draft = Self { song, settings: settings.clone(), end: session.end() };
         for (index, change) in changes.iter().enumerate() {
-            draft.apply(change).map_err(|refused| {
+            draft.apply(session, change).map_err(|refused| {
                 Refused::because(format!("Change {}: {refused} Nothing was changed.", index + 1))
             })?;
         }
@@ -393,24 +396,17 @@ impl Draft {
     }
 
     fn stays_gentle(&self, before: &BTreeMap<u32, Settings>) -> Result<(), Refused> {
-        // A value is shown with one decimal, so 2 steps up from there can be a bit more.
-        let is_far = |from: f32, to: f32| f64::from(to - from) > f64::from(MOST_LOUDER) + ROUNDING;
-        let jumps = self.settings.iter().any(|(track, now)| {
-            before.get(track).is_some_and(|before| {
-                is_far(before.volume, now.volume) || is_far(before.gain, now.gain)
-            })
-        });
-        if jumps {
-            return Err(Refused::because(format!(
-                "One edit can turn up the volume or the gain by at most {MOST_LOUDER}, because \
-                 somebody may wear headphones. Nothing was changed."
-            )));
+        for (track, now) in &self.settings {
+            if let Some(before) = before.get(track) {
+                stays_near(before.volume, now.volume)?;
+                stays_near(before.gain, now.gain)?;
+            }
         }
         Ok(())
     }
 
     #[expect(clippy::too_many_lines, reason = "it's a list of all changes")]
-    fn apply(&mut self, change: &Change) -> Result<(), Refused> {
+    fn apply(&mut self, session: &Session, change: &Change) -> Result<(), Refused> {
         match *change {
             Change::SetVolume { track, from, to } => {
                 let settings = self.settings_of(track)?;
@@ -503,8 +499,14 @@ impl Draft {
             Change::WriteNotes { track, bar, bars, ref from, ref notes } => {
                 self.write_notes(track, &place_of(bar, bars)?, from.as_deref(), notes)?;
             }
-            Change::AddTrack { instrument, ref name, sound, bar, ref notes } => {
+            Change::AddTrack { instrument, ref name, sound, volume, bar, ref notes } => {
                 let track = self.add_track(instrument, name.as_deref(), sound)?;
+                let mut settings = session.first_settings(instrument);
+                if let Some(volume) = volume {
+                    stays_near(settings.volume, volume)?;
+                    settings.volume = in_range("Volume", volume)?;
+                }
+                self.settings.insert(track, settings);
                 if !notes.is_empty() {
                     let bars = (LAST_BAR + 1).saturating_sub(bar);
                     self.write_notes(track, &place_of(bar, bars)?, None, notes)?;
@@ -708,6 +710,17 @@ pub(crate) fn place_of(bar: u32, bars: u32) -> Result<Range<Beats>, Refused> {
         return Err(Refused::because(format!("An edit can only reach the first {LAST_BAR} bars.")));
     }
     Ok(bar_start(first)..bar_start(end))
+}
+
+/// A value is shown with one decimal, so the last step can be a bit more.
+fn stays_near(from: f32, to: f32) -> Result<(), Refused> {
+    if f64::from(to - from) <= f64::from(MOST_LOUDER) + ROUNDING {
+        return Ok(());
+    }
+    Err(Refused::because(format!(
+        "One edit can turn up the volume or the gain by at most {MOST_LOUDER}, because somebody \
+         may wear headphones."
+    )))
 }
 
 fn same(what: &str, now: u32, seen: u32) -> Result<(), Refused> {

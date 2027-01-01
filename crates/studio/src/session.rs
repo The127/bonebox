@@ -352,17 +352,19 @@ impl Session {
 
     pub(crate) fn settings(&self, track: u32) -> Settings {
         let settings = self.history.settings().get(&track).copied();
-        settings.unwrap_or_else(|| self.first_settings(track))
+        settings.unwrap_or_else(|| {
+            let track = self.song().track(track);
+            self.first_settings(track.map_or(Instrument::Guitar, |track| track.instrument))
+        })
     }
 
     /// Guitar, bass and violin share a cable, so they start at the input of the
     /// first track. A microphone has a socket of its own.
-    fn first_settings(&self, track: u32) -> Settings {
+    pub(crate) fn first_settings(&self, instrument: Instrument) -> Settings {
         let song = self.song();
         let first = song.tracks[0].id;
         let settings = self.history.settings();
         let shared = settings.get(&first).map_or(Socket::One, |settings| settings.input);
-        let instrument = song.track(track).map_or(Instrument::Guitar, |track| track.instrument);
         let input = if instrument == Instrument::Voice { shared.other() } else { shared };
         Settings::for_instrument(instrument, input)
     }

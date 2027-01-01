@@ -2288,7 +2288,14 @@ fn an_edit_writes_no_notes_on_drums() {
 
 fn organ(notes: Vec<crate::WrittenNote>) -> Change {
     let name = Some("Ghost organ".to_owned());
-    Change::AddTrack { instrument: Instrument::Keys, name, sound: Some(19), bar: 2, notes }
+    Change::AddTrack {
+        instrument: Instrument::Keys,
+        name,
+        sound: Some(19),
+        volume: None,
+        bar: 2,
+        notes,
+    }
 }
 
 #[test]
@@ -2317,8 +2324,10 @@ fn an_edit_adds_drums_that_play_like_those_of_the_window() {
     let (mut room, _, by_hand) = with_drum_pattern();
 
     // act
-    let (instrument, name, sound, notes) = (Instrument::Drums, None, None, Vec::new());
-    edit(&mut room, vec![Change::AddTrack { instrument, name, sound, bar: 1, notes }]).unwrap();
+    let (name, sound, volume, notes) = (None, None, None, Vec::new());
+    let instrument = Instrument::Drums;
+    let add = Change::AddTrack { instrument, name, sound, volume, bar: 1, notes };
+    edit(&mut room, vec![add]).unwrap();
 
     // assert
     let added = room.studio.overview().tracks[2].drums.clone().unwrap().patterns[0].clone();
@@ -2417,4 +2426,38 @@ fn an_edit_removes_a_section_only_where_it_was_seen() {
     // assert
     assert!(moved_meanwhile.is_err());
     assert_eq!(section_markers(&room), [(1, 1, Some("Intro".to_owned()))]);
+}
+
+fn add_voice(volume: f32) -> Change {
+    let (name, sound, notes) = (None, None, Vec::new());
+    let volume = Some(volume);
+    Change::AddTrack { instrument: Instrument::Voice, name, sound, volume, bar: 1, notes }
+}
+
+#[test]
+fn an_edit_adds_a_quiet_track_with_the_usual_input() {
+    // arrange
+    let (mut by_hand, _, _) = with_delay();
+    by_hand.run(&[Command::AddTrack { instrument: Instrument::Voice }]);
+    let usual = by_hand.studio.status().tracks[1].settings;
+    let (mut room, _, _) = with_delay();
+
+    // act
+    edit(&mut room, vec![add_voice(2.5)]).unwrap();
+
+    // assert
+    let added = room.studio.status().tracks[1].settings;
+    assert_eq!(added, Settings { volume: 2.5, ..usual });
+}
+
+#[test]
+fn an_edit_adds_no_track_that_is_much_louder_than_usual() {
+    // arrange
+    let (mut room, _, _) = with_delay();
+
+    // act
+    let result = edit(&mut room, vec![add_voice(10.0)]);
+
+    // assert
+    assert!(result.is_err_and(|refused| refused.to_string().contains("at most 2")));
 }
