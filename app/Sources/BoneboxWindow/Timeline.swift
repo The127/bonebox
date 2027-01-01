@@ -19,10 +19,14 @@ struct Timeline: View {
         max(32, model.songBars + 16)
     }
 
-    /// The rows share the space, but stay big enough to click.
+    /// The rows share the space, but stay big enough to click. If they don't fit, the last one
+    /// that you see is cut in half, so that nobody takes the list for complete.
     private func rowHeight(in height: Double) -> Double {
+        let lowest = 48.0
         let space = height - Self.rulerHeight
-        return min(max(space / Double(max(tracks.count, 1)), 54), 150)
+        let share = space / Double(max(tracks.count, 1))
+        if share >= lowest { return min(share, 150) }
+        return space / (max((space / lowest - 0.5).rounded(.down), 1) + 0.5)
     }
 
     var body: some View {
@@ -45,7 +49,10 @@ struct Timeline: View {
                             }
                     }
                     .frame(height: height, alignment: .top)
+                    .overlay { EdgeShade(edge: .top) }
+                    .overlay { EdgeShade(edge: .bottom) }
                 }
+                .scrollIndicatorsFlash(trigger: tracks.count)
                 .onAppear { list.scrollTo(model.status?.activeTrack) }
                 .onChange(of: model.status?.activeTrack) { _, track in
                     withAnimation { list.scrollTo(track) }
@@ -351,6 +358,39 @@ private struct StaysAtTheTop: ViewModifier {
         content.visualEffect { content, place in
             content.offset(y: max(-place.frame(in: .scrollView(axis: .vertical)).minY, 0))
         }
+    }
+}
+
+/// A shadow at the edge of the view where there are more tracks. It gets weaker on the last
+/// points and is gone at the end.
+private struct EdgeShade: View {
+    let edge: VerticalEdge
+
+    private static let height = 16.0
+
+    var body: some View {
+        // As high as all tracks, so that it knows how many are out of view.
+        Color.clear
+            .overlay(alignment: .top) {
+                LinearGradient(
+                    colors: [Look.ground.opacity(0.75), Look.ground.opacity(0)],
+                    startPoint: edge == .top ? .top : .bottom,
+                    endPoint: edge == .top ? .bottom : .top
+                )
+                .frame(height: Self.height)
+            }
+            .visualEffect { [edge] shade, place in
+                let tracks = place.frame(in: .scrollView(axis: .vertical))
+                let view = place.bounds(of: .scrollView(axis: .vertical))?.height ?? 0
+                let hidden = edge == .top ? -tracks.minY : tracks.maxY - view
+                let line = edge == .top ? Timeline.rulerHeight : view - Self.height
+                return
+                    shade
+                    .offset(y: line - tracks.minY)
+                    .opacity(min(max(hidden / Self.height, 0), 1))
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 

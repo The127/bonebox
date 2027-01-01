@@ -15,6 +15,8 @@ One hand is free, and only for a second.
 5. A colour has one meaning.
 6. A problem is a line at the top that says what to do. It's never a dialog that stops you.
 7. What takes something away is in the "⋯" menu, and you can always undo it.
+8. A list that goes on never ends at the edge of a row. Cut the last row in half, and put a
+   shadow where there is more, because macOS hides the scroll bar.
 
 If somebody has to read these docs to use a feature, the feature isn't done.
 

@@ -257,6 +257,14 @@ func show() {
     picture("speed", of: TempoPopover(model: model))
     model.showsTempo = false
 
+    for instrument in [Instrument.voice, .keys, .guitar] { model.add(instrument) }
+    model.select(track: track("Piano"))
+    play(beat: 70)
+    window("many-tracks", model)
+    window("many-tracks-small", model, isSmall: true)
+    model.add(.voice)
+    window("many-tracks-end", model)
+
     model.openDemoSong()
     model.select(track: track("Rhythm guitar"))
     model.open(.effects)
