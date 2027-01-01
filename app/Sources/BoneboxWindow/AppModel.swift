@@ -67,6 +67,8 @@ package final class AppModel {
     private(set) var readsLyrics =
         UserDefaults.standard.object(forKey: readsLyricsKey) as? Bool ?? true
     private static let readsLyricsKey = "readsLyrics"
+    /// Where the lyrics in Perform are.
+    @ObservationIgnored let lyricsGlide = LyricsGlide()
     /// What you do in the Lyrics tab.
     @ObservationIgnored private(set) lazy var lyricsDesk = LyricsDesk(model: self)
     var theme: Theme {
@@ -524,6 +526,13 @@ package final class AppModel {
         let voices = status?.tracks.filter { !isSilent($0) } ?? []
         return voices.lazy.map { self.song.lyrics(of: $0.id) }
             .first { $0.contains { $0.kind == .sung } } ?? []
+    }
+
+    /// Goes to the bar where a line starts. If the song plays, it plays on from there.
+    func jump(to line: Song.Line) {
+        guard let beat = line.beat, !isRecording else { return }
+        follows = true
+        send(.setPlayhead(bar: Int(max(beat, 0) / 4)))
     }
 
     func readLyrics(_ reads: Bool) {

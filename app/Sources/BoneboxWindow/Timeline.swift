@@ -55,19 +55,9 @@ struct Timeline: View {
         .frame(minHeight: 200)
         .overlay(alignment: .bottom) {
             if !model.follows {
-                Button {
-                    model.followAgain()
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "arrow.right.to.line")
-                        Text("Follow playhead")
-                        KeyHint("F")
-                    }
-                }
-                .buttonStyle(BigButton(.filled))
-                .shadow(radius: 8)
-                .padding(.bottom, 12)
-                .padding(.leading, Self.headerWidth)
+                FollowButton(model: model)
+                    .padding(.bottom, 12)
+                    .padding(.leading, Self.headerWidth)
             }
         }
         .gesture(

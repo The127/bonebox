@@ -23,11 +23,16 @@ Put what somebody else answers in round brackets, like `(oh yeah)`. It's shown s
 
 ## Read them while you sing
 
-Press ++n++ to go to Perform. A voice track shows the line that you sing, and always the next
-one below it. You see the same while you record.
+Press ++n++ to go to Perform. A voice track shows all its lyrics, with the line that you sing
+as the biggest one. They move along with the song, also while you record.
 
 ![The line that you sing, and the next one below it](images/lyrics.png#only-dark)
 ![The line that you sing, and the next one below it](images/light/lyrics.png#only-light)
+
+- Click a line to go there. If the song plays, it goes on from there.
+- Scroll to look at another part. While the song plays, the lyrics hold on to the line that
+  you sing like a magnet, until they come loose. To follow again, scroll back until they catch,
+  or press ++f++.
 
 If you play another instrument and sing, stay on its track. This line and the next one are
 at the bottom, below your tab.
