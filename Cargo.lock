@@ -111,6 +111,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "bonebox-remote"
+version = "0.0.0"
+dependencies = [
+ "bonebox-studio",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "bonebox-studio"
 version = "0.0.0"
 dependencies = [

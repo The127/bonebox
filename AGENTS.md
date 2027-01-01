@@ -95,6 +95,8 @@ shadows ignore the scale of a drawing.
   threads use it at once, so everything goes through one lock.
 - `crates/export` writes sound files. MP3 comes from LAME, which is under the LGPL.
 - `crates/studio` has every command the app knows. A command can be refused.
+- `crates/remote` lets another program on the same Mac work on the open song, over a
+  socket that only the same user can open.
 - `crates/ffi` passes commands, the status and the song to Swift as JSON.
 - `app` is the SwiftUI window. It draws the status and sends commands. Every
   decision belongs in `studio`, so that AI tools can do the same as the window.

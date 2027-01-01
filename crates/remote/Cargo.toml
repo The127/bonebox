@@ -1,0 +1,19 @@
+[package]
+name = "bonebox-remote"
+description = "Lets a program on the same Mac work on the song that is open"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+bonebox-studio = { path = "../studio" }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.158"
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[lints]
+workspace = true

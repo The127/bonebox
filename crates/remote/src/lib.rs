@@ -1,0 +1,62 @@
+//! Lets a program on the same Mac work on the song that is open in the window.
+//!
+//! The app listens on a socket in the file system, which only the same user can open. A
+//! program connects, writes one [`Request`] as a line of JSON and gets one [`Reply`].
+
+mod client;
+mod listener;
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+use bonebox_studio::{Change, Studio, TrackOverview};
+use serde::{Deserialize, Serialize};
+
+pub use client::{AskError, ask};
+pub use listener::Listener;
+
+/// The studio that the window and the programs share. It's empty once the app closes.
+pub type SharedStudio = Arc<Mutex<Option<Studio>>>;
+
+/// What a program wants.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "request", rename_all = "snake_case")]
+pub enum Request {
+    /// Tells what is in the song and how it sounds.
+    GetSong,
+    /// Makes all of the changes or none.
+    EditSong {
+        /// They are made in this order.
+        changes: Vec<Change>,
+    },
+}
+
+/// What the app answers. The song stays JSON, because the program only passes it on.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "reply", rename_all = "snake_case")]
+pub enum Reply {
+    /// It worked.
+    Done {
+        /// The song, or the tracks that an edit changed.
+        result: serde_json::Value,
+    },
+    /// It wasn't possible, and nothing changed.
+    Refused {
+        /// Why.
+        reason: String,
+    },
+}
+
+/// What an edit answers, so that nobody has to ask for the whole song again.
+#[derive(Serialize)]
+struct Edited {
+    tempo: f64,
+    changed_tracks: Vec<TrackOverview>,
+}
+
+/// Where the app listens.
+#[must_use]
+pub fn socket() -> PathBuf {
+    let home = std::env::home_dir().unwrap_or_default();
+    home.join("Library/Application Support/Bonebox/ai-tools.sock")
+}
