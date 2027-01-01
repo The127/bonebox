@@ -371,6 +371,7 @@ struct Status: Decodable, Equatable {
     var newestClip: Int?
     var export: Export?
     var note: String?
+    var aiEdit: String?
     var snapshots: [Snapshot]
     var tuner: Tuner?
     var connected: Connected?
@@ -625,6 +626,13 @@ final class Studio {
     func close() {
         bonebox_free(studio)
         studio = nil
+    }
+
+    /// Lets AI tools work on the song, or stops them.
+    func allowAiTools(_ allow: Bool) throws {
+        guard let studio, let problem = bonebox_allow_ai_tools(studio, allow) else { return }
+        defer { bonebox_free_text(problem) }
+        throw Problem(errorDescription: String(cString: problem))
     }
 
     /// Runs a command. If it's refused, the status says why.

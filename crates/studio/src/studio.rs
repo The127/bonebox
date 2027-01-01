@@ -11,7 +11,7 @@ use bonebox_project::{
 };
 
 use crate::demo;
-use crate::edit::Draft;
+use crate::edit::{self, Draft};
 use crate::export::{Export, Source};
 use crate::import;
 use crate::keyboard::{Keyboard, Place, TypedNotes};
@@ -27,6 +27,8 @@ use crate::{
     TrackStatus, Tuning,
 };
 
+/// How long the window tells what an AI changed.
+const SHOW_AI_EDIT: Duration = Duration::from_secs(12);
 const SAVE_SETTINGS_AFTER: Duration = Duration::from_secs(1);
 /// How loud the other tracks are while one is focused. It's about 12 dB less.
 const STEP_BACK: f32 = 0.4;
@@ -63,7 +65,15 @@ pub struct Studio<C: Clock = SystemClock> {
     loop_bars: Option<u32>,
     tuner: Option<Tuner>,
     settings_changed: Option<Instant>,
+    ai_edit: Option<AiEdit>,
     problem: Option<String>,
+}
+
+struct AiEdit {
+    text: String,
+    at: Instant,
+    /// The state of the song that it made.
+    state: usize,
 }
 
 /// The song while it plays or records.
@@ -128,6 +138,7 @@ impl<C: Clock> Studio<C> {
             loop_bars: None,
             tuner: None,
             settings_changed: None,
+            ai_edit: None,
             problem: None,
         })
     }
@@ -416,6 +427,7 @@ impl<C: Clock> Studio<C> {
             connected: self.player.as_ref().map(|player| player.describe()),
             snapshots: self.session.snapshots().to_vec(),
             note: self.session.note().cloned(),
+            ai_edit: self.fresh_ai_edit(),
             problem: self.problem.clone(),
         }
     }
@@ -472,6 +484,7 @@ impl<C: Clock> Studio<C> {
         self.loop_bars = None;
         self.focused = None;
         self.newest_clip = None;
+        self.ai_edit = None;
         self.live_track = first_recorded(self.session.song());
         self.active_track = self.live_track;
         if self.player.as_ref().is_some_and(|player| !self.fits_song(&**player)) {
@@ -1264,8 +1277,20 @@ impl<C: Clock> Studio<C> {
         }
         let tempo = self.session.song().tempo;
         self.session.change_with_settings(draft.song, draft.settings).map_err(Refused::because)?;
+        self.ai_edit = Some(AiEdit {
+            text: edit::describe(self.session.song(), changes),
+            at: self.clock.now(),
+            state: self.session.history().state(),
+        });
         self.after_song_changed();
         self.go_on_playing(tempo)
+    }
+
+    fn fresh_ai_edit(&self) -> Option<String> {
+        let edit = self.ai_edit.as_ref()?;
+        let is_fresh = self.clock.now() - edit.at < SHOW_AI_EDIT;
+        let is_last = edit.state == self.session.history().state();
+        (is_fresh && is_last).then(|| edit.text.clone())
     }
 
     fn change_song(&mut self, song: Song) -> Result<(), Refused> {

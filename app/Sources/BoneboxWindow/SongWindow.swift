@@ -17,6 +17,11 @@ package struct SongWindow: View {
                     Button("OK") { model.send(.closeNote) }.buttonStyle(BigButton(height: .medium))
                 }
             }
+            if let edit = model.status?.aiEdit, !model.isRecording {
+                Notice(edit, kind: .good) {
+                    Button("Undo") { model.send(.undo) }.buttonStyle(BigButton(height: .medium))
+                }
+            }
             if let export = model.status?.export, !model.isRecording {
                 ExportNotice(model: model, export: export)
             }

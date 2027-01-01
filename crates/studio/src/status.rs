@@ -59,6 +59,9 @@ pub struct Status {
     pub snapshots: Vec<SnapshotView>,
     /// Something to know about the song, until somebody closes it.
     pub note: Option<String>,
+    /// What an AI just changed. It's there for a while, as long as undo takes back exactly
+    /// that.
+    pub ai_edit: Option<String>,
     /// What went wrong last.
     pub problem: Option<String>,
 }

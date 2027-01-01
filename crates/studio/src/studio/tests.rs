@@ -2053,3 +2053,60 @@ fn an_edit_names_a_section() {
     assert_eq!(room.studio.overview().sections[0].name.as_deref(), Some("Intro"));
     assert!(again.is_err(), "it has another name meanwhile");
 }
+
+#[test]
+fn the_window_tells_what_an_ai_changed() {
+    // arrange
+    let (mut room, track, delay) = with_delay();
+
+    // act
+    let volume = Change::SetVolume { track, from: 0.0, to: 1.0 };
+    edit(&mut room, vec![turn_mix(track, delay, 3.0, 5.0), volume]).unwrap();
+
+    // assert
+    let text = "AI changed Phantom Limb on Guitar and Volume on Guitar.";
+    assert_eq!(room.studio.status().ai_edit.as_deref(), Some(text));
+}
+
+#[test]
+fn many_changes_by_an_ai_are_only_counted() {
+    // arrange
+    let (mut room, track, _) = with_delay();
+
+    // act
+    let changes = vec![
+        Change::SetVolume { track, from: 0.0, to: 1.0 },
+        Change::SetMuted { track, on: true },
+        Change::SetTempo { from: 240.0, to: 90.0 },
+    ];
+    edit(&mut room, changes).unwrap();
+
+    // assert
+    assert_eq!(room.studio.status().ai_edit.as_deref(), Some("AI made 3 changes."));
+}
+
+#[test]
+fn what_an_ai_changed_goes_away_after_a_while() {
+    // arrange
+    let (mut room, track, _) = with_delay();
+    edit(&mut room, vec![Change::SetMuted { track, on: true }]).unwrap();
+
+    // act
+    room.listen_for(15.0);
+
+    // assert
+    assert_eq!(room.studio.status().ai_edit, None);
+}
+
+#[test]
+fn what_an_ai_changed_goes_away_when_undo_would_take_something_else() {
+    // arrange
+    let (mut room, track, _) = with_delay();
+    edit(&mut room, vec![Change::SetMuted { track, on: true }]).unwrap();
+
+    // act
+    room.run(&[Command::SetVolume { track, value: 3.0 }]);
+
+    // assert
+    assert_eq!(room.studio.status().ai_edit, None);
+}

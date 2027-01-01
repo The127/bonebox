@@ -136,6 +136,9 @@ func show() {
     play(beat: 70)
     window("pedals", model)
     picture("add-effect", of: AddEffectPopover(model: model))
+    play(beat: 70) { $0.aiEdit = "AI changed Wishbone on Rhythm guitar." }
+    window("ai-edit", model)
+    window("ai-edit-small", model, isSmall: true)
     model.select(clip: 900, on: model.track!)
     play(beat: 70)
     window("takes", model)

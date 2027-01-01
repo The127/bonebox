@@ -8,6 +8,7 @@ use bonebox_project::{
 use serde::{Deserialize, Serialize};
 
 use crate::Refused;
+use crate::overview::name_of;
 use crate::session::Session;
 use crate::studio::{
     MOST_BONESHAKERS, MOST_EFFECTS, bar_start, in_bars, in_pattern, in_pattern_bars, in_range,
@@ -202,6 +203,66 @@ pub enum Change {
 pub(crate) struct Draft {
     pub(crate) song: Song,
     pub(crate) settings: BTreeMap<u32, Settings>,
+}
+
+/// What the changes are about, for the person at the window.
+pub(crate) fn describe(song: &Song, changes: &[Change]) -> String {
+    let mut things: Vec<String> = Vec::new();
+    for change in changes {
+        let thing = change.thing(song);
+        if !things.contains(&thing) {
+            things.push(thing);
+        }
+    }
+    match things.as_slice() {
+        [one] => format!("AI changed {one}."),
+        [one, other] => format!("AI changed {one} and {other}."),
+        _ => format!("AI made {} changes.", changes.len()),
+    }
+}
+
+impl Change {
+    /// The song is the one after the changes, except for what they took out.
+    fn thing(&self, song: &Song) -> String {
+        let on = |what: &str, track: u32| match song.track(track) {
+            Some(track) => format!("{what} on {}", track.name),
+            None => what.to_owned(),
+        };
+        let effect = |track: u32, effect: u32| {
+            let effects = song.track(track).map_or(&[][..], |track| &track.effects);
+            let kind = effects.iter().find(|other| other.id == effect).map(|effect| effect.kind);
+            on(kind.map_or("the effects", effect_name), track)
+        };
+        match *self {
+            Self::SetVolume { track, .. } => on("Volume", track),
+            Self::SetGain { track, .. } => {
+                let amp = song.track(track).map(|track| track.amp);
+                let is_clean = matches!(amp, Some(AmpModel::Clean1 | AmpModel::Drums1));
+                on(if is_clean { "Gain" } else { "Distortion" }, track)
+            }
+            Self::SetKnob { track, effect: id, .. }
+            | Self::SetEffectOn { track, effect: id, .. }
+            | Self::MoveEffect { track, effect: id, .. } => effect(track, id),
+            Self::AddEffect { track, kind, .. } => on(effect_name(kind), track),
+            Self::RemoveEffect { track, .. } => on("the effects", track),
+            Self::SetAmp { track, .. } => on("the amp", track),
+            Self::SetMuted { track, .. } => on("Mute", track),
+            Self::SetSolo { track, .. } => on("Solo", track),
+            Self::SetHit { .. }
+            | Self::AddPattern { .. }
+            | Self::SetBars { .. }
+            | Self::SetPatternBars { .. } => "the drum patterns".to_owned(),
+            Self::SetKit { track, .. } => on("the kit", track),
+            Self::ChooseTake { .. } => "which take plays".to_owned(),
+            Self::RemoveClip { .. } => "the clips".to_owned(),
+            Self::NameSection { .. } => "the sections".to_owned(),
+            Self::SetTempo { .. } => "the tempo".to_owned(),
+        }
+    }
+}
+
+fn effect_name(kind: EffectKind) -> &'static str {
+    name_of(kind).unwrap_or("the amp")
 }
 
 impl Draft {

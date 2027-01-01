@@ -66,6 +66,8 @@ package final class AppModel {
             showTheme()
         }
     }
+    /// Whether AI tools on this Mac can see and edit the song.
+    private(set) var allowsAiTools = false
     var typedTempo = ""
     private(set) var taps = TapTempo()
     var pointsPerBeat = 28.0
@@ -80,6 +82,7 @@ package final class AppModel {
     private static let readsSheetKey = "readsSheet"
     private static let notesEarlierKey = "notesEarlierMs"
     private static let themeKey = "theme"
+    private static let allowsAiToolsKey = "allowsAiTools"
     @ObservationIgnored private var tapping: Task<Void, Never>?
     @ObservationIgnored private var pointsPerBeatBeforeZoom: Double?
 
@@ -94,6 +97,7 @@ package final class AppModel {
         } catch {
             problem = error.localizedDescription
         }
+        if UserDefaults.standard.bool(forKey: Self.allowsAiToolsKey) { allowAiTools(true) }
         refresh()
         NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: .main
@@ -210,6 +214,17 @@ package final class AppModel {
             problem = error.localizedDescription
         }
         refresh()
+    }
+
+    func allowAiTools(_ allow: Bool) {
+        do {
+            try studio?.allowAiTools(allow)
+            allowsAiTools = allow
+            UserDefaults.standard.set(allow, forKey: Self.allowsAiToolsKey)
+        } catch {
+            allowsAiTools = false
+            problem = error.localizedDescription
+        }
     }
 
     func connect() async {

@@ -12,6 +12,8 @@ package struct SongCommands: Commands {
         CommandGroup(replacing: .appInfo) {
             Button("About Bonebox") { HelpPage.showAbout() }
             LicensesButton()
+            Divider()
+            AiToolsToggle(model: model)
         }
         CommandGroup(replacing: .help) {
             Button(HelpPage.start.title) { HelpPage.start.open() }
@@ -132,6 +134,17 @@ package struct SongCommands: Commands {
                 .keyboardShortcut(.delete, modifiers: [])
                 .disabled(model.selectedClip == nil || model.isRecording)
         }
+    }
+}
+
+/// A view of its own, like `AppearanceMenu`.
+private struct AiToolsToggle: View {
+    let model: AppModel
+
+    var body: some View {
+        Toggle(
+            "Allow AI Tools",
+            isOn: Binding(get: { model.allowsAiTools }, set: { model.allowAiTools($0) }))
     }
 }
 

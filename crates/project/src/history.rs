@@ -68,6 +68,12 @@ impl History {
         self.go(self.states[self.current].after)
     }
 
+    /// A number for the state that the song is in. Each change gets a new one.
+    #[must_use]
+    pub fn state(&self) -> usize {
+        self.current
+    }
+
     /// Whether there is a step back.
     #[must_use]
     pub fn can_undo(&self) -> bool {
