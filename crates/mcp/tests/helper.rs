@@ -197,7 +197,7 @@ fn an_older_ai_tool_can_connect_too() {
 
     // assert
     assert!(hello["instructions"].as_str().unwrap().contains("multitrack recorder"));
-    assert_eq!(tools["tools"].as_array().unwrap().len(), 4);
+    assert_eq!(tools["tools"].as_array().unwrap().len(), 5);
 }
 
 #[test]

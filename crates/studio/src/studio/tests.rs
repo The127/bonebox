@@ -2558,3 +2558,77 @@ fn an_ai_takes_a_snapshot_with_a_name() {
     assert_ne!(first, second, "the first one is still there");
     assert!(names.contains(&first) && names.contains(&second), "{names:?}");
 }
+
+fn lufs(room: &mut Room, bars: Range<u32>) -> Vec<(bool, Option<f64>)> {
+    let measurement = room.studio.measurement(bars.start, bars.end - bars.start).unwrap();
+    let tracks = measurement.run().unwrap().tracks;
+    tracks.into_iter().map(|track| (track.is_heard, track.loudness.lufs)).collect()
+}
+
+#[test]
+fn a_louder_track_measures_louder() {
+    // arrange
+    let (mut room, track, _) = with_drum_pattern();
+    room.run(&[Command::SetVolume { track, value: 4.0 }]);
+    let quiet = lufs(&mut room, 1..3)[1].1.unwrap();
+
+    // act
+    room.run(&[Command::SetVolume { track, value: 8.0 }]);
+    let loud = lufs(&mut room, 1..3)[1].1.unwrap();
+
+    // assert
+    // The volume counts with a power of 1.5, so twice as much is 9 dB.
+    assert!((loud - quiet - 9.0).abs() < 0.3, "{quiet} and {loud}");
+}
+
+#[test]
+fn only_the_chosen_bars_are_measured() {
+    // arrange
+    let (mut room, _, pattern) = with_drum_pattern();
+
+    // act
+    let after_the_end = pattern.bars + 3;
+    let silent = lufs(&mut room, after_the_end..after_the_end + 2);
+
+    // assert
+    assert_eq!(silent[1].1, None);
+}
+
+#[test]
+fn a_muted_track_is_measured_but_not_heard() {
+    // arrange
+    let (mut room, track, _) = with_drum_pattern();
+    room.run(&[Command::SetMuted { track, on: true }]);
+
+    // act
+    let measured = room.studio.measurement(1, 2).unwrap().run().unwrap();
+
+    // assert
+    assert!(!measured.tracks[1].is_heard && measured.tracks[1].loudness.lufs.is_some());
+    assert_eq!(measured.song.lufs, None);
+}
+
+#[test]
+fn nothing_is_measured_while_you_record() {
+    // arrange
+    let (mut room, _, _) = with_delay();
+    room.run(&[Command::Record]);
+
+    // act
+    let result = room.studio.measurement(1, 2);
+
+    // assert
+    assert!(result.is_err());
+}
+
+#[test]
+fn only_a_section_can_be_measured_at_once() {
+    // arrange
+    let (mut room, _, _) = with_delay();
+
+    // act
+    let result = room.studio.measurement(1, 400);
+
+    // assert
+    assert!(result.is_err());
+}

@@ -24,8 +24,8 @@ use crate::writer::Writer;
 use crate::written::{self, NotesOverview, WrittenNote};
 use crate::{
     Activity, Change, Clock, Command, EffectStatus, ExportWhat, Format, Instrument, KnobStatus,
-    NotesView, Overview, Refused, SectionMarkerOverview, Settings, SongView, Status, SystemClock,
-    TrackStatus, Tuning,
+    Measurement, NotesView, Overview, Refused, SectionMarkerOverview, Settings, SongView, Status,
+    SystemClock, TrackStatus, Tuning,
 };
 
 /// How long the window tells what an AI changed.
@@ -37,6 +37,10 @@ const STEP_BACK: f32 = 0.4;
 pub(crate) const MOST_EFFECTS: usize = 8;
 /// One of them takes about a tenth of the time that there is for everything on a fast Mac.
 pub(crate) const MOST_BONESHAKERS: usize = 3;
+/// A whole section, and not so much that an AI waits for minutes.
+const MOST_MEASURED_BARS: u32 = 32;
+/// In bars.
+const MEASURING_RUN_UP: u32 = 2;
 const START_PATIENCE: Duration = Duration::from_millis(500);
 /// A pass shorter than this is only the moment until you hit the key.
 const SHORTEST_PASS: Beats = Beats(1.0);
@@ -464,6 +468,28 @@ impl<C: Clock> Studio<C> {
             section_markers: section_markers.collect(),
             tracks: tracks.collect(),
         }
+    }
+
+    /// Gets everything ready to measure how loud some bars are. The first bar is 1. Measuring
+    /// takes a while and doesn't need the studio.
+    ///
+    /// # Errors
+    ///
+    /// Fails while you record, or if these are too many bars.
+    pub fn measurement(&mut self, bar: u32, bars: u32) -> Result<Measurement, Refused> {
+        // It takes a lot of time, and a recording must not crack.
+        self.not_while_recording()?;
+        if !(1..=MOST_MEASURED_BARS).contains(&bars) {
+            return Err(Refused(format!("Choose 1 to {MOST_MEASURED_BARS} bars.")));
+        }
+        let place = edit::place_of(bar, bars)?;
+        let sample_rate = self.sample_rate();
+        Ok(Measurement {
+            place: self.frames(place.start)..self.frames(place.end),
+            run_up: self.frames(bar_start(MEASURING_RUN_UP)),
+            sources: self.sources(sample_rate),
+            sample_rate,
+        })
     }
 
     /// Saves the song as a snapshot for an AI. Returns its name, which gets a number if there
@@ -1113,6 +1139,13 @@ impl<C: Clock> Studio<C> {
             self.find_track(id)?;
         }
         let rate = self.sample_rate();
+        let sources = self.sources(rate);
+        self.export = Some(Export::start(self.session.name(), sources, rate, what, format, path)?);
+        Ok(())
+    }
+
+    /// Every track with what makes its sound now.
+    fn sources(&mut self, rate: f64) -> Vec<Source> {
         let parts = self.session.parts(rate, None);
         let tracks = self.track_statuses();
         let any_solo = tracks.iter().any(|track| track.settings.solo);
@@ -1128,9 +1161,7 @@ impl<C: Clock> Studio<C> {
                 is_in_song: !settings.muted && (settings.solo || !any_solo),
             }
         };
-        let sources: Vec<Source> = song.tracks.iter().zip(parts).map(source).collect();
-        self.export = Some(Export::start(self.session.name(), sources, rate, what, format, path)?);
-        Ok(())
+        song.tracks.iter().zip(parts).map(source).collect()
     }
 
     fn track_statuses(&self) -> Vec<TrackStatus> {

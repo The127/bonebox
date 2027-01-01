@@ -33,6 +33,13 @@ pub enum Request {
         /// How many bars.
         bars: u32,
     },
+    /// Measures how loud the tracks are in some bars.
+    MeasureLoudness {
+        /// The first bar. The first bar of the song is 1.
+        bar: u32,
+        /// How many bars.
+        bars: u32,
+    },
     /// Saves the song as a snapshot.
     TakeSnapshot {
         /// What it's called.

@@ -4,11 +4,11 @@ use std::os::unix::fs::{DirBuilderExt, FileTypeExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
-use bonebox_studio::{Change, Command, Overview, Studio};
+use bonebox_studio::{Change, Command, Measurement, Overview, Studio};
 use serde::Serialize;
 
 use crate::{Edited, Reply, Request, SharedStudio};
@@ -91,13 +91,8 @@ fn answer(mut stream: &UnixStream, is_open: &AtomicBool, studio: &SharedStudio) 
     let mut line = String::new();
     BufReader::new(stream.take(LONGEST_REQUEST)).read_line(&mut line)?;
     let reply = match serde_json::from_str::<Request>(&line) {
-        Ok(request) => {
-            let mut studio = studio.lock().unwrap_or_else(PoisonError::into_inner);
-            match studio.as_mut().filter(|_| is_open.load(Ordering::SeqCst)) {
-                Some(studio) => reply_to(request, studio),
-                None => refused("Bonebox doesn't allow AI tools any more."),
-            }
-        }
+        Ok(Request::MeasureLoudness { bar, bars }) => measure(bar, bars, is_open, studio),
+        Ok(request) => with_studio(is_open, studio, |studio| reply_to(request, studio)),
         Err(error) => refused(format!("Bonebox doesn't understand this: {error}")),
     };
     let mut line = serde_json::to_vec(&reply)?;
@@ -105,9 +100,42 @@ fn answer(mut stream: &UnixStream, is_open: &AtomicBool, studio: &SharedStudio) 
     stream.write_all(&line)
 }
 
+fn with_studio(
+    is_open: &AtomicBool,
+    studio: &SharedStudio,
+    reply: impl FnOnce(&mut Studio) -> Reply,
+) -> Reply {
+    let mut studio = studio.lock().unwrap_or_else(PoisonError::into_inner);
+    match studio.as_mut().filter(|_| is_open.load(Ordering::SeqCst)) {
+        Some(studio) => reply(studio),
+        None => refused("Bonebox doesn't allow AI tools any more."),
+    }
+}
+
+/// The window needs the studio 30 times a second, so it's only locked for the preparation.
+fn measure(bar: u32, bars: u32, is_open: &AtomicBool, studio: &SharedStudio) -> Reply {
+    // Several at once would take too much from the sound of the app.
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut prepared = None;
+    let refusal = with_studio(is_open, studio, |studio| match studio.measurement(bar, bars) {
+        Ok(measurement) => {
+            prepared = Some(measurement);
+            done(&())
+        }
+        Err(reason) => refused(reason.to_string()),
+    });
+    match prepared.map(Measurement::run) {
+        Some(Ok(loudness)) => done(&loudness),
+        Some(Err(reason)) => refused(reason.to_string()),
+        None => refusal,
+    }
+}
+
 fn reply_to(request: Request, studio: &mut Studio) -> Reply {
     match request {
         Request::GetSong => done(&studio.overview()),
+        Request::MeasureLoudness { .. } => refused("This is measured without the studio."),
         Request::GetNotes { track, bar, bars } => match studio.notes_in(track, bar, bars) {
             Ok(notes) => done(&notes),
             Err(reason) => refused(reason.to_string()),
@@ -151,7 +179,7 @@ fn refused(reason: impl Into<String>) -> Reply {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Mutex;
+    use std::time::Instant;
 
     use super::*;
     use crate::{AskError, ask};
@@ -337,5 +365,36 @@ mod tests {
 
         // assert
         assert!(reply.contains("refused"), "{reply}");
+    }
+
+    #[test]
+    fn the_window_goes_on_while_an_ai_measures() {
+        // arrange
+        let app = App::open();
+        let demo = Command::OpenDemoSong;
+        app.studio.lock().unwrap().as_mut().unwrap().execute(demo).unwrap();
+        let measure = Request::MeasureLoudness { bar: 13, bars: 4 };
+        // The first time, the app has to play its notes once.
+        ask(&app.socket(), &measure).unwrap();
+
+        // act
+        let started = Instant::now();
+        let (reply, longest) = thread::scope(|scope| {
+            let measuring = scope.spawn(|| ask(&app.socket(), &measure).unwrap());
+            let mut longest = Duration::ZERO;
+            while !measuring.is_finished() {
+                let asked = Instant::now();
+                let _ = app.studio.lock().unwrap().as_mut().unwrap().status();
+                longest = longest.max(asked.elapsed());
+                thread::sleep(Duration::from_millis(5));
+            }
+            (measuring.join().unwrap(), longest)
+        });
+
+        // assert
+        let Reply::Done { result } = reply else { panic!("{reply:?}") };
+        assert!(result["song"]["lufs"].as_f64().unwrap() < 0.0, "{result}");
+        let total = started.elapsed();
+        assert!(longest * 3 < total, "the window waited {longest:?} of {total:?}");
     }
 }

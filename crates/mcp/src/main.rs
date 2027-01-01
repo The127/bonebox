@@ -38,6 +38,14 @@ struct GetNotes {
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
+struct MeasureLoudness {
+    /// The first bar. The first bar of the song is 1.
+    bar: u32,
+    /// How many bars, from 1 to 32. Measure a section, like the chorus.
+    bars: u32,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
 struct TakeSnapshot {
     /// What the song is like now, for the person, like "Before the new bass line".
     name: String,
@@ -71,6 +79,26 @@ impl Helper {
         Parameters(GetNotes { track, bar, bars }): Parameters<GetNotes>,
     ) -> CallToolResult {
         self.pass_on(Request::GetNotes { track, bar, bars }).await
+    }
+
+    #[tool(
+        description = "Measures how loud each track and the whole song are in some bars, with \
+            all effects and volumes. Use it when somebody asks about the balance, or to check an \
+            edit, because you can't hear the song. `lufs` is how loud people hear it, and 3 more \
+            is clearly louder. `peak_db` above 0 means that it distorts. Both are null if it's \
+            silent. Numbers don't say if it sounds good, so the person decides. It can take a \
+            while, plays nothing, and doesn't work while they record.",
+        annotations(
+            title = "Measure the loudness",
+            read_only_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn measure_loudness(
+        &self,
+        Parameters(MeasureLoudness { bar, bars }): Parameters<MeasureLoudness>,
+    ) -> CallToolResult {
+        self.pass_on(Request::MeasureLoudness { bar, bars }).await
     }
 
     #[tool(

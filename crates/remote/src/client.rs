@@ -7,6 +7,8 @@ use std::time::Duration;
 use crate::{Reply, Request};
 
 const PATIENCE: Duration = Duration::from_secs(30);
+/// Older Macs need a while for a section with many amps.
+const PATIENCE_TO_MEASURE: Duration = Duration::from_secs(180);
 
 /// Why there is no answer.
 #[derive(Debug)]
@@ -46,7 +48,8 @@ pub fn ask(socket: &Path, request: &Request) -> Result<Reply, AskError> {
 }
 
 fn exchange(mut stream: &UnixStream, request: &Request) -> io::Result<Reply> {
-    stream.set_read_timeout(Some(PATIENCE))?;
+    let measures = matches!(request, Request::MeasureLoudness { .. });
+    stream.set_read_timeout(Some(if measures { PATIENCE_TO_MEASURE } else { PATIENCE }))?;
     stream.set_write_timeout(Some(PATIENCE))?;
     let mut line = serde_json::to_vec(request)?;
     line.push(b'\n');
