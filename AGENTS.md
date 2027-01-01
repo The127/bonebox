@@ -218,7 +218,9 @@ The pictures come from `just docs-pictures`. Take them again if the window chang
   time and strength, and the step grid is only one way to show it. E-drums need
   that, because nobody plays exactly on the grid.
 - The effects of a track are a simple chain. A sound can't split into two paths yet.
-- Undo brings back an effect, but it never turns a knob, like with the volume.
+- Undo brings back everything in the song, also a knob, the volume and the tuning. Dragging a
+  slider is one step. It leaves the input and Monitoring alone, because they belong to your
+  room, and a microphone could howl.
 - While the app runs, undo is a tree. If you undo and try something else, you can
   still go back to the first attempt.
 - A song is a folder with WAV files and one JSON file with the current state.

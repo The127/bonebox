@@ -16,7 +16,7 @@ use crate::import;
 use crate::keyboard::{Keyboard, Place, TypedNotes};
 use crate::passes::{Pass, RollMap};
 use crate::player::{self, Player};
-use crate::session::Session;
+use crate::session::{Session, Slider};
 use crate::tuner::Tuner;
 use crate::writer::Writer;
 use crate::{
@@ -230,8 +230,10 @@ impl<C: Clock> Studio<C> {
             Command::RestoreSnapshot { name } => {
                 self.not_while_recording()?;
                 self.stop()?;
-                let song = self.session.restore_snapshot(&name).map_err(Refused::because)?;
-                self.change_song(song)
+                let tempo = self.session.song().tempo;
+                self.session.restore_snapshot(&name).map_err(Refused::because)?;
+                self.after_song_changed();
+                self.go_on_playing(tempo)
             }
             Command::CloseNote => {
                 self.session.close_note();
@@ -272,7 +274,8 @@ impl<C: Clock> Studio<C> {
             Command::ChooseTrack { track } => self.choose_track(track),
             Command::SetGain { track, value } => {
                 let gain = in_range("Gain", value)?;
-                self.change_settings(track, |settings| settings.gain = gain)
+                let slider = Some(Slider::Gain { track });
+                self.slide_settings(track, slider, |settings| settings.gain = gain)
             }
             Command::SetAmp { track, amp } => {
                 self.not_while_recording()?;
@@ -293,7 +296,7 @@ impl<C: Clock> Studio<C> {
                 self.change_song(song.ok_or_else(no_such_effect)?)
             }
             Command::SetEffectOn { track, effect, on } => {
-                self.change_effect(track, effect, |effect| effect.is_on = on)
+                self.change_effect(track, effect, None, |effect| effect.is_on = on)
             }
             Command::SetKnob { track, effect, knob, value } => {
                 let value = in_range("A knob", value)?;
@@ -306,7 +309,8 @@ impl<C: Clock> Studio<C> {
                 if !has_knob {
                     return Err(Refused(format!("There is no knob called \"{knob}\".")));
                 }
-                self.change_effect(track, effect, |effect| {
+                let slider = Some(Slider::Knob { track, effect, name: knob.clone() });
+                self.change_effect(track, effect, slider, |effect| {
                     if let Some(knob) = effect.knob_mut(&knob) {
                         *knob = value;
                     }
@@ -314,7 +318,8 @@ impl<C: Clock> Studio<C> {
             }
             Command::SetVolume { track, value } => {
                 let volume = in_range("Volume", value)?;
-                self.change_settings(track, |settings| settings.volume = volume)
+                let slider = Some(Slider::Volume { track });
+                self.slide_settings(track, slider, |settings| settings.volume = volume)
             }
             Command::SetInput { track, input } => {
                 self.not_while_recording()?;
@@ -936,10 +941,19 @@ impl<C: Clock> Studio<C> {
         track: u32,
         change: impl FnOnce(&mut Settings),
     ) -> Result<(), Refused> {
+        self.slide_settings(track, None, change)
+    }
+
+    fn slide_settings(
+        &mut self,
+        track: u32,
+        slider: Option<Slider>,
+        change: impl FnOnce(&mut Settings),
+    ) -> Result<(), Refused> {
         self.find_track(track)?;
         let mut settings = self.session.settings(track);
         change(&mut settings);
-        self.session.set(track, settings);
+        self.session.set(track, settings, slider, self.clock.now());
         self.settings_changed = Some(self.clock.now());
         self.apply_settings();
         Ok(())
@@ -976,10 +990,11 @@ impl<C: Clock> Studio<C> {
         &mut self,
         track: u32,
         effect: u32,
+        slider: Option<Slider>,
         change: impl FnOnce(&mut Effect),
     ) -> Result<(), Refused> {
         let song = self.session.song().with_changed_effect(track, effect, change);
-        self.session.turn_knobs(song.ok_or_else(no_such_effect)?);
+        self.session.set_effect(song.ok_or_else(no_such_effect)?, slider, self.clock.now());
         self.settings_changed = Some(self.clock.now());
         self.apply_settings();
         Ok(())
@@ -1169,7 +1184,10 @@ impl<C: Clock> Studio<C> {
             return Err(Refused("This instrument doesn't have that tuning.".into()));
         }
         self.change_settings(track, |settings| settings.tuning = tuning)?;
-        self.session.notes_changed();
+        self.tune_again()
+    }
+
+    fn tune_again(&mut self) -> Result<(), Refused> {
         if self.tuner.is_some() {
             self.tuner = Some(self.new_tuner()?);
         }
@@ -1203,10 +1221,14 @@ impl<C: Clock> Studio<C> {
     fn step(&mut self, step: fn(&mut History) -> bool, nothing: &str) -> Result<(), Refused> {
         self.not_while_recording()?;
         let tempo = self.session.song().tempo;
+        let tuning = self.session.settings(self.active_track).tuning;
         if !self.session.step(step).map_err(Refused::because)? {
             return Err(Refused(nothing.to_owned()));
         }
         self.after_song_changed();
+        if self.session.settings(self.active_track).tuning != tuning {
+            self.tune_again()?;
+        }
         self.go_on_playing(tempo)
     }
 
@@ -1282,7 +1304,7 @@ impl<C: Clock> Studio<C> {
     fn save_settings_when_settled(&mut self) {
         let now = self.clock.now();
         let settled = self.settings_changed.is_some_and(|at| now - at > SAVE_SETTINGS_AFTER);
-        if settled && !self.session.settings_are_saved() {
+        if settled && !self.session.is_saved() {
             self.settings_changed = None;
             if let Err(error) = self.session.save() {
                 self.problem = Some(error.to_string());

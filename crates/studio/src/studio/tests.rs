@@ -1162,7 +1162,7 @@ fn a_snapshot_restores_the_song_and_its_sound_and_can_be_undone() {
 
     // assert
     assert_eq!((restored.tracks.len(), restored.tracks[0].settings.volume), (tracks, 3.0));
-    assert_eq!(undone.tracks.len(), tracks + 1);
+    assert_eq!((undone.tracks.len(), undone.tracks[0].settings.volume), (tracks + 1, 9.0));
     let names: Vec<_> = restored.snapshots.iter().map(|snapshot| &snapshot.name).collect();
     assert_eq!(names.len(), 2);
     assert_eq!(before.tracks.len(), tracks + 1);
@@ -1401,31 +1401,183 @@ fn an_effect_goes_to_its_usual_place_and_can_be_moved_and_removed() {
 }
 
 #[test]
-fn a_turned_knob_is_saved_and_is_no_step_to_undo() {
+fn a_turned_knob_is_saved() {
     // arrange
     let mut room = Room::new(Plays::Nothing);
     let track = room.studio.active_track;
     room.run(&[Command::AddEffect { track, kind: EffectKind::Reverb }]);
     let effect = room.studio.status().tracks[0].effects[1].id;
-    let knob = || "mix".to_owned();
 
     // act
     room.run(&[
-        Command::SetKnob { track, effect, knob: knob(), value: 8.0 },
+        Command::SetKnob { track, effect, knob: "mix".to_owned(), value: 8.0 },
         Command::SetEffectOn { track, effect, on: false },
     ]);
     room.listen_for(3.0);
     let _ = room.studio.status();
     let again = open(room.library.path().to_owned(), &room.plays).status();
-    let unknown = Command::SetKnob { track, effect, knob: "sparkle".to_owned(), value: 1.0 };
-    let refused = room.studio.execute(unknown).is_err();
-    room.run(&[Command::Undo]);
 
     // assert
     let saved = &again.tracks[0].effects[1];
     assert_eq!((saved.is_on, saved.knobs[2].name, saved.knobs[2].value), (false, "mix", 8.0));
-    assert!(refused);
-    assert_eq!(room.studio.status().tracks[0].effects.len(), 1, "undo takes the reverb away");
+}
+
+#[test]
+fn an_unknown_knob_is_refused() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    let track = room.studio.active_track;
+    room.run(&[Command::AddEffect { track, kind: EffectKind::Reverb }]);
+    let effect = room.studio.status().tracks[0].effects[1].id;
+
+    // act
+    let unknown = Command::SetKnob { track, effect, knob: "sparkle".to_owned(), value: 1.0 };
+    let result = room.studio.execute(unknown);
+
+    // assert
+    assert!(result.is_err());
+}
+
+fn volume(room: &mut Room) -> f32 {
+    room.studio.status().tracks[0].settings.volume
+}
+
+#[test]
+fn undo_and_redo_turn_the_knob_of_an_effect() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    let track = room.studio.active_track;
+    room.run(&[Command::AddEffect { track, kind: EffectKind::Reverb }]);
+    let mix = |room: &mut Room| room.studio.status().tracks[0].effects[1].knobs[2].value;
+    let effect = room.studio.status().tracks[0].effects[1].id;
+    let before = mix(&mut room);
+    room.run(&[Command::SetKnob { track, effect, knob: "mix".to_owned(), value: 8.0 }]);
+
+    // act
+    room.run(&[Command::Undo]);
+    let undone = mix(&mut room);
+    room.run(&[Command::Redo]);
+
+    // assert
+    assert_eq!((undone, mix(&mut room)), (before, 8.0));
+}
+
+#[test]
+fn undo_brings_back_the_volume_and_saves_it() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    let track = room.studio.active_track;
+    let before = volume(&mut room);
+    room.run(&[Command::SetVolume { track, value: 9.0 }]);
+
+    // act
+    room.run(&[Command::Undo]);
+
+    // assert
+    let saved = open(room.library.path().to_owned(), &room.plays).status();
+    assert_eq!((volume(&mut room), saved.tracks[0].settings.volume), (before, before));
+}
+
+#[test]
+fn dragging_a_slider_is_one_step_to_undo() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    let track = room.studio.active_track;
+    let before = volume(&mut room);
+    for value in [5.5, 6.0, 6.5, 7.0] {
+        room.run(&[Command::SetVolume { track, value }]);
+        room.listen_for(0.1);
+    }
+
+    // act
+    room.run(&[Command::Undo]);
+
+    // assert
+    assert_eq!(volume(&mut room), before);
+}
+
+#[test]
+fn turning_a_knob_again_after_a_pause_is_another_step() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    let track = room.studio.active_track;
+    room.run(&[Command::SetVolume { track, value: 7.0 }]);
+    room.listen_for(3.0);
+    room.run(&[Command::SetVolume { track, value: 9.0 }]);
+
+    // act
+    room.run(&[Command::Undo]);
+
+    // assert
+    assert_eq!(volume(&mut room), 7.0);
+}
+
+#[test]
+fn a_knob_turned_right_after_an_undo_is_a_new_step() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    let track = room.studio.active_track;
+    room.run(&[Command::SetVolume { track, value: 7.0 }, Command::SetGain { track, value: 2.0 }]);
+    room.run(&[Command::Undo, Command::SetVolume { track, value: 9.0 }]);
+
+    // act
+    room.run(&[Command::Undo]);
+
+    // assert
+    assert_eq!(volume(&mut room), 7.0);
+}
+
+#[test]
+fn a_slider_that_stays_where_it_was_is_no_step() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    let track = room.studio.active_track;
+    let value = volume(&mut room);
+    room.run(&[Command::SetTempo { value: 90.0 }, Command::SetVolume { track, value }]);
+
+    // act
+    room.run(&[Command::Undo]);
+
+    // assert
+    assert_eq!(room.studio.status().tempo, 240.0);
+}
+
+#[test]
+fn undo_leaves_monitoring_and_the_input_alone() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    let track = room.studio.active_track;
+    let before = volume(&mut room);
+    room.run(&[
+        Command::SetVolume { track, value: 9.0 },
+        Command::SetMonitoring { track, on: false },
+        Command::SetInput { track, input: Socket::Two },
+    ]);
+
+    // act
+    room.run(&[Command::Undo]);
+
+    // assert
+    let settings = room.studio.status().tracks[0].settings;
+    assert_eq!((settings.monitoring, settings.input), (false, Socket::Two));
+    assert_eq!(settings.volume, before);
+}
+
+#[test]
+fn undoing_a_tuning_finds_the_frets_again() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    let track = room.studio.active_track;
+    room.run(&[Command::SetTuning { track, tuning: Tuning::DropD }]);
+    let before = room.studio.status().notes_revision;
+
+    // act
+    room.run(&[Command::Undo]);
+
+    // assert
+    let status = room.studio.status();
+    assert_eq!(status.tracks[0].settings.tuning, Tuning::Standard);
+    assert!(status.notes_revision > before);
 }
 
 #[test]

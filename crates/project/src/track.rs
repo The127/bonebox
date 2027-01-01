@@ -218,8 +218,7 @@ impl Instrument {
     }
 }
 
-/// How a track sounds and what it listens to. Undo leaves this alone, so that it
-/// never turns a knob behind your back.
+/// How a track sounds and what it listens to.
 #[expect(clippy::struct_excessive_bools, reason = "they don't depend on each other")]
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Settings {

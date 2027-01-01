@@ -1,12 +1,12 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 
 use bonebox_engine::Part;
 use bonebox_project::{
     AmpModel, Beats, Clip, Drum, Folder, FolderError, History, Instrument, NewTake, Note,
-    RecordingFile, Settings, Socket, Song, Take,
+    RecordingFile, Settings, Socket, Song, Take, Tempo, Tuning,
 };
 
 use crate::drummer::Drummer;
@@ -20,6 +20,16 @@ use crate::{
 };
 
 const PEAKS_PER_SECOND: f64 = 40.0;
+/// A slider that rests longer than this starts a new step to undo.
+const ONE_TURN: Duration = Duration::from_secs(1);
+
+/// Something that you drag, which sends many values on the way.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Slider {
+    Gain { track: u32 },
+    Volume { track: u32 },
+    Knob { track: u32, effect: u32, name: String },
+}
 
 /// The open song, with its folder, its undo tree and its recordings in memory.
 pub(crate) struct Session {
@@ -34,11 +44,10 @@ pub(crate) struct Session {
     /// The names of all songs in the library.
     names: Vec<String>,
     notes_revision: u64,
-    /// By the id of the track. Removed tracks keep theirs for undo.
-    settings: BTreeMap<u32, Settings>,
-    saved_settings: BTreeMap<u32, Settings>,
-    /// Whether a knob of an effect was turned since the song was saved.
-    has_turned_knobs: bool,
+    /// The slider that moved last, and when. It's nothing after any other change.
+    moving: Option<(Slider, Instant)>,
+    /// Whether everything is on disk. Sliders don't save each value.
+    is_saved: bool,
     revision: u64,
     /// What somebody should know about the song.
     note: Option<String>,
@@ -120,9 +129,8 @@ impl Session {
         let mut recordings = HashMap::new();
         read_recordings(&folder, &song, &mut recordings);
         let snapshots = view_snapshots(&folder)?;
-        let history = History::new(song);
+        let history = History::new(song, settings);
         let names = Folder::names(&library)?;
-        let saved_settings = settings.clone();
         Ok(Self {
             library,
             folder,
@@ -133,9 +141,8 @@ impl Session {
             typed: None,
             names,
             notes_revision: 1,
-            settings,
-            saved_settings,
-            has_turned_knobs: false,
+            moving: None,
+            is_saved: true,
             revision: 1,
             note,
             snapshots,
@@ -147,7 +154,7 @@ impl Session {
     }
 
     pub(crate) fn take_snapshot(&mut self) -> Result<(), FolderError> {
-        self.folder.take_snapshot(self.history.song(), &self.settings)?;
+        self.folder.take_snapshot(self.history.song(), self.history.settings())?;
         self.snapshots = view_snapshots(&self.folder)?;
         Ok(())
     }
@@ -164,16 +171,15 @@ impl Session {
         Ok(())
     }
 
-    /// Takes over the settings and returns the song, which the studio puts in place.
-    pub(crate) fn restore_snapshot(&mut self, name: &str) -> Result<Song, FolderError> {
+    /// Puts the song and the settings of a snapshot in place, as one step to undo.
+    pub(crate) fn restore_snapshot(&mut self, name: &str) -> Result<(), FolderError> {
         let song = Arc::clone(self.history.song());
-        let saved = self.folder.restore_snapshot(name, &song, &self.settings)?;
+        let saved = self.folder.restore_snapshot(name, &song, self.history.settings())?;
         self.snapshots = view_snapshots(&self.folder)?;
         read_recordings(&self.folder, &saved.song, &mut self.recordings);
-        // Tracks that aren't in the snapshot keep theirs, in case you undo this.
-        self.settings.extend(saved.settings);
-        self.notes_changed();
-        Ok(saved.song)
+        let mut settings = self.history.settings().clone();
+        settings.extend(saved.settings);
+        self.change_with_settings(saved.song, settings)
     }
 
     pub(crate) fn note(&self) -> Option<&String> {
@@ -204,11 +210,6 @@ impl Session {
         self.notes_revision
     }
 
-    /// The tuning changes the tabs.
-    pub(crate) fn notes_changed(&mut self) {
-        self.notes_revision += 1;
-    }
-
     pub(crate) fn history(&self) -> &History {
         &self.history
     }
@@ -218,62 +219,133 @@ impl Session {
     }
 
     pub(crate) fn change(&mut self, song: Song) -> Result<(), FolderError> {
+        self.change_with_settings(song, self.history.settings().clone())
+    }
+
+    fn change_with_settings(
+        &mut self,
+        song: Song,
+        settings: BTreeMap<u32, Settings>,
+    ) -> Result<(), FolderError> {
         self.folder.can_change()?;
-        let before = Arc::clone(self.song());
-        self.history.change(song);
+        let before = self.tabs();
+        self.history.change(Arc::new(song), settings);
         self.changed_from(&before);
         self.save()
     }
 
-    /// Changes the knobs of an effect, which is no step to undo.
-    pub(crate) fn turn_knobs(&mut self, song: Song) {
-        self.history.amend(song);
-        self.has_turned_knobs = true;
+    /// Changes an effect. All values of one slider are one step to undo, until it rests.
+    pub(crate) fn set_effect(&mut self, song: Song, slider: Option<Slider>, now: Instant) {
+        if song != **self.song() {
+            self.turn(Arc::new(song), self.history.settings().clone(), slider, now);
+        }
+    }
+
+    /// Changes the settings of a track. All values of one slider are one step to undo,
+    /// until it rests.
+    pub(crate) fn set(
+        &mut self,
+        track: u32,
+        settings: Settings,
+        slider: Option<Slider>,
+        now: Instant,
+    ) {
+        let old = self.settings(track);
+        if settings == old {
+            return;
+        }
+        let mut all = self.history.settings().clone();
+        all.insert(track, settings);
+        let song = Arc::clone(self.song());
+        if with_setup_of(settings, old) == old {
+            self.history.amend(song, all);
+            self.is_saved = false;
+        } else {
+            let before = self.tabs();
+            self.turn(song, all, slider, now);
+            self.find_changed_tabs(&before);
+        }
+    }
+
+    fn turn(
+        &mut self,
+        song: Arc<Song>,
+        settings: BTreeMap<u32, Settings>,
+        slider: Option<Slider>,
+        now: Instant,
+    ) {
+        let goes_on = self.moving.as_ref().is_some_and(|(moving, last)| {
+            slider.as_ref() == Some(moving) && now.duration_since(*last) <= ONE_TURN
+        });
+        if goes_on {
+            self.history.amend(song, settings);
+        } else {
+            self.history.change(song, settings);
+        }
+        self.moving = slider.map(|slider| (slider, now));
+        self.is_saved = false;
     }
 
     /// Returns `false` if there was nothing to undo or redo.
     pub(crate) fn step(&mut self, step: fn(&mut History) -> bool) -> Result<bool, FolderError> {
-        let before = Arc::clone(self.song());
+        let before = self.tabs();
+        let setups: Vec<(u32, Settings)> =
+            self.song().tracks.iter().map(|track| (track.id, self.settings(track.id))).collect();
         let moved = step(&mut self.history);
         if moved {
+            self.keep_setups(&setups);
             self.changed_from(&before);
             self.save()?;
         }
         Ok(moved)
     }
 
-    fn changed_from(&mut self, before: &Song) {
+    /// Undo belongs to the song and not to your cables. A microphone also howls if its
+    /// monitoring comes back by surprise.
+    fn keep_setups(&mut self, setups: &[(u32, Settings)]) {
+        let mut all = self.history.settings().clone();
+        for (track, setup) in setups.iter().filter(|(id, _)| self.song().track(*id).is_some()) {
+            all.insert(*track, with_setup_of(self.settings(*track), *setup));
+        }
+        self.history.amend(Arc::clone(self.history.song()), all);
+    }
+
+    fn changed_from(&mut self, before: &Tabs) {
         self.revision += 1;
-        let notes = |song: &Song| {
-            let tracks = song.tracks.iter();
-            tracks.map(|t| (t.id, t.instrument, Arc::clone(&t.notes))).collect::<Vec<_>>()
-        };
-        // The speed changes how the hand can move.
-        if notes(before) != notes(self.song()) || before.tempo != self.song().tempo {
+        self.moving = None;
+        self.find_changed_tabs(before);
+    }
+
+    fn find_changed_tabs(&mut self, before: &Tabs) {
+        if *before != self.tabs() {
             self.notes_revision += 1;
         }
+    }
+
+    fn tabs(&self) -> Tabs {
+        let tracks = self.song().tracks.iter().map(|track| {
+            let tuning = self.settings(track.id).tuning;
+            (track.id, track.instrument, tuning, Arc::clone(&track.notes))
+        });
+        Tabs { tempo: self.song().tempo, tracks: tracks.collect() }
     }
 
     pub(crate) fn save(&mut self) -> Result<(), FolderError> {
         // In a locked song you can still move the volume while you listen.
         if !self.folder.is_locked() {
-            self.folder.save(self.history.song(), &self.settings)?;
+            self.folder.save(self.history.song(), self.history.settings())?;
         }
-        self.saved_settings.clone_from(&self.settings);
-        self.has_turned_knobs = false;
+        self.is_saved = true;
         Ok(())
     }
 
-    pub(crate) fn settings_are_saved(&self) -> bool {
-        self.settings == self.saved_settings && !self.has_turned_knobs
+    pub(crate) fn is_saved(&self) -> bool {
+        self.is_saved
     }
 
     pub(crate) fn settings(&self, track: u32) -> Settings {
-        self.settings.get(&track).copied().unwrap_or_else(|| self.first_settings(track))
-    }
-
-    pub(crate) fn set(&mut self, track: u32, settings: Settings) {
-        self.settings.insert(track, settings);
+        let settings = self.history.settings().get(&track).copied();
+        settings.unwrap_or_else(|| self.first_settings(track))
     }
 
     /// Guitar, bass and violin share a cable, so they start at the input of the
@@ -281,7 +353,8 @@ impl Session {
     fn first_settings(&self, track: u32) -> Settings {
         let song = self.song();
         let first = song.tracks[0].id;
-        let shared = self.settings.get(&first).map_or(Socket::One, |settings| settings.input);
+        let settings = self.history.settings();
+        let shared = settings.get(&first).map_or(Socket::One, |settings| settings.input);
         let instrument = song.track(track).map_or(Instrument::Guitar, |track| track.instrument);
         let input = if instrument == Instrument::Voice { shared.other() } else { shared };
         Settings::for_instrument(instrument, input)
@@ -494,6 +567,19 @@ impl Session {
             missing: samples.is_none(),
         }
     }
+}
+
+/// Everything that decides where the notes are on the strings.
+#[derive(PartialEq)]
+struct Tabs {
+    /// It changes how the hand can move.
+    tempo: Tempo,
+    tracks: Vec<(u32, Instrument, Tuning, Arc<[Note]>)>,
+}
+
+/// The input and the monitoring of `setup`, and the rest of `settings`.
+fn with_setup_of(settings: Settings, setup: Settings) -> Settings {
+    Settings { input: setup.input, monitoring: setup.monitoring, ..settings }
 }
 
 fn view_snapshots(folder: &Folder) -> Result<Vec<SnapshotView>, FolderError> {

@@ -9,8 +9,7 @@ pub struct Effect {
     pub kind: EffectKind,
     /// Whether the sound goes through it.
     pub is_on: bool,
-    /// From 0 to 10, in the order of [`EffectKind::knobs`]. Undo leaves them alone, so that
-    /// it never turns a knob behind your back.
+    /// From 0 to 10, in the order of [`EffectKind::knobs`].
     pub knobs: Vec<f32>,
 }
 

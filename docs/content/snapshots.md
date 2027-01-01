@@ -14,8 +14,9 @@ Songs save themselves all the time, so you never need ++cmd+s++ to save your wor
 
 Press ++shift+cmd+s++, and click "Restore" next to the snapshot. ++cmd+z++ takes you back.
 
-bonebox also saves the state from right before as "Before last restore". It has the volume,
-the distortion and the other settings of the tracks too, which undo doesn't change.
+bonebox also saves the state from right before as "Before last restore". It's still there after
+you close the app, when undo is gone. It has the input and Monitoring of the tracks too, which
+undo doesn't change.
 
 ## What is in a snapshot
 

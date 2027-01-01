@@ -1,6 +1,7 @@
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use crate::Song;
+use crate::{Settings, Song};
 
 /// All states the song had since it was opened, as a tree. If you undo and do
 /// something else, the first attempt stays as another branch.
@@ -13,16 +14,21 @@ pub struct History {
 #[derive(Debug)]
 struct State {
     song: Arc<Song>,
+    /// By the id of the track.
+    settings: BTreeMap<u32, Settings>,
     before: Option<usize>,
     /// The branch that redo follows, which is the one used last.
     after: Option<usize>,
 }
 
 impl History {
-    /// Starts with one state.
+    /// Starts with one state. The settings are by the id of the track.
     #[must_use]
-    pub fn new(song: Song) -> Self {
-        Self { states: vec![State { song: Arc::new(song), before: None, after: None }], current: 0 }
+    pub fn new(song: Song, settings: BTreeMap<u32, Settings>) -> Self {
+        Self {
+            states: vec![State { song: Arc::new(song), settings, before: None, after: None }],
+            current: 0,
+        }
     }
 
     /// The song as it is now.
@@ -31,17 +37,25 @@ impl History {
         &self.states[self.current].song
     }
 
+    /// How the tracks are set now, by their id.
+    #[must_use]
+    pub fn settings(&self) -> &BTreeMap<u32, Settings> {
+        &self.states[self.current].settings
+    }
+
     /// Goes on with a changed song.
-    pub fn change(&mut self, song: Song) {
+    pub fn change(&mut self, song: Arc<Song>, settings: BTreeMap<u32, Settings>) {
         let next = self.states.len();
-        self.states.push(State { song: Arc::new(song), before: Some(self.current), after: None });
+        self.states.push(State { song, settings, before: Some(self.current), after: None });
         self.states[self.current].after = Some(next);
         self.current = next;
     }
 
     /// Changes the song without a step to undo.
-    pub fn amend(&mut self, song: Song) {
-        self.states[self.current].song = Arc::new(song);
+    pub fn amend(&mut self, song: Arc<Song>, settings: BTreeMap<u32, Settings>) {
+        let current = &mut self.states[self.current];
+        current.song = song;
+        current.settings = settings;
     }
 
     /// Goes one step back. Returns `false` at the first state.
@@ -68,11 +82,7 @@ impl History {
 
     fn go(&mut self, state: Option<usize>) -> bool {
         if let Some(state) = state {
-            let before = Arc::clone(self.song());
             self.current = state;
-            // Undo never turns a knob.
-            let song = self.song().with_knobs_of(&before);
-            self.amend(song);
         }
         state.is_some()
     }
@@ -81,18 +91,23 @@ impl History {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{EffectKind, Tempo};
+    use crate::{Instrument, Socket, Tempo};
 
-    fn at(tempo: f64) -> Song {
-        Song::default().with_tempo(Tempo(tempo))
+    fn starting_at(tempo: f64) -> History {
+        History::new(Song::default().with_tempo(Tempo(tempo)), BTreeMap::new())
+    }
+
+    fn change_tempo(history: &mut History, tempo: f64) {
+        let song = history.song().with_tempo(Tempo(tempo));
+        history.change(Arc::new(song), history.settings().clone());
     }
 
     #[test]
     fn undo_and_redo_walk_through_the_changes() {
         // arrange
-        let mut history = History::new(at(100.0));
-        history.change(at(110.0));
-        history.change(at(120.0));
+        let mut history = starting_at(100.0);
+        change_tempo(&mut history, 110.0);
+        change_tempo(&mut history, 120.0);
 
         // act
         history.undo();
@@ -106,40 +121,28 @@ mod tests {
     }
 
     #[test]
-    fn undo_brings_back_an_effect_and_never_turns_a_knob() {
+    fn undo_brings_back_the_settings() {
         // arrange
-        let song = Song::default();
-        let track = song.tracks[0].id;
-        let mut history = History::new(song);
-        let (song, delay) = history.song().with_effect(track, EffectKind::Delay).unwrap();
-        history.change(song);
-        let (song, reverb) = history.song().with_effect(track, EffectKind::Reverb).unwrap();
-        history.change(song);
-        let turned = |effect: &mut crate::Effect| *effect.knob_mut("mix").unwrap() = 9.0;
-        let song = history.song().with_changed_effect(track, delay, turned).unwrap();
-        history.amend(song);
-        history.change(history.song().without_effect(track, reverb).unwrap());
+        let track = 1;
+        let quiet = Settings::for_instrument(Instrument::Guitar, Socket::One);
+        let loud = Settings { volume: 9.0, ..quiet };
+        let mut history = History::new(Song::default(), BTreeMap::from([(track, quiet)]));
+        history.change(Arc::clone(history.song()), BTreeMap::from([(track, loud)]));
 
         // act
         history.undo();
-        let with_reverb = history.song().tracks[0].effects.clone();
-        history.undo();
-        let without = history.song().tracks[0].effects.clone();
 
         // assert
-        let ids = |effects: &[crate::Effect]| effects.iter().map(|e| e.id).collect::<Vec<_>>();
-        assert_eq!(ids(&with_reverb), [crate::Effect::AMP, delay, reverb]);
-        assert_eq!(ids(&without), [crate::Effect::AMP, delay]);
-        assert_eq!(without[1].named_knobs().last(), Some(("mix", 9.0)));
+        assert_eq!(history.settings()[&track], quiet);
     }
 
     #[test]
     fn redo_follows_the_newest_branch() {
         // arrange
-        let mut history = History::new(at(100.0));
-        history.change(at(110.0));
+        let mut history = starting_at(100.0);
+        change_tempo(&mut history, 110.0);
         history.undo();
-        history.change(at(120.0));
+        change_tempo(&mut history, 120.0);
 
         // act
         history.undo();

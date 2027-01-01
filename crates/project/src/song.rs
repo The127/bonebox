@@ -237,21 +237,6 @@ impl Song {
         Some(song)
     }
 
-    /// The same song, but with the knobs of another state of it.
-    #[must_use]
-    pub fn with_knobs_of(&self, other: &Self) -> Self {
-        let mut song = self.clone();
-        for track in &mut song.tracks {
-            let Some(others) = other.track(track.id).map(|other| &other.effects) else { continue };
-            for effect in &mut track.effects {
-                if let Some(other) = others.iter().find(|other| other.id == effect.id) {
-                    effect.clone_from(other);
-                }
-            }
-        }
-        song
-    }
-
     fn effects_mut(&mut self, track: u32) -> Option<&mut Vec<Effect>> {
         self.tracks.iter_mut().find(|other| other.id == track).map(|track| &mut track.effects)
     }
