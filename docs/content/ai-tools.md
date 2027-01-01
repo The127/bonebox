@@ -34,10 +34,11 @@ It can change:
 - which take plays, and which clips are in the song
 - the sections with their names, and the tempo
 - the MIDI notes, like a new bass line, a second voice or another key
+- the names of tracks, and how their strings are tuned
 
-It can also add a track with its own sound and notes. You stay on your track.
+It can also add a track with its own sound and notes, or remove one. You stay on your track.
 
-It can't play, record, remove tracks or open another song. It can't hear the
+It can't play, record or open another song. It can't hear the
 song either, so tell it how a change sounds.
 
 ## Who decides

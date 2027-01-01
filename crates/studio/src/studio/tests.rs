@@ -2461,3 +2461,82 @@ fn an_edit_adds_no_track_that_is_much_louder_than_usual() {
     // assert
     assert!(result.is_err_and(|refused| refused.to_string().contains("at most 2")));
 }
+
+#[test]
+fn an_edit_changes_the_tuning_and_the_open_tuner() {
+    // arrange
+    let (mut room, track, _) = with_delay();
+    room.run(&[Command::Connect, Command::SetTuner { on: true }]);
+    let lowest = |room: &mut Room| room.studio.status().tuner.unwrap().strings[0].clone();
+    let before = lowest(&mut room);
+
+    // act
+    let change = Change::SetTuning { track, from: Tuning::Standard, to: Tuning::DropD };
+    edit(&mut room, vec![change.clone()]).unwrap();
+    let again = edit(&mut room, vec![change]);
+
+    // assert
+    assert_eq!(room.studio.overview().tracks[0].tuning, Some(Tuning::DropD));
+    assert_ne!(lowest(&mut room), before);
+    assert!(again.is_err(), "it has another tuning meanwhile");
+}
+
+#[test]
+fn an_edit_refuses_a_tuning_that_the_instrument_does_not_have() {
+    // arrange
+    let (mut room, _, _) = with_delay();
+    room.run(&[Command::AddTrack { instrument: Instrument::Violin }]);
+    let track = room.studio.overview().tracks[1].id;
+
+    // act
+    let change = Change::SetTuning { track, from: Tuning::Standard, to: Tuning::DropD };
+    let result = edit(&mut room, vec![change]);
+
+    // assert
+    assert!(result.is_err());
+}
+
+#[test]
+fn an_edit_renames_a_track() {
+    // arrange
+    let (mut room, track, _) = with_delay();
+    let (from, to) = ("Guitar".to_owned(), "Lead".to_owned());
+
+    // act
+    edit(&mut room, vec![Change::RenameTrack { track, from: from.clone(), to }]).unwrap();
+    let again = edit(&mut room, vec![Change::RenameTrack { track, from, to: "Solo".to_owned() }]);
+
+    // assert
+    assert_eq!(room.studio.overview().tracks[0].name, "Lead");
+    assert!(again.is_err(), "it has another name meanwhile");
+}
+
+#[test]
+fn an_edit_removes_a_track_and_undo_brings_it_back() {
+    // arrange
+    let mut room = with_demo_song();
+    let before = room.studio.overview().tracks;
+    let (track, name) = (before[4].id, before[4].name.clone());
+
+    // act
+    edit(&mut room, vec![Change::RemoveTrack { track, name }]).unwrap();
+    let left = room.studio.overview().tracks.len();
+    room.run(&[Command::Undo]);
+
+    // assert
+    assert_eq!(left, before.len() - 1);
+    assert_eq!(room.studio.overview().tracks, before);
+}
+
+#[test]
+fn an_edit_never_removes_the_last_track_to_record_on() {
+    // arrange
+    let (mut room, track, _) = with_delay();
+
+    // act
+    let result = edit(&mut room, vec![Change::RemoveTrack { track, name: "Guitar".to_owned() }]);
+
+    // assert
+    assert!(result.is_err());
+    assert_eq!(room.studio.status().tracks.len(), 1);
+}

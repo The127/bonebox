@@ -164,6 +164,7 @@ impl Instrument {
 
 /// How the strings are tuned.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Tuning {
     /// What everyone learns first.

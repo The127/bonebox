@@ -5,7 +5,7 @@ use std::ops::Range;
 use bonebox_drums::Style;
 use bonebox_project::{
     AmpModel, Beats, Drum, Effect, EffectKind, Groove, Hit, KitName, Marker, Note, Settings, Song,
-    Tempo, Track,
+    Tempo, Track, Tuning,
 };
 use serde::{Deserialize, Serialize};
 
@@ -250,6 +250,31 @@ pub enum Change {
         #[serde(default)]
         notes: Vec<WrittenNote>,
     },
+    /// Gives a track another name. It gets a number if another track has that name.
+    RenameTrack {
+        /// The id of the track.
+        track: u32,
+        /// The name now.
+        from: String,
+        /// The new name.
+        to: String,
+    },
+    /// Takes a track with everything on it out of the song. Its recordings stay on disk.
+    RemoveTrack {
+        /// The id of the track.
+        track: u32,
+        /// Its name, so that it's surely the right one.
+        name: String,
+    },
+    /// Sets how the strings of a guitar or a bass are tuned. The tab changes, but not the notes.
+    SetTuning {
+        /// The id of the track.
+        track: u32,
+        /// The tuning now.
+        from: Tuning,
+        /// The new tuning.
+        to: Tuning,
+    },
     /// Chooses the sound of the MIDI notes of a track.
     SetSound {
         /// The id of the track.
@@ -360,7 +385,9 @@ impl Change {
             Self::TransposeNotes { track, .. } | Self::WriteNotes { track, .. } => {
                 on("the MIDI notes", track)
             }
-            Self::AddTrack { .. } => "the tracks".to_owned(),
+            Self::AddTrack { .. } | Self::RemoveTrack { .. } => "the tracks".to_owned(),
+            Self::RenameTrack { track, .. } => on("the name", track),
+            Self::SetTuning { track, .. } => on("the tuning", track),
             Self::SetSound { track, .. } => on("the sound of the notes", track),
             Self::SetTempo { .. } => "the tempo".to_owned(),
         }
@@ -512,6 +539,29 @@ impl Draft {
                     self.write_notes(track, &place_of(bar, bars)?, None, notes)?;
                 }
             }
+            Change::RenameTrack { track, ref from, ref to } => {
+                self.is_still_called(track, from)?;
+                let name = to.trim();
+                if name.is_empty() {
+                    return Err(Refused::because("A track needs a name."));
+                }
+                self.song = self.song.with_track_name(track, name).ok_or_else(no_such_track)?;
+            }
+            Change::RemoveTrack { track, ref name } => {
+                self.is_still_called(track, name)?;
+                let refused = || Refused::because("A song needs at least one track to record on.");
+                self.song = self.song.without_track(track).ok_or_else(refused)?;
+            }
+            Change::SetTuning { track, from, to } => {
+                if !self.track(track)?.instrument.tunings().contains(&to) {
+                    return Err(Refused::because("This instrument doesn't have that tuning."));
+                }
+                let settings = self.settings_of(track)?;
+                if settings.tuning != from {
+                    return Err(Refused::because("The track has another tuning now."));
+                }
+                settings.tuning = to;
+            }
             Change::SetSound { track, from, to } => {
                 let now = sound_of(self.track(track)?);
                 same("The sound", now.into(), from.into())?;
@@ -526,6 +576,14 @@ impl Draft {
             }
         }
         Ok(())
+    }
+
+    fn is_still_called(&self, track: u32, name: &str) -> Result<(), Refused> {
+        let now = &self.track(track)?.name;
+        if now == name {
+            return Ok(());
+        }
+        Err(Refused::because(format!("The track is called \"{now}\" now.")))
     }
 
     fn add_section_marker(&mut self, bar: u32, name: Option<&str>) -> Result<(), Refused> {

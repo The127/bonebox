@@ -1286,6 +1286,7 @@ impl<C: Clock> Studio<C> {
             return Ok(());
         }
         let tempo = self.session.song().tempo;
+        let tuning = self.session.settings(self.active_track).tuning;
         self.session.change_with_settings(draft.song, draft.settings).map_err(Refused::because)?;
         self.ai_edit = Some(AiEdit {
             text: edit::describe(self.session.song(), changes),
@@ -1293,6 +1294,9 @@ impl<C: Clock> Studio<C> {
             state: self.session.history().state(),
         });
         self.after_song_changed();
+        if self.session.settings(self.active_track).tuning != tuning {
+            self.tune_again()?;
+        }
         self.go_on_playing(tempo)
     }
 
