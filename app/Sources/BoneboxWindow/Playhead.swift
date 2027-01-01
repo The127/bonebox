@@ -149,7 +149,9 @@ final class PlayheadView: NSView {
         let clip = timeline.contentView.bounds
         let end = max(song.frame.width - clip.width, 0)
         let playhead = model.beat(at: .now) * model.pointsPerBeat
-        return (clip.origin.x, min(max(playhead - clip.width * Self.place, 0), end), end)
+        let target = min(max(playhead - clip.width * Self.place, 0), end)
+        // Written out, because older compilers don't convert the parts of a tuple.
+        return (now: Double(clip.origin.x), target: Double(target), end: Double(end))
     }
 
     private func move(to x: Double) {
