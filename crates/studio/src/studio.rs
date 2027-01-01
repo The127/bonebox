@@ -15,6 +15,7 @@ use crate::edit::{self, Draft};
 use crate::export::{Export, Source};
 use crate::import;
 use crate::keyboard::{Keyboard, Place, TypedNotes};
+use crate::loudness::MeasuredSection;
 use crate::overview;
 use crate::passes::{Pass, RollMap};
 use crate::player::{self, Player};
@@ -490,6 +491,39 @@ impl<C: Clock> Studio<C> {
             sources: self.sources(sample_rate),
             sample_rate,
         })
+    }
+
+    /// Gets everything ready to measure each section. What comes before the first section marker
+    /// counts as one too, and so does a song without any.
+    ///
+    /// # Errors
+    ///
+    /// Fails while you record, or if the song is empty.
+    pub fn section_measurements(&mut self) -> Result<Vec<(MeasuredSection, Measurement)>, Refused> {
+        let end = bar_at(self.session.end() + Beats(Beats::PER_BAR.0 - 0.01));
+        let markers = &self.session.song().markers;
+        let mut starts: Vec<(u32, Option<String>)> =
+            markers.iter().map(|marker| (bar_at(marker.start), marker.name.clone())).collect();
+        if starts.iter().all(|(start, _)| *start > 0) {
+            starts.push((0, None));
+        }
+        starts.retain(|(start, _)| *start < end);
+        starts.sort_by_key(|(start, _)| *start);
+        if starts.is_empty() {
+            return Err(Refused("The song is empty.".to_owned()));
+        }
+        let ends: Vec<u32> = starts.iter().skip(1).map(|(start, _)| *start).chain([end]).collect();
+        let sections = starts.into_iter().zip(ends).map(|((start, name), end)| MeasuredSection {
+            name,
+            bar: start + 1,
+            bars: (end - start).min(MOST_MEASURED_BARS),
+        });
+        sections
+            .map(|section| {
+                let measurement = self.measurement(section.bar, section.bars)?;
+                Ok((section, measurement))
+            })
+            .collect()
     }
 
     /// Saves the song as a snapshot for an AI. Returns its name, which gets a number if there

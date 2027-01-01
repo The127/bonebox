@@ -141,6 +141,21 @@ impl Helper {
     }
 
     #[tool(
+        description = "Measures every section of the song in one call, with the same numbers as \
+            `measure_loudness`. Use it for the balance of a whole song, or to see how much \
+            louder the chorus is than the verse. It measures 32 bars of a section at most, and \
+            it takes longer than a single section.",
+        annotations(
+            title = "Measure every section",
+            read_only_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn measure_sections(&self) -> CallToolResult {
+        self.pass_on(Request::MeasureSections).await
+    }
+
+    #[tool(
         description = "Saves the open song as a snapshot that the person can go back to in \
             Bonebox, also after they closed it. Take one before a big change, like new parts for \
             a whole song. Small edits don't need one, because undo takes them back.",

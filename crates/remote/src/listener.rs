@@ -8,7 +8,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
-use bonebox_studio::{Change, Command, Measurement, Overview, Studio};
+use bonebox_studio::{
+    Change, Command, MeasuredSection, Measurement, Overview, Refused, SectionLoudness, Studio,
+};
 use serde::Serialize;
 
 use crate::{Edited, Reply, Request, SharedStudio};
@@ -91,7 +93,13 @@ fn answer(mut stream: &UnixStream, is_open: &AtomicBool, studio: &SharedStudio) 
     let mut line = String::new();
     BufReader::new(stream.take(LONGEST_REQUEST)).read_line(&mut line)?;
     let reply = match serde_json::from_str::<Request>(&line) {
-        Ok(Request::MeasureLoudness { bar, bars }) => measure(bar, bars, is_open, studio),
+        Ok(Request::MeasureLoudness { bar, bars }) => {
+            let prepare = |studio: &mut Studio| studio.measurement(bar, bars);
+            measure(is_open, studio, prepare, Measurement::run)
+        }
+        Ok(Request::MeasureSections) => {
+            measure(is_open, studio, Studio::section_measurements, measure_sections)
+        }
         Ok(request) => with_studio(is_open, studio, |studio| reply_to(request, studio)),
         Err(error) => refused(format!("Bonebox doesn't understand this: {error}")),
     };
@@ -113,29 +121,45 @@ fn with_studio(
 }
 
 /// The window needs the studio 30 times a second, so it's only locked for the preparation.
-fn measure(bar: u32, bars: u32, is_open: &AtomicBool, studio: &SharedStudio) -> Reply {
+fn measure<Prepared, Measured: Serialize>(
+    is_open: &AtomicBool,
+    studio: &SharedStudio,
+    prepare: impl FnOnce(&mut Studio) -> Result<Prepared, Refused>,
+    run: impl FnOnce(Prepared) -> Result<Measured, Refused>,
+) -> Reply {
     // Several at once would take too much from the sound of the app.
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
     let mut prepared = None;
-    let refusal = with_studio(is_open, studio, |studio| match studio.measurement(bar, bars) {
-        Ok(measurement) => {
-            prepared = Some(measurement);
+    let refusal = with_studio(is_open, studio, |studio| match prepare(studio) {
+        Ok(ready) => {
+            prepared = Some(ready);
             done(&())
         }
         Err(reason) => refused(reason.to_string()),
     });
-    match prepared.map(Measurement::run) {
+    match prepared.map(run) {
         Some(Ok(loudness)) => done(&loudness),
         Some(Err(reason)) => refused(reason.to_string()),
         None => refusal,
     }
 }
 
+fn measure_sections(
+    sections: Vec<(MeasuredSection, Measurement)>,
+) -> Result<Vec<SectionLoudness>, Refused> {
+    let measured = sections.into_iter().map(|(section, measurement)| {
+        Ok(SectionLoudness { section, loudness: measurement.run()? })
+    });
+    measured.collect()
+}
+
 fn reply_to(request: Request, studio: &mut Studio) -> Reply {
     match request {
         Request::GetSong => done(&studio.overview()),
-        Request::MeasureLoudness { .. } => refused("This is measured without the studio."),
+        Request::MeasureLoudness { .. } | Request::MeasureSections => {
+            refused("This is measured without the studio.")
+        }
         Request::GetNotes { track, bar, bars } => match studio.notes_in(track, bar, bars) {
             Ok(notes) => done(&notes),
             Err(reason) => refused(reason.to_string()),

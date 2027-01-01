@@ -21,6 +21,28 @@ pub struct LoudnessOverview {
     pub tracks: Vec<TrackLoudness>,
 }
 
+/// How loud one section is.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SectionLoudness {
+    /// Where it is.
+    #[serde(flatten)]
+    pub section: MeasuredSection,
+    /// How loud it is.
+    #[serde(flatten)]
+    pub loudness: LoudnessOverview,
+}
+
+/// The bars of a section that are measured.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct MeasuredSection {
+    /// What it's called, if it has a name.
+    pub name: Option<String>,
+    /// The bar where it starts. The first bar is 1.
+    pub bar: u32,
+    /// How many bars are measured. That's only the start of a very long section.
+    pub bars: u32,
+}
+
 /// How loud a track is.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct TrackLoudness {

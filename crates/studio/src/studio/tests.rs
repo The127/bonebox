@@ -2908,6 +2908,33 @@ fn only_the_chosen_bars_are_measured() {
 }
 
 #[test]
+fn every_section_is_measured_also_what_comes_before_the_first_marker() {
+    // arrange
+    let (mut room, _, _) = with_drum_pattern();
+    edit(&mut room, vec![add_section_marker(3, "Chorus")]).unwrap();
+
+    // act
+    let sections = room.studio.section_measurements().unwrap();
+
+    // assert
+    let places: Vec<_> =
+        sections.iter().map(|(place, _)| (place.name.as_deref(), place.bar, place.bars)).collect();
+    assert_eq!(places, [(None, 1, 2), (Some("Chorus"), 3, 2)]);
+}
+
+#[test]
+fn an_empty_song_has_no_sections_to_measure() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+
+    // act
+    let result = room.studio.section_measurements();
+
+    // assert
+    assert!(result.is_err());
+}
+
+#[test]
 fn a_muted_track_is_measured_but_not_heard() {
     // arrange
     let (mut room, track, _) = with_drum_pattern();

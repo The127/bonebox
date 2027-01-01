@@ -180,6 +180,25 @@ fn an_ai_renames_the_song() {
 }
 
 #[test]
+fn an_ai_measures_every_section_at_once() {
+    // arrange
+    let app = App::open();
+    let mut helper = app.helper();
+    let drums = json!({"change": "add_track", "instrument": "drums"});
+    let marker = json!({"change": "add_section_marker", "bar": 3, "name": "Chorus"});
+    helper.call("edit_song", &json!({"changes": [drums, marker]}));
+
+    // act
+    let (answer, is_error) = helper.call("measure_sections", &json!({}));
+
+    // assert
+    assert!(!is_error, "{answer}");
+    let sections: Value = serde_json::from_str(&answer).unwrap();
+    assert_eq!((&sections[0]["bar"], &sections[1]["name"]), (&json!(1), &json!("Chorus")));
+    assert!(sections[1]["song"]["lufs"].as_f64().unwrap() < 0.0, "{answer}");
+}
+
+#[test]
 fn a_refused_edit_is_an_error_that_the_ai_can_read() {
     // arrange
     let app = App::open();
@@ -220,7 +239,7 @@ fn an_older_ai_tool_can_connect_too() {
 
     // assert
     assert!(hello["instructions"].as_str().unwrap().contains("multitrack recorder"));
-    assert_eq!(tools["tools"].as_array().unwrap().len(), 6);
+    assert_eq!(tools["tools"].as_array().unwrap().len(), 7);
 }
 
 #[test]
