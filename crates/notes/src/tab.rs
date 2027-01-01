@@ -23,20 +23,72 @@ const STRETCH: f64 = 100.0;
 const OUT_OF_REACH: f64 = 25.0;
 const FIFTH_FINGER: f64 = 25.0;
 const LEFT_OUT: f64 = 60.0;
-const MUTED_STRING: f64 = 1.5;
-/// Moving the hand at all, because you have to look and aim.
-const SHIFT: f64 = 1.0;
-const SHIFT_BY_A_FRET: f64 = 0.5;
-/// Each fret away from the nut, because the strings feel and sound duller there.
-const UP_THE_NECK: f64 = 0.12;
-/// An open string in the middle of a line high up the neck rings on and can't be
-/// bent.
-const OPEN_UP_THE_NECK: f64 = 2.5;
-/// Playing the next note on a string that should still ring.
-const CUT_OFF: f64 = 5.0;
-const SKIPPED_STRING: f64 = 0.4;
 /// Playing something in another way than the other times. Nobody learns a riff twice.
 const NEW_HABIT: f64 = 4.0;
+/// A note that is this much longer than the time to the next one should ring, in beats.
+const RINGS: f64 = 0.2;
+/// How many chords before and after a note say whether it's part of a line.
+const AROUND: usize = 4;
+
+/// How hard everything is that depends on the instrument and on taste.
+#[derive(Clone, Copy, Debug)]
+struct Taste {
+    /// A string in the middle of a chord that must not sound.
+    muted_string: f64,
+    /// Moving the hand at all, because you have to look and aim.
+    shift: f64,
+    shift_by_a_fret: f64,
+    /// Each fret away from the nut in a chord, because the strings feel and sound duller there.
+    up_the_neck: f64,
+    /// Where the hand likes to be in a line, and how hard each fret away from it is.
+    line_hand: f64,
+    away_from_line_hand: f64,
+    /// An open string in a line rings on and can't be bent. The two lowest strings may. They
+    /// are what a riff keeps coming back to.
+    open_in_line: f64,
+    /// The same, if the hand is high up the neck.
+    open_up_the_neck: f64,
+    /// Playing the next note on a string that should still ring.
+    cut_off: f64,
+    other_string: f64,
+    skipped_string: f64,
+    /// Each fret in a line that is further away than one for each finger.
+    spread_in_line: f64,
+}
+
+/// Nobody measured how people play these, so it's what sounds right.
+const BASS_AND_VIOLIN: Taste = Taste {
+    muted_string: 1.5,
+    shift: 1.0,
+    shift_by_a_fret: 0.5,
+    up_the_neck: 0.12,
+    line_hand: 0.0,
+    away_from_line_hand: 0.12,
+    open_in_line: 0.0,
+    open_up_the_neck: 2.5,
+    cut_off: 5.0,
+    other_string: 0.0,
+    skipped_string: 0.4,
+    spread_in_line: 0.0,
+};
+/// Learned from the recordings of six guitarists in
+/// [GuitarSet](https://doi.org/10.5281/zenodo.3371780), so that it picks the same strings as
+/// they do as often as possible. They play melodies in the middle of the neck, where a hand
+/// reaches the most notes, and hardly ever on open strings.
+const GUITAR: Taste = Taste {
+    muted_string: 1.9,
+    shift: 2.1,
+    shift_by_a_fret: 1.8,
+    up_the_neck: 0.12,
+    line_hand: 4.0,
+    away_from_line_hand: 0.075,
+    open_in_line: 6.3,
+    open_up_the_neck: 1.25,
+    cut_off: 10.0,
+    other_string: 0.4,
+    skipped_string: 0.7,
+    spread_in_line: 0.5,
+};
 
 /// Where to play a note.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,6 +109,7 @@ struct Neck {
     strings: Vec<u8>,
     /// How long the strings are, compared to a guitar.
     length: f64,
+    taste: Taste,
 }
 
 /// A note with the pitch that is played, which can be in another octave.
@@ -87,7 +140,8 @@ struct Way {
 struct Step {
     way: Way,
     total: f64,
-    hand: u8,
+    /// Missing until the first finger is down. Until then the hand can wait anywhere.
+    hand: Option<u8>,
     from: usize,
 }
 
@@ -101,6 +155,17 @@ pub fn tab(
     tuning: Tuning,
     tempo: Tempo,
 ) -> Vec<Option<Place>> {
+    let taste = if instrument == Instrument::Guitar { GUITAR } else { BASS_AND_VIOLIN };
+    with_taste(notes, instrument, tuning, tempo, taste)
+}
+
+fn with_taste(
+    notes: &[Note],
+    instrument: Instrument,
+    tuning: Tuning,
+    tempo: Tempo,
+    taste: Taste,
+) -> Vec<Option<Place>> {
     let strings = instrument.strings(tuning);
     if strings.is_empty() || notes.is_empty() {
         return vec![None; notes.len()];
@@ -110,7 +175,7 @@ pub fn tab(
         Instrument::Violin => 0.5,
         _ => 1.0,
     };
-    let neck = Neck { strings, length };
+    let neck = Neck { strings, length, taste };
     let played = into_range(notes, &neck);
 
     let chords: Vec<&[Note]> = notes.chunk_by(|a, b| (b.at.0 - a.at.0).abs() < SAME_TIME).collect();
@@ -141,8 +206,9 @@ fn search(
 ) -> Vec<(Grip, u8)> {
     let mut steps: Vec<Vec<Step>> = Vec::new();
     let mut first = 0;
+    let lines = lines(chords);
     for (index, chord) in chords.iter().enumerate() {
-        let mut ways = neck.ways(&played[first..first + chord.len()]);
+        let mut ways = neck.ways(&played[first..first + chord.len()], lines[index]);
         first += chord.len();
         if let Some(habit) = habits.get(index) {
             for way in ways.iter_mut().filter(|way| way.fingers != *habit) {
@@ -151,12 +217,13 @@ fn search(
         }
         let next = match steps.last() {
             Some(before) => {
-                let link = Link::new(chords[index - 1], chord, tempo);
+                let mut link = Link::new(chords[index - 1], chord, tempo, neck.taste);
+                link.is_line = lines[index];
                 ways.into_iter().map(|way| link.best_step(before, way)).collect()
             }
             None => ways
                 .into_iter()
-                .map(|way| Step { total: way.effort, hand: way.hand.unwrap_or(1), from: 0, way })
+                .map(|way| Step { total: way.effort, hand: way.hand, from: 0, way })
                 .collect(),
         };
         steps.push(next);
@@ -165,11 +232,30 @@ fn search(
     let mut index = easiest(steps.last().map_or(&[], Vec::as_slice), |step| step.total);
     let mut chosen = Vec::with_capacity(steps.len());
     for step in steps.iter().rev() {
-        chosen.push((Arc::clone(&step[index].way.fingers), step[index].hand));
+        // Before the first finger, the hand waits where it's needed next.
+        let next = chosen.last().map_or(1, |(_, hand)| *hand);
+        chosen.push((Arc::clone(&step[index].way.fingers), step[index].hand.unwrap_or(next)));
         index = step[index].from;
     }
     chosen.reverse();
     chosen
+}
+
+/// For each chord, whether it's a note of a melody or a riff. A single note between chords
+/// belongs to them, and notes that ring into each other are a chord too.
+fn lines(chords: &[&[Note]]) -> Vec<bool> {
+    let rings = |index: usize| {
+        let next = chords.get(index + 1).map_or(f64::INFINITY, |next| next[0].at.0);
+        chords[index].iter().any(|note| note.at.0 + note.length.0 > next + RINGS)
+    };
+    let is_single: Vec<bool> =
+        (0..chords.len()).map(|index| chords[index].len() == 1 && !rings(index)).collect();
+    let is_line = |index: usize| {
+        let around = &is_single[index.saturating_sub(AROUND)..chords.len().min(index + AROUND + 1)];
+        let single = around.iter().filter(|is_single| **is_single).count();
+        chords[index].len() == 1 && single * 4 >= around.len() * 3
+    };
+    (0..chords.len()).map(is_line).collect()
 }
 
 /// For each chord, the grip that its bar has most often when it comes again.
@@ -266,7 +352,7 @@ impl Neck {
     }
 
     /// The easiest ways to play one chord.
-    fn ways(&self, chord: &[Played]) -> Vec<Way> {
+    fn ways(&self, chord: &[Played], is_line: bool) -> Vec<Way> {
         let mut grips: Vec<Vec<Option<Finger>>> = vec![Vec::new()];
         for note in chord {
             let mut longer = Vec::new();
@@ -288,18 +374,21 @@ impl Neck {
             grips = longer;
         }
         let mut ways: Vec<Way> =
-            grips.into_iter().flat_map(|grip| self.rate(grip.into())).collect();
+            grips.into_iter().flat_map(|grip| self.rate(grip.into(), is_line)).collect();
         ways.sort_by(|a, b| a.effort.total_cmp(&b.effort));
         ways.truncate(WAYS);
         ways
     }
 
     /// Says how hard a grip is, for every place where the hand can be.
-    fn rate(&self, fingers: Grip) -> Vec<Way> {
+    fn rate(&self, fingers: Grip, is_line: bool) -> Vec<Way> {
         let used: Vec<Finger> = fingers.iter().flatten().copied().collect();
         let fretted = || used.iter().filter(|finger| finger.fret > 0);
         let mut effort = as_effort(fingers.len() - used.len()) * LEFT_OUT;
-        effort += muted_strings(&used) * MUTED_STRING;
+        effort += muted_strings(&used) * self.taste.muted_string;
+        if is_line && used.iter().any(|finger| finger.fret == 0 && finger.string > 1) {
+            effort += self.taste.open_in_line;
+        }
         let low = fretted().map(|finger| finger.fret).min();
         let high = fretted().map(|finger| finger.fret).max();
         let (Some(low), Some(high)) = (low, high) else {
@@ -318,9 +407,18 @@ impl Neck {
         }
         let hands =
             (1..=low).filter(|hand| *hand == low || self.distance(*hand, high) <= EASY_REACH);
+        let place = |hand: u8| {
+            let fret = f64::from(hand);
+            if is_line {
+                (fret - self.taste.line_hand).abs() * self.taste.away_from_line_hand
+                    + f64::from(high.saturating_sub(hand + 3)) * self.taste.spread_in_line
+            } else {
+                fret * self.taste.up_the_neck
+            }
+        };
         let way = |hand: u8| Way {
             fingers: Arc::clone(&fingers),
-            effort: effort + f64::from(hand) * UP_THE_NECK,
+            effort: effort + place(hand),
             hand: Some(hand),
         };
         hands.map(way).collect()
@@ -334,16 +432,20 @@ struct Link {
     /// For each note of the first chord, whether it should ring into the second.
     rings: Vec<bool>,
     is_melody: bool,
+    is_line: bool,
+    taste: Taste,
 }
 
 impl Link {
-    fn new(before: &[Note], after: &[Note], tempo: Tempo) -> Self {
+    fn new(before: &[Note], after: &[Note], tempo: Tempo, taste: Taste) -> Self {
         let at = after[0].at.0;
         let seconds = (at - before[0].at.0) * 60.0 / tempo.0;
         Self {
             hurry: (0.4 / seconds.max(0.01)).clamp(0.4, 4.0),
-            rings: before.iter().map(|note| note.at.0 + note.length.0 > at + 0.2).collect(),
+            rings: before.iter().map(|note| note.at.0 + note.length.0 > at + RINGS).collect(),
             is_melody: before.len() == 1 && after.len() == 1,
+            is_line: false,
+            taste,
         }
     }
 
@@ -351,33 +453,38 @@ impl Link {
     fn best_step(&self, before: &[Step], way: Way) -> Step {
         let total = |step: &Step| step.total + way.effort + self.effort(step, &way);
         let from = easiest(before, total);
-        let hand = way.hand.unwrap_or(before[from].hand);
+        let hand = way.hand.or(before[from].hand);
         Step { total: total(&before[from]), hand, from, way }
     }
 
     fn effort(&self, before: &Step, way: &Way) -> f64 {
-        let hand = way.hand.unwrap_or(before.hand);
         let mut effort = 0.0;
-        if hand != before.hand {
+        if let (Some(hand), Some(last)) = (way.hand, before.hand)
+            && hand != last
+        {
             // Open strings give the hand time to move.
             let hurry = if before.way.hand.is_none() { self.hurry / 2.0 } else { self.hurry };
-            effort += (SHIFT + f64::from(hand.abs_diff(before.hand)) * SHIFT_BY_A_FRET) * hurry;
+            effort += (self.taste.shift
+                + f64::from(hand.abs_diff(last)) * self.taste.shift_by_a_fret)
+                * hurry;
         }
         let used = || way.fingers.iter().flatten();
         for (finger, rings) in before.way.fingers.iter().zip(&self.rings) {
             let Some(finger) = finger.filter(|_| *rings) else { continue };
             if used().any(|next| next.string == finger.string) {
-                effort += CUT_OFF;
+                effort += self.taste.cut_off;
             }
         }
         if self.is_melody
             && let (Some(Some(last)), Some(next)) = (before.way.fingers.first(), used().next())
         {
             let strings = last.string.abs_diff(next.string).saturating_sub(1);
-            effort += as_effort(strings) * SKIPPED_STRING * self.hurry;
-            // The two lowest strings may. They are what a riff keeps coming back to.
-            if next.fret == 0 && next.string > 1 && before.hand > 4 {
-                effort += OPEN_UP_THE_NECK;
+            effort += as_effort(strings) * self.taste.skipped_string * self.hurry;
+            if self.is_line && last.string != next.string {
+                effort += self.taste.other_string;
+            }
+            if next.fret == 0 && next.string > 1 && before.hand > Some(4) {
+                effort += self.taste.open_up_the_neck;
             }
         }
         effort
@@ -500,6 +607,38 @@ mod tests {
 
         // assert
         assert_eq!(text(&places), "1/3 2/2 3/0 4/1", "that's a C major chord");
+    }
+
+    fn play_line(pitches: &[u8], beats: f64) -> String {
+        let line: Vec<&[u8]> = pitches.iter().map(std::slice::from_ref).collect();
+        text(&tab(&notes(&line, beats), Instrument::Guitar, Tuning::Standard, TEMPO))
+    }
+
+    #[test]
+    fn a_fast_riff_comes_back_to_the_open_string() {
+        // act
+        let gallop = play_line(&[45, 45, 45, 48, 45, 45, 50, 45, 45, 51, 50, 48], 0.25);
+
+        // assert
+        assert_eq!(gallop, "1/0 1/0 1/0 1/3 1/0 1/0 1/5 1/0 1/0 1/6 1/5 1/3");
+    }
+
+    #[test]
+    fn a_pentatonic_scale_lies_in_the_box_that_everybody_learns() {
+        // act
+        let scale = play_line(&[45, 48, 50, 52, 55, 57, 60, 62, 64, 67, 69, 72], 0.5);
+
+        // assert
+        assert_eq!(scale, "0/5 0/8 1/5 1/7 2/5 2/7 3/5 3/7 4/5 4/8 5/5 5/8");
+    }
+
+    #[test]
+    fn a_solo_stays_away_from_open_strings() {
+        // act
+        let solo = play_line(&[76, 79, 81, 79, 76, 74, 76, 71, 74, 76], 0.5);
+
+        // assert
+        assert!(!solo.contains("/0"), "{solo}");
     }
 
     #[test]
