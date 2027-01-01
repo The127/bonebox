@@ -471,7 +471,7 @@ fn keys_can_be_recorded_without_an_interface() {
 }
 
 #[test]
-fn an_interface_that_is_plugged_in_later_waits_for_you_and_for_the_song() {
+fn an_interface_that_is_plugged_in_later_connects_when_the_song_stops() {
     // arrange
     let mut room = Room::new(Plays::Nothing);
     room.plug_in_interface(false);
@@ -482,14 +482,12 @@ fn an_interface_that_is_plugged_in_later_waits_for_you_and_for_the_song() {
     let while_playing = room.studio.status();
     room.run(&[Command::Stop]);
     let stopped = room.studio.status();
-    room.run(&[Command::Connect]);
 
     // assert
     assert_eq!((while_playing.activity, while_playing.problem), (Activity::Playing, None));
-    assert_eq!(stopped.connected, None);
-    assert!(stopped.problem.unwrap().contains("plugged in"));
-    let connected = room.studio.status().connected.unwrap();
-    assert_eq!(connected.interface.as_deref(), Some("Interface"));
+    assert_eq!(while_playing.connected.unwrap().interface, None);
+    assert_eq!(stopped.connected.unwrap().interface.as_deref(), Some("Interface"));
+    assert_eq!(stopped.problem, None);
 }
 
 #[test]

@@ -8,8 +8,8 @@ Without an audio interface you can play songs, edit them, export them and record
 Recording a guitar, a bass, a violin or a voice needs one, and so do the tuner and Capture.
 bonebox doesn't use the microphone of the Mac, because that would howl through the speakers.
 
-Plug the interface in, check the volume and click "Connect". If a song plays, the button
-appears when it stops.
+Turn the volume down and plug the interface in. bonebox connects to it by itself, and you hear
+your guitar if Monitoring is on. If a song plays, it connects when the song stops.
 
 ## "Bonebox may not use the microphone"
 

@@ -1213,10 +1213,14 @@ impl<C: Clock> Studio<C> {
             Some(Connection::DeviceGone) => {
                 "An audio device was unplugged. Plug it in and connect again."
             }
-            // It can wait until the song is over.
-            Some(Connection::InterfacePluggedIn) if self.running.is_some() => return,
             Some(Connection::InterfacePluggedIn) => {
-                "An audio interface was plugged in. Check the volume and connect."
+                // It would interrupt the song, so it can wait until that is over.
+                if self.running.is_none()
+                    && let Err(refused) = self.connect()
+                {
+                    self.problem = Some(refused.to_string());
+                }
+                return;
             }
             // Going on by itself could be painfully loud in new headphones.
             Some(Connection::OutputChanged) => {
