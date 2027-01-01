@@ -73,6 +73,7 @@ shadows ignore the scale of a drawing.
 | You want to | Go to |
 | --- | --- |
 | Let the app do something new | `Command` in `crates/studio`, then a button in `app` |
+| Let an AI change something | `Change` in `crates/studio/src/edit.rs` |
 | Show something that the app knows | `Status` in `crates/studio/src/status.rs`, then `Studio.swift` |
 | Change how it looks | `app/look/tokens.json` and `app/Sources/BoneboxLook` |
 | Change a view | `app/Sources/BoneboxWindow` |
@@ -226,8 +227,9 @@ The pictures come from `just docs-pictures`. Take them again if the window chang
 - A song is a folder with WAV files and one JSON file with the current state.
 - Beats and seconds are separate types in the code, so they can't be mixed up.
 - AI tools connect over the Model Context Protocol, through a small helper that
-  Claude Code starts. It opens no network port. One request by an AI is one step
-  to undo, and an AI can't change anything while you record.
+  Claude Code starts. It opens no network port. One edit by an AI is one step
+  to undo, and it can have many changes. It never overwrites a value that somebody changed
+  after the AI saw it. An AI can't change anything while you record.
 - The Boneshaker is a capture for [Neural Amp
   Modeler](https://www.neuralampmodeler.com), and plays through the `nam-rs` library. It costs
   a lot of time on the audio thread, so only 3 tracks can use it.

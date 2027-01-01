@@ -1,5 +1,6 @@
 #![expect(clippy::cast_precision_loss, clippy::cast_possible_truncation, reason = "small numbers")]
 
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 
@@ -7,7 +8,7 @@ use bonebox_engine::{Deck, Processor};
 use bonebox_project::Drum;
 
 use super::*;
-use crate::{Delay, ExportStatus, Socket};
+use crate::{Change, Delay, ExportStatus, Socket};
 
 const RATE: f64 = 48_000.0;
 const SPEAKER_RATE: f64 = 44_100.0;
@@ -1624,4 +1625,193 @@ fn you_hear_the_echo_of_your_guitar() {
 
     // assert
     assert!(output_level(&room.studio.status()) > 0.01);
+}
+
+fn with_delay() -> (Room, u32, u32) {
+    let mut room = Room::new(Plays::Nothing);
+    let track = room.studio.active_track;
+    room.run(&[Command::AddEffect { track, kind: EffectKind::Delay }]);
+    let delay = room.studio.status().tracks[0].effects[1].id;
+    (room, track, delay)
+}
+
+fn turn_mix(track: u32, effect: u32, from: f32, to: f32) -> Change {
+    Change::SetKnob { track, effect, knob: "mix".to_owned(), from, to }
+}
+
+fn delay_mix(room: &mut Room) -> f32 {
+    room.studio.status().tracks[0].effects[1].knobs[2].value
+}
+
+#[test]
+fn an_edit_with_many_changes_is_one_step_to_undo() {
+    // arrange
+    let (mut room, track, delay) = with_delay();
+    let before = room.studio.status().tracks;
+    let changes = vec![
+        Change::SetVolume { track, from: 0.0, to: 4.0 },
+        turn_mix(track, delay, 3.0, 5.0),
+        Change::SetEffectOn { track, effect: delay, on: false },
+        Change::AddEffect { track, kind: EffectKind::Reverb, knobs: BTreeMap::new() },
+        Change::SetTempo { from: 240.0, to: 90.0 },
+    ];
+
+    // act
+    room.run(&[Command::EditSong { changes }]);
+    let edited = room.studio.status();
+    room.run(&[Command::Undo]);
+
+    // assert
+    let sound = &edited.tracks[0];
+    assert_eq!((sound.settings.volume, sound.effects.len(), edited.tempo), (4.0, 3, 90.0));
+    assert_eq!((sound.effects[1].knobs[2].value, sound.effects[1].is_on), (5.0, false));
+    let undone = room.studio.status();
+    assert_eq!((undone.tracks, undone.tempo), (before, 240.0));
+}
+
+#[test]
+fn one_wrong_change_stops_the_whole_edit() {
+    // arrange
+    let (mut room, track, delay) = with_delay();
+    let before = room.studio.status().tracks;
+    let wrong = Change::SetEffectOn { track, effect: 999, on: true };
+    let changes = vec![turn_mix(track, delay, 3.0, 5.0), wrong];
+
+    // act
+    let refused = room.studio.execute(Command::EditSong { changes }).unwrap_err().to_string();
+
+    // assert
+    assert!(refused.contains("Change 2"), "{refused}");
+    assert_eq!(room.studio.status().tracks, before);
+}
+
+#[test]
+fn an_edit_never_overwrites_a_knob_that_somebody_turned_meanwhile() {
+    // arrange
+    let (mut room, track, delay) = with_delay();
+    let seen = delay_mix(&mut room);
+    let by_hand = Command::SetKnob { track, effect: delay, knob: "mix".to_owned(), value: 7.0 };
+    room.run(&[by_hand]);
+
+    // act
+    let changes = vec![turn_mix(track, delay, seen, 5.0)];
+    let refused = room.studio.execute(Command::EditSong { changes }).unwrap_err().to_string();
+
+    // assert
+    assert!(refused.contains("is 7 now"), "{refused}");
+    assert_eq!(delay_mix(&mut room), 7.0);
+}
+
+#[test]
+fn an_edit_leaves_alone_what_somebody_else_changed_meanwhile() {
+    // arrange
+    let (mut room, track, delay) = with_delay();
+    room.run(&[Command::SetVolume { track, value: 6.0 }]);
+
+    // act
+    room.run(&[Command::EditSong { changes: vec![turn_mix(track, delay, 3.0, 5.0)] }]);
+
+    // assert
+    assert_eq!((volume(&mut room), delay_mix(&mut room)), (6.0, 5.0));
+}
+
+#[test]
+fn an_edit_knows_a_value_by_its_first_decimal() {
+    // arrange
+    let (mut room, track, _) = with_delay();
+    room.run(&[Command::SetVolume { track, value: 6.27 }]);
+
+    // act
+    let changes = vec![Change::SetVolume { track, from: 6.3, to: 5.0 }];
+    room.run(&[Command::EditSong { changes }]);
+
+    // assert
+    assert_eq!(volume(&mut room), 5.0);
+}
+
+#[test]
+fn an_edit_has_to_wait_while_you_record() {
+    // arrange
+    let (mut room, track, _) = with_delay();
+    room.run(&[Command::Record]);
+    room.wait_until(|status| status.activity == Activity::Recording);
+
+    // act
+    let changes = vec![Change::SetVolume { track, from: 0.0, to: 5.0 }];
+    let result = room.studio.execute(Command::EditSong { changes });
+
+    // assert
+    assert!(result.is_err());
+    assert_eq!(volume(&mut room), 0.0);
+}
+
+#[test]
+fn a_refused_edit_shows_no_problem_in_the_window() {
+    // arrange
+    let (mut room, track, _) = with_delay();
+    let changes = vec![Change::SetVolume { track, from: 9.0, to: 5.0 }];
+
+    // act
+    let result = room.studio.execute(Command::EditSong { changes });
+
+    // assert
+    assert!(result.is_err());
+    assert_eq!(room.studio.status().problem, None);
+}
+
+#[test]
+fn an_edit_sets_the_knobs_of_a_new_effect() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    let track = room.studio.active_track;
+    let knobs = BTreeMap::from([("mix".to_owned(), 8.0)]);
+
+    // act
+    let changes = vec![Change::AddEffect { track, kind: EffectKind::Delay, knobs }];
+    room.run(&[Command::EditSong { changes }]);
+
+    // assert
+    assert_eq!(delay_mix(&mut room), 8.0);
+}
+
+#[test]
+fn an_edit_can_move_the_boneshaker_to_another_track() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    for _ in 0..3 {
+        room.run(&[Command::AddTrack { instrument: Instrument::Guitar }]);
+    }
+    let tracks: Vec<u32> = room.studio.status().tracks.iter().map(|track| track.id).collect();
+    let (old, new) = (room.studio.status().tracks[0].amp, AmpModel::Boneshaker1);
+    for track in &tracks[..3] {
+        room.run(&[Command::SetAmp { track: *track, amp: new }]);
+    }
+
+    // act
+    let to_fourth = Change::SetAmp { track: tracks[3], from: old, to: new };
+    let from_first = Change::SetAmp { track: tracks[0], from: new, to: old };
+    let one_more = Command::EditSong { changes: vec![to_fourth.clone()] };
+    let one_more = room.studio.execute(one_more);
+    let moved = room.studio.execute(Command::EditSong { changes: vec![to_fourth, from_first] });
+
+    // assert
+    assert!(one_more.is_err() && moved.is_ok());
+}
+
+#[test]
+fn an_edit_comes_as_json() {
+    // act
+    let command = r#"{"command": "edit_song", "changes": [
+        {"change": "set_volume", "track": 1, "from": 5, "to": 6.5},
+        {"change": "add_effect", "track": 1, "kind": "delay"}
+    ]}"#;
+    let command: Command = serde_json::from_str(command).unwrap();
+
+    // assert
+    let knobs = BTreeMap::new();
+    let changes = vec![
+        Change::SetVolume { track: 1, from: 5.0, to: 6.5 },
+        Change::AddEffect { track: 1, kind: EffectKind::Delay, knobs },
+    ];
+    assert_eq!(command, Command::EditSong { changes });
 }

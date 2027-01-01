@@ -11,6 +11,7 @@ use bonebox_project::{
 };
 
 use crate::demo;
+use crate::edit::Draft;
 use crate::export::{Export, Source};
 use crate::import;
 use crate::keyboard::{Keyboard, Place, TypedNotes};
@@ -20,17 +21,17 @@ use crate::session::{Session, Slider};
 use crate::tuner::Tuner;
 use crate::writer::Writer;
 use crate::{
-    Activity, Clock, Command, EffectStatus, ExportWhat, Format, Instrument, KnobStatus, NotesView,
-    Refused, Settings, SongView, Status, SystemClock, TrackStatus, Tuning,
+    Activity, Change, Clock, Command, EffectStatus, ExportWhat, Format, Instrument, KnobStatus,
+    NotesView, Refused, Settings, SongView, Status, SystemClock, TrackStatus, Tuning,
 };
 
 const SAVE_SETTINGS_AFTER: Duration = Duration::from_secs(1);
 /// How loud the other tracks are while one is focused. It's about 12 dB less.
 const STEP_BACK: f32 = 0.4;
 /// How many effects a track can have, with its amp.
-const MOST_EFFECTS: usize = 8;
+pub(crate) const MOST_EFFECTS: usize = 8;
 /// One of them takes about a tenth of the time that there is for everything on a fast Mac.
-const MOST_BONESHAKERS: usize = 3;
+pub(crate) const MOST_BONESHAKERS: usize = 3;
 const START_PATIENCE: Duration = Duration::from_millis(500);
 /// A pass shorter than this is only the moment until you hit the key.
 const SHORTEST_PASS: Beats = Beats(1.0);
@@ -135,6 +136,10 @@ impl<C: Clock> Studio<C> {
     ///
     /// Refuses a command that isn't possible right now, and says why.
     pub fn execute(&mut self, command: Command) -> Result<(), Refused> {
+        if matches!(command, Command::EditSong { .. }) {
+            // The AI reads the answer itself, and the person at the window didn't ask.
+            return self.run(command);
+        }
         self.problem = None;
         let result = self.run(command);
         if let Err(refused) = &result {
@@ -188,6 +193,7 @@ impl<C: Clock> Studio<C> {
                 let song = self.session.song().without_clip(clip);
                 self.change_song(song.ok_or_else(|| Refused("This clip doesn't exist.".into()))?)
             }
+            Command::EditSong { changes } => self.edit_song(&changes),
             Command::Undo => self.step(History::undo, "There is nothing to undo."),
             Command::Redo => self.step(History::redo, "There is nothing to redo."),
             Command::OpenSong { name } => self.go_to_song(|session| session.open_song(&name)),
@@ -1212,10 +1218,8 @@ impl<C: Clock> Studio<C> {
 
     fn set_tempo(&mut self, value: f64) -> Result<(), Refused> {
         self.not_while_recording()?;
-        if !(40.0..=240.0).contains(&value) {
-            return Err(Refused(format!("The tempo goes from 40 to 240, but got {value}.")));
-        }
-        self.change_song(self.session.song().with_tempo(Tempo(value)))
+        let tempo = Tempo(in_tempo_range(value)?);
+        self.change_song(self.session.song().with_tempo(tempo))
     }
 
     fn step(&mut self, step: fn(&mut History) -> bool, nothing: &str) -> Result<(), Refused> {
@@ -1229,6 +1233,18 @@ impl<C: Clock> Studio<C> {
         if self.session.settings(self.active_track).tuning != tuning {
             self.tune_again()?;
         }
+        self.go_on_playing(tempo)
+    }
+
+    fn edit_song(&mut self, changes: &[Change]) -> Result<(), Refused> {
+        self.not_while_recording()?;
+        let draft = Draft::new(&self.session, changes)?;
+        if draft.song == **self.session.song() && draft.settings == self.session.all_settings() {
+            return Ok(());
+        }
+        let tempo = self.session.song().tempo;
+        self.session.change_with_settings(draft.song, draft.settings).map_err(Refused::because)?;
+        self.after_song_changed();
         self.go_on_playing(tempo)
     }
 
@@ -1353,7 +1369,7 @@ impl<C: Clock> Drop for Studio<C> {
     }
 }
 
-fn uses_boneshaker(track: &Track) -> bool {
+pub(crate) fn uses_boneshaker(track: &Track) -> bool {
     track.amp == AmpModel::Boneshaker1 && track.effects.iter().any(|e| e.kind == EffectKind::Amp)
 }
 
@@ -1378,11 +1394,11 @@ fn view_effect(track: &Track, effect: &Effect) -> EffectStatus {
     }
 }
 
-fn no_such_effect() -> Refused {
+pub(crate) fn no_such_effect() -> Refused {
     Refused("This effect doesn't exist.".into())
 }
 
-fn no_such_track() -> Refused {
+pub(crate) fn no_such_track() -> Refused {
     Refused("This track doesn't exist.".into())
 }
 
@@ -1418,11 +1434,19 @@ fn not_connected() -> Refused {
     Refused("The audio interface isn't connected.".into())
 }
 
-fn in_range(name: &str, value: f32) -> Result<f32, Refused> {
+pub(crate) fn in_range(name: &str, value: f32) -> Result<f32, Refused> {
     if (0.0..=10.0).contains(&value) {
         Ok(value)
     } else {
         Err(Refused(format!("{name} goes from 0 to 10, but got {value}.")))
+    }
+}
+
+pub(crate) fn in_tempo_range(value: f64) -> Result<f64, Refused> {
+    if (40.0..=240.0).contains(&value) {
+        Ok(value)
+    } else {
+        Err(Refused(format!("The tempo goes from 40 to 240, but got {value}.")))
     }
 }
 

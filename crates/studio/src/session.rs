@@ -222,7 +222,7 @@ impl Session {
         self.change_with_settings(song, self.history.settings().clone())
     }
 
-    fn change_with_settings(
+    pub(crate) fn change_with_settings(
         &mut self,
         song: Song,
         settings: BTreeMap<u32, Settings>,
@@ -341,6 +341,13 @@ impl Session {
 
     pub(crate) fn is_saved(&self) -> bool {
         self.is_saved
+    }
+
+    /// The settings of every track, also of those that still have their first ones.
+    pub(crate) fn all_settings(&self) -> BTreeMap<u32, Settings> {
+        let mut all = self.history.settings().clone();
+        all.extend(self.song().tracks.iter().map(|track| (track.id, self.settings(track.id))));
+        all
     }
 
     pub(crate) fn settings(&self, track: u32) -> Settings {

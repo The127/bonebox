@@ -6,6 +6,8 @@ use bonebox_export::Format;
 use bonebox_project::{AmpModel, Drum, EffectKind, Instrument, KitName, Socket, Tuning};
 use serde::Deserialize;
 
+use crate::Change;
+
 /// Something the user or an AI asks the app to do. Places in the song are
 /// counted in bars, and the first bar is 0.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -112,6 +114,12 @@ pub enum Command {
     },
     /// Closes the note about the song.
     CloseNote,
+    /// Makes several changes at once, as one step to undo. If one of them isn't possible,
+    /// none is made.
+    EditSong {
+        /// They are made in this order.
+        changes: Vec<Change>,
+    },
     /// Goes one change of the song back.
     Undo,
     /// Goes one change of the song forward again.

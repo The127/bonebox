@@ -7,6 +7,7 @@ mod clock;
 mod command;
 mod demo;
 mod drummer;
+mod edit;
 mod export;
 mod guide;
 mod import;
@@ -26,6 +27,7 @@ pub use bonebox_project::{
 };
 pub use clock::{Clock, SystemClock};
 pub use command::{Command, ExportWhat, Refused};
+pub use edit::Change;
 pub use status::{
     Activity, ClipView, Connected, Delay, EffectStatus, ExportStatus, KnobStatus, MarkerView,
     NoteView, NotesView, SnapshotView, SongView, Status, TakeView, TrackNotesView, TrackStatus,
