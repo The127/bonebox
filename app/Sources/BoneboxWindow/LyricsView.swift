@@ -1,114 +1,11 @@
 import BoneboxLook
 import SwiftUI
 
-/// The words of the song in Perform. You read them while you sing, paste them, and correct
-/// where they are.
-struct LyricsView: View {
-    @Bindable var model: AppModel
-
-    var body: some View {
-        VStack(spacing: 0) {
-            if !model.isRecording, model.lyricsTask != .read { LyricsBar(model: model) }
-            Group {
-                switch model.isRecording ? .read : model.lyricsTask {
-                case .read where model.song.sungLines.isEmpty: empty
-                case .read: LyricsReader(model: model)
-                case .write: LyricsEditor(model: model)
-                case .tap: LyricsReader(model: model)
-                case .match: WordMatcher(model: model)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
-
-    private var empty: some View {
-        VStack(spacing: 20) {
-            Text("No lyrics yet").font(.look(.readout))
-            if !model.isRecording {
-                Button("Write or paste lyrics") { model.writeLyrics() }
-                    .buttonStyle(BigButton(.filled))
-            }
-        }
-    }
-}
-
-/// What you can do with the lyrics, next to the button that shows them.
-struct LyricsButtons: View {
-    let model: AppModel
-
-    var body: some View {
-        if model.lyricsTask == .read, !model.song.sungLines.isEmpty {
-            if model.singer != nil {
-                Button("Match words to notes") { model.matchWords() }
-                    .buttonStyle(BigButton())
-                    .fixedSize()
-                    .help("Shows which notes each word is sung on, and lets you change it")
-            }
-            Button("Tap lines") { model.tapLyrics() }
-                .buttonStyle(BigButton())
-                .fixedSize()
-                .help("Play the song and press Return whenever a line starts")
-            Button("Edit text") { model.writeLyrics() }
-                .buttonStyle(BigButton())
-                .fixedSize()
-        }
-    }
-}
-
-/// Says what to do, and ends it.
-private struct LyricsBar: View {
-    let model: AppModel
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Text(hint).font(.look(.body)).foregroundStyle(Look.soft).lineLimit(2)
-            Spacer()
-            Button("Done") { model.finishLyrics() }
-                .buttonStyle(BigButton(.filled))
-                .help("Back to reading (Esc)")
-        }
-        .padding(.horizontal, 20)
-        .frame(height: 60)
-    }
-
-    private var hint: String {
-        switch model.lyricsTask {
-        case .read: ""
-        case .write:
-            "One line for each line that you sing. Put the name of a section in brackets, like [Chorus]."
-        case .tap:
-            model.activity == .stopped
-                ? "Press Space to play, and Return whenever the big line starts."
-                : "Return when the big line starts. Backspace goes back one line."
-        case .match: "Click a word, and then the note where it starts. The words around it follow."
-        }
-    }
-}
-
-private struct LyricsEditor: View {
-    @Bindable var model: AppModel
-    @FocusState private var hasCursor: Bool
-
-    var body: some View {
-        TextEditor(text: $model.typedLyrics)
-            .font(.look(.title))
-            .lineSpacing(6)
-            .scrollContentBackground(.hidden)
-            .padding(20)
-            .background(Look.panel, in: .rect(cornerRadius: Look.Radius.large))
-            .frame(maxWidth: 760)
-            .padding(.horizontal, 20)
-            .padding(.bottom, 20)
-            .focused($hasCursor)
-            .onAppear { hasCursor = true }
-            .accessibilityLabel("Lyrics")
-    }
-}
-
 /// The line that you sing, as big as possible, and always the next one below it.
-private struct LyricsReader: View {
+struct LyricsReader: View {
     let model: AppModel
+    /// All lines of the singer.
+    let lyrics: [Song.Line]
 
     var body: some View {
         // All sizes are for a height of 560 points, and a smaller window makes them smaller.
@@ -116,23 +13,17 @@ private struct LyricsReader: View {
     }
 
     private func text(scale: Double) -> some View {
-        let lines = model.song.sungLines
-        let beat = model.beatToPlay
-        let here = model.lyricsTask == .tap ? model.lineToTap : model.song.line(at: beat)
-        let position = here.flatMap { here in lines.firstIndex { $0.id == here } }
-        let next = position.map { $0 + 1 } ?? 0
-        func line(_ index: Int) -> Song.Line? { lines.indices.contains(index) ? lines[index] : nil }
+        let now = Sung(lyrics, at: model.beatToPlay)
         return VStack(alignment: .leading, spacing: 18 * scale) {
-            Text(model.song.heading(of: here ?? lines.first?.id ?? 0) ?? " ")
-                .font(.stage(22 * scale)).foregroundStyle(Look.soft)
-            small(line(next - 2), size: 26 * scale).foregroundStyle(Look.soft.opacity(0.6))
-            Text(position.map { lines[$0].styled(at: beat, size: 68 * scale) } ?? " ")
+            Text(now.heading ?? " ").font(.stage(22 * scale)).foregroundStyle(Look.soft)
+            small(now.line(-1), size: 26 * scale).foregroundStyle(Look.soft.opacity(0.6))
+            Text(now.line(0)?.styled(at: now.beat, size: 68 * scale) ?? " ")
                 .minimumScaleFactor(0.45)
                 .lineLimit(2)
                 .frame(height: 168 * scale, alignment: .leading)
-            small(line(next), size: 44 * scale)
-            small(line(next + 1), size: 26 * scale).foregroundStyle(Look.soft)
-            Text(rest(before: line(next), here: position.map { lines[$0] }, at: beat))
+            small(now.line(1), size: 44 * scale)
+            small(now.line(2), size: 26 * scale).foregroundStyle(Look.soft)
+            Text(now.rest ?? " ")
                 .font(.stage(30 * scale)).foregroundStyle(Look.soft).monospacedDigit()
         }
         .lineLimit(1)
@@ -144,124 +35,113 @@ private struct LyricsReader: View {
     private func small(_ line: Song.Line?, size: Double) -> some View {
         Text(line?.text ?? " ").font(.stage(size)).minimumScaleFactor(0.5)
     }
+}
 
-    /// Says how long a break is, so that nobody has to count.
-    private func rest(before next: Song.Line?, here: Song.Line?, at beat: Double) -> String {
-        guard model.lyricsTask != .tap, let start = next?.beat else { return " " }
-        let isOver = here?.words.compactMap(\.end).last.map { $0 <= beat }
-        let bars = Int(((start - beat) / 4).rounded(.up))
-        // Without notes, a line is over after two bars at the latest.
-        guard isOver ?? (beat > (here?.beat ?? -8) + 8), bars >= 2 else { return " " }
-        return "In \(bars) bars"
+/// This line and the next one, for singing while you play something else.
+struct LyricsStrip: View {
+    let model: AppModel
+    let lyrics: [Song.Line]
+
+    var body: some View {
+        let now = Sung(lyrics, at: model.beatToPlay)
+        HStack(alignment: .firstTextBaseline, spacing: 24) {
+            Text(now.line(0)?.styled(at: now.beat, size: 30) ?? " ")
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text(now.rest.map { "\($0): \(now.line(1)?.text ?? "")" } ?? now.line(1)?.text ?? " ")
+                .font(.look(.heading))
+                .foregroundStyle(Look.soft)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+        .padding(.horizontal, 24)
+        .frame(height: 56)
+        .background(Look.panel)
+        .overlay(alignment: .top) { Look.line.frame(height: 1) }
+        .accessibilityElement(children: .combine)
     }
 }
 
-/// One line with the notes of the singer. Each word stands below the note where it starts.
-private struct WordMatcher: View {
-    let model: AppModel
+/// Where the singer is in the lyrics.
+private struct Sung {
+    let beat: Double
+    let heading: String?
+    private let lines: [Song.Line]
+    /// Missing before the first line.
+    private let here: Int?
 
-    private static let wordHeight = 44.0
+    init(_ lyrics: [Song.Line], at beat: Double) {
+        self.beat = beat
+        let sung = lyrics.filter { $0.kind == .sung }
+        let current = sung.lastIndex { ($0.beat ?? .infinity) <= beat }
+        let id = (current.map { sung[$0] } ?? sung.first)?.id ?? 0
+        heading = lyrics.prefix(id + 1).last { $0.kind == .heading }?.text
+        (lines, here) = (sung, current)
+    }
+
+    /// The line that is sung, or one before or after it.
+    func line(_ steps: Int) -> Song.Line? {
+        let index = (here ?? -1) + steps
+        return lines.indices.contains(index) ? lines[index] : nil
+    }
+
+    /// Says how long a break is, so that nobody has to count.
+    var rest: String? {
+        guard let start = line(1)?.beat else { return nil }
+        let bars = Int(((start - beat) / 4).rounded(.up))
+        let isOver =
+            line(0)?.words.compactMap(\.end).last.map { $0 <= beat }
+            // Without notes, a line is over after two bars at the latest.
+            ?? (beat > (line(0)?.beat ?? -.infinity) + 8)
+        return isOver && bars >= 2 ? "In \(bars) bars" : nil
+    }
+}
+
+/// The words of a voice in its row of the timeline. Each line stands where it starts.
+struct LyricsLane: View, Equatable {
+    static let height = 20.0
+
+    let lines: [Song.Line]
+    let width: Double
+    let pointsPerBeat: Double
+
+    /// From here on, there is room for each word below its own note.
+    private var showsWords: Bool { pointsPerBeat >= 50 }
 
     var body: some View {
-        if let line = model.matchedLine {
-            VStack(spacing: 16) {
-                HStack(spacing: 12) {
-                    Button {
-                        model.matchLine(by: -1)
-                    } label: {
-                        Image(systemName: "chevron.up")
-                    }
-                    .buttonStyle(BigButton())
-                    .help("Previous line (Up)")
-                    .accessibilityLabel("Previous line")
-                    Button {
-                        model.matchLine(by: 1)
-                    } label: {
-                        Image(systemName: "chevron.down")
-                    }
-                    .buttonStyle(BigButton())
-                    .help("Next line (Down)")
-                    .accessibilityLabel("Next line")
-                    Text(line.text).font(.look(.readout)).lineLimit(1).minimumScaleFactor(0.5)
-                    Spacer()
-                    Button("Listen") { model.listen(to: line) }.buttonStyle(BigButton())
-                        .help("Plays from the bar where this line starts")
-                    if let word = model.pickedWord, line.words[word].isSet {
-                        Button("Match automatically") { model.releasePickedWord() }
-                            .buttonStyle(BigButton())
-                            .help("Lets bonebox find the note of this word again (Backspace)")
-                    }
-                }
-                GeometryReader { space in roll(of: line, in: space.size) }
-                    .background(Look.panel, in: .rect(cornerRadius: Look.Radius.large))
-                words(without: line)
-            }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 20)
-        }
-    }
-
-    private func roll(of line: Song.Line, in size: CGSize) -> some View {
-        let beats = model.song.beats(around: line)
-        let notes = model.singer?.notes.filter { beats.contains($0.beat) } ?? []
-        let perBeat = size.width / (beats.upperBound - beats.lowerBound)
-        let (low, high) = (notes.map(\.pitch).min() ?? 60, notes.map(\.pitch).max() ?? 60)
-        let room = size.height - Self.wordHeight * 2 - 40
-        let step = min(room / Double(high - low + 1), 30)
-        func x(_ beat: Double) -> Double { (beat - beats.lowerBound) * perBeat }
-        return ZStack(alignment: .topLeading) {
-            ForEach(Array(notes.enumerated()), id: \.offset) { _, note in
-                Button {
-                    model.putPickedWord(at: note.beat)
-                } label: {
-                    RoundedRectangle(cornerRadius: Look.Radius.small)
-                        .fill(Look.color(of: .voice))
-                        .frame(width: max(note.beats * perBeat - 3, 12), height: max(step - 2, 14))
-                        // Easier to hit than it looks.
-                        .padding(.vertical, 8)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Note \(note.name) at beat \(Int(note.beat) + 1)")
-                .offset(x: x(note.beat), y: 12 + Double(high - note.pitch) * step)
-            }
-            ForEach(Array(line.words.enumerated()), id: \.offset) { index, word in
-                if let beat = word.beat {
-                    wordButton(index, word)
-                        // Two rows, so that short words have room next to each other.
-                        .offset(
-                            x: x(beat),
-                            y: size.height - Self.wordHeight * (index.isMultiple(of: 2) ? 2 : 1) - 6
-                        )
+        TiledCanvas(width: width) { context, size, part in
+            let sung = lines.filter { $0.kind == .sung && $0.beat != nil }
+            for (index, line) in sung.enumerated() {
+                let start = line.beat ?? 0
+                let next = index + 1 < sung.count ? sung[index + 1].beat ?? .infinity : .infinity
+                let pieces =
+                    showsWords && line.words.contains { $0.beat != nil }
+                    ? zip(line.words.map(\.text), line.wordPlaces).map { ($0, $1) }
+                    : [(line.text, start)]
+                for (piece, place) in pieces.enumerated() {
+                    let end = piece + 1 < pieces.count ? pieces[piece + 1].1 : next
+                    draw(
+                        place.0, from: place.1 * pointsPerBeat, to: end * pointsPerBeat,
+                        isGuess: line.isGuess && line.words.allSatisfy { $0.beat == nil },
+                        in: context, height: size.height, part: part)
                 }
             }
         }
-        .frame(width: size.width, height: size.height, alignment: .topLeading)
-        .clipped()
     }
 
-    /// The words that got no note, like an answer of the choir.
-    @ViewBuilder
-    private func words(without line: Song.Line) -> some View {
-        let lost = line.words.enumerated().filter { $0.element.beat == nil }
-        HStack(spacing: 8) {
-            if !lost.isEmpty {
-                Text("Without a note").font(.look(.body)).foregroundStyle(Look.soft)
-                ForEach(lost, id: \.offset) { wordButton($0.offset, $0.element) }
-            }
-            Spacer()
-        }
-        .frame(height: 44)
-    }
-
-    private func wordButton(_ index: Int, _ word: Song.Word) -> some View {
-        Button(word.isSet ? "\(word.text) •" : word.text) { model.pickedWord = index }
-            .buttonStyle(ChoiceButton(isUsed: model.pickedWord == index))
-            .fixedSize()
-            .help(
-                word.isSet
-                    ? "You put it here. Left and Right move it by one note."
-                    : "Left and Right move it by one note.")
+    /// Cuts a text off where the next one starts.
+    private func draw(
+        _ text: String, from start: Double, to end: Double, isGuess: Bool,
+        in context: GraphicsContext, height: Double, part: ClosedRange<Double>
+    ) {
+        guard start < part.upperBound, end > part.lowerBound, start + 1_200 > part.lowerBound
+        else { return }
+        var context = context
+        context.clip(
+            to: Path(CGRect(x: start, y: 0, width: min(end - start - 4, 1_200), height: height)))
+        let label = Text(text).font(.look(.small, isStrong: true))
+            .foregroundStyle(isGuess ? Look.soft : Look.ink)
+        context.draw(label, at: CGPoint(x: start + 2, y: height / 2), anchor: .leading)
     }
 }
 
@@ -289,36 +169,45 @@ extension Song {
         var isSet: Bool
     }
 
-    var sungLines: [Line] { lyrics.filter { $0.kind == .sung } }
-
-    /// The line that is sung at a beat.
-    func line(at beat: Double) -> Int? {
-        lyrics.last { $0.kind == .sung && ($0.beat ?? .infinity) <= beat }?.id
-    }
-
-    func heading(of line: Int) -> String? {
-        lyrics.prefix(line + 1).last { $0.kind == .heading }?.text
-    }
-
-    /// The bars of a line, with a bit of what is around it.
-    func beats(around line: Line) -> ClosedRange<Double> {
-        let start = (line.beat ?? 0) - 2
-        let next = lyrics.first { $0.id > line.id && $0.kind == .sung }?.beat
-        let end = max(line.words.compactMap(\.end).max() ?? 0, next ?? 0, start + 6)
-        return start...min(end + 1, start + 40)
-    }
+    func lyrics(of track: Int?) -> [Line] { tracks.first { $0.id == track }?.lyrics ?? [] }
 }
 
 extension Song.Line {
+    /// The bars of the line, with a bit of what is around it.
+    func beats(before next: Song.Line?) -> ClosedRange<Double> {
+        let start = (beat ?? 0) - 1
+        let end = max(words.compactMap(\.end).max() ?? 0, next?.beat ?? 0, start + 6)
+        return start...min(end + 1, start + 40)
+    }
+
+    /// Where each word stands. One without notes is between its neighbours.
+    var wordPlaces: [Double] {
+        var places = words.map(\.beat)
+        for index in places.indices where places[index] == nil {
+            let before = index > 0 ? places[index - 1]! : (beat ?? 0)
+            guard let next = places[index...].firstIndex(where: { $0 != nil }) else {
+                let end = index > 0 ? words[index - 1].end ?? before + 1 : before
+                places[index] = max(end, before + 0.5)
+                continue
+            }
+            let steps = Double(next - index + 1)
+            places[index] = index > 0 ? before + (places[next]! - before) / steps : before
+        }
+        return places.map { $0 ?? 0 }
+    }
+
     /// The word that is sung now has the colour of the voice, and answers in brackets are smaller.
     fileprivate func styled(at beat: Double, size: Double) -> AttributedString {
         var isAnswer = false
-        return words.reduce(into: AttributedString()) { styled, word in
+        // A word without notes is over when a later one has begun.
+        let last = words.lastIndex { $0.beat.map { $0 <= beat } ?? false }
+        return words.enumerated().reduce(into: AttributedString()) { styled, item in
+            let (index, word) = item
             isAnswer = isAnswer || word.text.hasPrefix("(")
             var part = AttributedString(styled.characters.isEmpty ? word.text : " \(word.text)")
             part.font = .stage(isAnswer ? size * 0.6 : size)
-            let isOver = word.end.map { $0 <= beat } ?? false
-            let isNow = !isOver && (word.beat.map { $0 <= beat } ?? false)
+            let isNow = index == last && (word.end.map { $0 > beat } ?? false)
+            let isOver = !isNow && index <= (last ?? -1)
             part.foregroundColor = isNow ? Look.color(of: .voice) : isOver ? Look.soft : Look.ink
             if word.text.contains(")") { isAnswer = false }
             styled += part

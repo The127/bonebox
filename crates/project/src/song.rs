@@ -17,8 +17,6 @@ pub struct Song {
     pub tracks: Vec<Track>,
     /// Places to jump to, sorted by number.
     pub markers: Vec<Marker>,
-    /// The words.
-    pub lyrics: Lyrics,
     last_id: u32,
 }
 
@@ -103,13 +101,15 @@ impl Song {
         markers: Vec<Marker>,
         last_id: u32,
     ) -> Self {
-        Self { tempo, sample_rate, tracks, markers, lyrics: Lyrics::default(), last_id }
+        Self { tempo, sample_rate, tracks, markers, last_id }
     }
 
-    /// The same song with these words.
+    /// Replaces the lyrics of a track. Returns `None` if the track doesn't exist.
     #[must_use]
-    pub fn with_lyrics(&self, lyrics: Lyrics) -> Self {
-        Self { lyrics, ..self.clone() }
+    pub fn with_lyrics(&self, track: u32, lyrics: Lyrics) -> Option<Self> {
+        let mut song = self.clone();
+        song.tracks.iter_mut().find(|other| other.id == track)?.lyrics = lyrics;
+        Some(song)
     }
 
     /// The same song, but it never gives out an id that `other` has used.
@@ -139,6 +139,7 @@ impl Song {
             notes: Arc::default(),
             program: None,
             drums,
+            lyrics: Lyrics::default(),
         });
         (song, id)
     }

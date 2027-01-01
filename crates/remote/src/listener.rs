@@ -157,7 +157,10 @@ fn measure_sections(
 fn reply_to(request: Request, studio: &mut Studio) -> Reply {
     match request {
         Request::GetSong => done(&studio.overview()),
-        Request::GetLyrics => done(&studio.lyrics()),
+        Request::GetLyrics { track } => match studio.lyrics(track) {
+            Ok(lyrics) => done(&lyrics),
+            Err(reason) => refused(reason.to_string()),
+        },
         Request::MeasureLoudness { .. } | Request::MeasureSections => {
             refused("This is measured without the studio.")
         }

@@ -14,7 +14,7 @@ use crate::session::{Session, end_of_song};
 use crate::studio::{
     MOST_BONESHAKERS, MOST_EFFECTS, bar_at, bar_start, in_bars, in_pattern, in_pattern_bars,
     in_range, in_tempo_range, missing_marker, no_such_effect, no_such_pattern, no_such_track,
-    uses_boneshaker, with_new_track,
+    singer, uses_boneshaker, with_new_track,
 };
 use crate::written::{notes_in, to_lyrics, version_of, version_of_lyrics, version_of_pattern};
 use crate::{Instrument, Refused, WrittenBeat, WrittenLyric, WrittenNote};
@@ -272,6 +272,9 @@ pub enum Change {
         /// Its drum kit. Only drums have one.
         #[serde(default)]
         kit: Option<KitName>,
+        /// The lyrics that a voice sings. Headings with the names of sections find their bars.
+        #[serde(default)]
+        lyrics: Vec<WrittenLyric>,
         /// Its drum patterns, instead of the rock beat. Only drums have some.
         #[serde(default)]
         patterns: Vec<NewPattern>,
@@ -335,8 +338,10 @@ pub enum Change {
         /// How far, from -24 to 24. Negative is down, and 12 is an octave.
         semitones: i8,
     },
-    /// Replaces the words of the song, with the places where the lines start.
+    /// Replaces the lyrics of a voice track, with the places where the lines start.
     WriteLyrics {
+        /// The id of the track.
+        track: u32,
         /// The `version` that `get_lyrics` showed.
         from: String,
         /// All lines from top to bottom, also those that stay the same.
@@ -478,7 +483,7 @@ impl Change {
             Self::RenameTrack { track, .. } => on("the name", track),
             Self::SetTuning { track, .. } => on("the tuning", track),
             Self::SetSound { track, .. } => on("the sound of the notes", track),
-            Self::WriteLyrics { .. } => "the lyrics".to_owned(),
+            Self::WriteLyrics { track, .. } => on("the lyrics", track),
             Self::SetTempo { .. } => "the tempo".to_owned(),
         }
     }
@@ -628,6 +633,7 @@ impl Draft {
                 amp,
                 ref effects,
                 kit,
+                ref lyrics,
                 ref patterns,
             } => {
                 let track = self.add_track(instrument, name.as_deref(), sound)?;
@@ -649,6 +655,10 @@ impl Draft {
                 }
                 if let Some(kit) = kit {
                     self.set_kit(track, kit)?;
+                }
+                if !lyrics.is_empty() {
+                    singer(&self.song, track)?;
+                    self.write_lyrics(track, lyrics)?;
                 }
                 if !patterns.is_empty() {
                     self.replace_patterns(track, patterns)?;
@@ -688,13 +698,13 @@ impl Draft {
             Change::TransposeNotes { track, bar, bars, semitones } => {
                 self.transpose(track, bar, bars, semitones)?;
             }
-            Change::WriteLyrics { ref from, ref lines } => {
-                if version_of_lyrics(&self.song.lyrics) != *from {
+            Change::WriteLyrics { track, ref from, ref lines } => {
+                if version_of_lyrics(&singer(&self.song, track)?.lyrics) != *from {
                     return Err(Refused::because(
                         "The lyrics are different now. Look at them with get_lyrics first.",
                     ));
                 }
-                self.song = self.song.with_lyrics(to_lyrics(lines, bar_start(LAST_BAR))?);
+                self.write_lyrics(track, lines)?;
             }
             Change::SetTempo { from, to } => {
                 still("The tempo", self.song.tempo.0, from)?;
@@ -752,6 +762,12 @@ impl Draft {
     fn set_amp(&mut self, track: u32, amp: AmpModel) -> Result<(), Refused> {
         let refused = || Refused::because("This track can't use that amp.");
         self.song = self.song.with_amp(track, amp).ok_or_else(refused)?;
+        Ok(())
+    }
+
+    fn write_lyrics(&mut self, track: u32, lines: &[WrittenLyric]) -> Result<(), Refused> {
+        let lyrics = to_lyrics(lines, bar_start(LAST_BAR))?;
+        self.song = self.song.with_lyrics(track, lyrics).ok_or_else(no_such_track)?;
         Ok(())
     }
 

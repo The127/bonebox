@@ -1,44 +1,57 @@
 # Sing with lyrics
 
-bonebox shows the lyrics while you sing, also while you record.
+Lyrics belong to a voice track. Each voice can have its own, like a lead singer and a choir.
+
+![The Lyrics tab, with the text on the left and one line with its notes on the right](images/lyrics-edit.png#only-dark)
+![The Lyrics tab, with the text on the left and one line with its notes on the right](images/light/lyrics-edit.png#only-light)
+
+## Add the lyrics
+
+1. Click a voice track. If there is none, press ++a++ and choose Voice.
+2. Open the Lyrics tab, and paste the text. Use one line for each line that you sing.
+3. Put the name of a [section](sections.md) in brackets, like `[Chorus]`.
+
+The text saves itself. If you correct a line later, it keeps its place.
+
+Put what somebody else answers in round brackets, like `(oh yeah)`. It's shown smaller.
+
+## Read them while you sing
+
+Press ++n++ to go to Perform. A voice track shows the line that you sing, and always the next
+one below it. You see the same while you record.
 
 ![The line that you sing, and the next one below it](images/lyrics.png#only-dark)
 ![The line that you sing, and the next one below it](images/light/lyrics.png#only-light)
 
-## Add the lyrics
+If you play another instrument and sing, stay on its track. This line and the next one are
+at the bottom, below your tab.
 
-1. Press ++w++, and click "Write or paste lyrics".
-2. Paste the text, with one line for each line that you sing.
-3. Put the name of a [section](sections.md) in brackets, like `[Chorus]`.
-4. Click "Done".
+## How the words find their place
 
-The lyrics save themselves with the song. If you correct a line later, it keeps its place.
+If the voice track has MIDI notes, every word goes to its notes by itself. bonebox looks at
+the syllables, at the breaths and at the sections. A long word takes more than one note.
 
-Put what somebody else sings in round brackets, like `(oh yeah)`. It's shown smaller.
-
-## How the lines find their place
-
-If a voice track has MIDI notes, the words go to these notes by themselves. A long word
-takes more than one. The score of the voice shows the words below the notes.
+This works best with a clean melody. If the notes come from a transcription with gaps and
+extra notes, expect to move some words.
 
 Without notes, the lines of `[Chorus]` share the bars of the section "Chorus". If a song has
 several sections with that name, the next `[Chorus]` takes the next one. `[Chorus 2]` also
 finds a section that is only called "Chorus".
 
-## Put a word on another note
+## Move a word
 
-![A line with its notes, and each word below the note where it starts](images/lyrics-match.png#only-dark)
-![A line with its notes, and each word below the note where it starts](images/light/lyrics-match.png#only-light)
+1. Click the line in the timeline, or put the cursor into it in the text.
+2. Click the word, and then the note where it starts. ++arrow-left++ and ++arrow-right++ move
+   it by one note.
 
-1. Click "Match words to notes". ++arrow-up++ and ++arrow-down++ go to another line.
-2. Click a word, and then the note where it starts. ++arrow-left++ and ++arrow-right++ move it
-   by one note.
+The word stays there and gets a line below it. The words around it make room, so one
+correction often fixes the whole line. To let bonebox find its note again, press
+++backspace++.
 
-The word stays there and gets a dot, and the words around it make room. To let bonebox find
-its note again, press ++backspace++.
+## Set where the lines start
 
-## Set the lines without notes
-
-1. Click "Tap lines", and press ++space++ to play.
-2. Press ++return++ whenever the big line starts. ++backspace++ goes back one line.
+1. Go to the first line, click "Tap", and press ++space++ to play.
+2. Press ++return++ whenever the line that you see starts. ++backspace++ goes back one line.
 3. Press ++esc++ when you're done. You don't have to do all lines.
+
+If there are notes, this also keeps every mistake within its line.

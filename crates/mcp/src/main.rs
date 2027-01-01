@@ -83,6 +83,12 @@ struct TakeSnapshot {
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
+struct GetLyrics {
+    /// The id of the voice track.
+    track: u32,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
 struct RenameSong {
     /// The name that `get_song` showed.
     from: String,
@@ -121,7 +127,7 @@ impl Helper {
     }
 
     #[tool(
-        description = "Shows the lyrics of the song, line by line with the beat where each line \
+        description = "Shows the lyrics of a voice track, line by line with the beat where each line \
             starts. Headings like \"[Chorus]\" are lines too. Call it before you write or time \
             lyrics. `version` is what `write_lyrics` needs as `from`. A line without a `beat` is \
             shown where `guesses` says, which comes from the section with the name of its \
@@ -129,8 +135,11 @@ impl Helper {
             else.",
         annotations(title = "Read the lyrics", read_only_hint = true, open_world_hint = false)
     )]
-    async fn get_lyrics(&self) -> CallToolResult {
-        self.pass_on(Request::GetLyrics).await
+    async fn get_lyrics(
+        &self,
+        Parameters(GetLyrics { track }): Parameters<GetLyrics>,
+    ) -> CallToolResult {
+        self.pass_on(Request::GetLyrics { track }).await
     }
 
     #[tool(

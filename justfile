@@ -40,7 +40,7 @@ pictures folder="target/pictures" theme="dark":
 # Take the pictures of the documentation again.
 docs-pictures: (pictures "target/docs-pictures") (pictures "target/docs-pictures/light" "light")
     mkdir -p docs/content/images/light
-    for name in song effects takes play lyrics lyrics-match record piano drums tuner export snapshots look light/song light/effects light/takes light/play light/lyrics light/lyrics-match light/record light/piano light/drums light/tuner light/export light/snapshots light/look; do sips -Z 2000 target/docs-pictures/$name.png --out docs/content/images/$name.png >/dev/null; done
+    for name in song effects takes play lyrics lyrics-edit record piano drums tuner export snapshots look light/song light/effects light/takes light/play light/lyrics light/lyrics-edit light/record light/piano light/drums light/tuner light/export light/snapshots light/look; do sips -Z 2000 target/docs-pictures/$name.png --out docs/content/images/$name.png >/dev/null; done
 
 # Draw the icon again after you changed `app/icon/make-icon.swift`.
 icon:

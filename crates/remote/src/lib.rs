@@ -33,8 +33,11 @@ pub enum Request {
         /// How many bars.
         bars: u32,
     },
-    /// Tells the words of the song.
-    GetLyrics,
+    /// Tells what is sung on a track.
+    GetLyrics {
+        /// The id of the track.
+        track: u32,
+    },
     /// Measures how loud the tracks are in some bars.
     MeasureLoudness {
         /// The first bar. The first bar of the song is 1.

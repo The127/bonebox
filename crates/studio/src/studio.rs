@@ -19,7 +19,7 @@ use crate::loudness::MeasuredSection;
 use crate::overview;
 use crate::passes::{Pass, RollMap};
 use crate::player::{self, Player};
-use crate::session::{Session, Slider, lyric_places, sung_notes};
+use crate::session::{Session, Slider, lyric_places};
 use crate::tuner::Tuner;
 use crate::writer::Writer;
 use crate::written::{self, LyricsOverview, NotesOverview, WrittenNote};
@@ -262,16 +262,18 @@ impl<C: Clock> Studio<C> {
                 self.after_song_changed();
                 self.go_on_playing(tempo)
             }
-            Command::SetLyrics { text } => self.set_lyrics(&text),
-            Command::StartLyric { line } => self.start_lyric(line),
-            Command::PutWord { line, word, beat } => {
+            Command::SetLyrics { track, text } => self.set_lyrics(track, &text),
+            Command::StartLyric { track, line } => self.start_lyric(track, line),
+            Command::PutWord { track, line, word, beat } => {
                 let is_in_song = (0.0..bar_start(edit::LAST_BAR).0).contains(&beat);
                 let too_far = || Refused("This place isn't in the song.".to_owned());
                 let at = is_in_song.then_some(Beats(beat)).ok_or_else(too_far)?;
-                self.put_word(line, word, Some(at))
+                self.put_word(track, line, word, Some(at))
             }
-            Command::MoveWord { line, word, notes } => self.move_word(line, word, notes),
-            Command::ReleaseWord { line, word } => self.put_word(line, word, None),
+            Command::MoveWord { track, line, word, notes } => {
+                self.move_word(track, line, word, notes)
+            }
+            Command::ReleaseWord { track, line, word } => self.put_word(track, line, word, None),
             Command::CloseNote => {
                 self.session.close_note();
                 Ok(())
@@ -1297,56 +1299,75 @@ impl<C: Clock> Studio<C> {
         self.session.change(song).map_err(Refused::because)
     }
 
-    fn set_lyrics(&mut self, text: &str) -> Result<(), Refused> {
-        self.not_while_recording()?;
+    fn set_lyrics(&mut self, track: u32, text: &str) -> Result<(), Refused> {
         if text.lines().count() > Lyrics::MOST_LINES {
             return Err(Refused(format!("Lyrics have {} lines at most.", Lyrics::MOST_LINES)));
         }
-        let lyrics = self.session.song().lyrics.with_text(text);
-        self.change_lyrics(lyrics)
+        let lyrics = self.singer(track)?.lyrics.with_text(text);
+        self.change_lyrics(track, lyrics)
     }
 
-    fn start_lyric(&mut self, line: usize) -> Result<(), Refused> {
+    fn start_lyric(&mut self, track: u32, line: usize) -> Result<(), Refused> {
         let at = self.beat_you_hear().unwrap_or_else(|| bar_start(self.playhead));
-        self.put_word(line, 0, Some(at))
+        self.put_word(track, line, 0, Some(at))
     }
 
-    fn move_word(&mut self, line: usize, word: usize, notes: i32) -> Result<(), Refused> {
-        let song = self.session.song();
-        let places = lyric_places(song);
+    fn move_word(
+        &mut self,
+        track: u32,
+        line: usize,
+        word: usize,
+        notes: i32,
+    ) -> Result<(), Refused> {
+        let singer = self.singer(track)?;
+        let places = lyric_places(self.session.song(), singer);
         let place = places.get(line).and_then(|line| line.words.get(word)?.sung);
         let no_notes = || Refused("This word has no note yet.".to_owned());
         let (start, _) = place.ok_or_else(no_notes)?;
-        let mut starts: Vec<Beats> = sung_notes(song).iter().map(|note| note.at).collect();
+        let mut starts: Vec<Beats> = singer.notes.iter().map(|note| note.at).collect();
         starts.sort_by(|a, b| a.0.total_cmp(&b.0));
         starts.dedup_by(|a, b| a.0 - b.0 < SAME_CHORD);
         let now = starts.iter().rposition(|at| at.0 <= start.0 + SAME_CHORD).unwrap_or(0);
         let next = now.checked_add_signed(notes as isize).and_then(|index| starts.get(index));
         let no_more = || Refused("There is no other note there.".to_owned());
         let next = *next.ok_or_else(no_more)?;
-        self.put_word(line, word, Some(next))
+        self.put_word(track, line, word, Some(next))
     }
 
-    fn put_word(&mut self, line: usize, word: usize, at: Option<Beats>) -> Result<(), Refused> {
-        self.not_while_recording()?;
-        let lyrics = self.session.song().lyrics.with_word_at(line, word, at);
-        self.change_lyrics(lyrics.ok_or_else(|| Refused("Nobody sings this.".to_owned()))?)
+    fn put_word(
+        &mut self,
+        track: u32,
+        line: usize,
+        word: usize,
+        at: Option<Beats>,
+    ) -> Result<(), Refused> {
+        let lyrics = self.singer(track)?.lyrics.with_word_at(line, word, at);
+        let lyrics = lyrics.ok_or_else(|| Refused("Nobody sings this.".to_owned()))?;
+        self.change_lyrics(track, lyrics)
+    }
+
+    fn singer(&self, track: u32) -> Result<&Track, Refused> {
+        singer(self.session.song(), track)
     }
 
     /// The sound stays the same, so the song just plays on.
-    fn change_lyrics(&mut self, lyrics: Lyrics) -> Result<(), Refused> {
-        if lyrics == self.session.song().lyrics {
+    fn change_lyrics(&mut self, track: u32, lyrics: Lyrics) -> Result<(), Refused> {
+        self.not_while_recording()?;
+        if lyrics == self.singer(track)?.lyrics {
             return Ok(());
         }
-        let song = self.session.song().with_lyrics(lyrics);
+        let song = self.session.song().with_lyrics(track, lyrics).ok_or_else(no_such_track)?;
         self.session.change(song).map_err(Refused::because)
     }
 
-    /// The words of the song for an AI.
-    #[must_use]
-    pub fn lyrics(&self) -> LyricsOverview {
-        let song = self.session.song();
-        LyricsOverview::of(&song.lyrics, lyric_places(song))
+    /// The lyrics of a track for an AI.
+    ///
+    /// # Errors
+    ///
+    /// Fails if this isn't a voice track.
+    pub fn lyrics(&self, track: u32) -> Result<LyricsOverview, Refused> {
+        let singer = self.singer(track)?;
+        Ok(LyricsOverview::of(&singer.lyrics, lyric_places(self.session.song(), singer)))
     }
 
     fn go_to_marker(&mut self, number: u8) -> Result<(), Refused> {
@@ -1669,6 +1690,15 @@ pub(crate) fn in_pattern(bars: u32, hit: Hit) -> Result<(), Refused> {
         return Err(Refused("The strength goes from 0 to 1.".into()));
     }
     Ok(())
+}
+
+/// The track, if somebody sings on it. Another instrument keeps the lyrics that it has.
+pub(crate) fn singer(song: &Song, track: u32) -> Result<&Track, Refused> {
+    let found = song.track(track).ok_or_else(no_such_track)?;
+    if found.instrument == Instrument::Voice || !found.lyrics.lines.is_empty() {
+        return Ok(found);
+    }
+    Err(Refused("Only a voice track has lyrics.".into()))
 }
 
 pub(crate) fn no_such_effect() -> Refused {

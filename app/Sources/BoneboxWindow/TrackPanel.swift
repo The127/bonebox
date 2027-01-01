@@ -26,6 +26,7 @@ struct TrackPanel: View {
                 case .sound: SoundTab(model: model, track: track, drums: drums)
                 case .effects: EffectsTab(model: model, track: track)
                 case .takes: TakesTab(model: model, clip: model.clip)
+                case .lyrics: LyricsTab(desk: model.lyricsDesk)
                 case .notes: NotesTab(model: model, track: track)
                 case .beat: if let drums { BeatTab(model: model, track: track, drums: drums) }
                 }
@@ -41,13 +42,14 @@ struct TrackPanel: View {
 }
 
 enum PanelTab {
-    case sound, effects, takes, notes, beat
+    case sound, effects, takes, lyrics, notes, beat
 
     var name: String {
         switch self {
         case .sound: "Sound"
         case .effects: "Effects"
         case .takes: "Takes"
+        case .lyrics: "Lyrics"
         case .notes: "MIDI"
         case .beat: "Pattern"
         }

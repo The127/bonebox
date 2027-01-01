@@ -112,19 +112,25 @@ pub enum Command {
         /// Its name.
         name: String,
     },
-    /// Replaces the words of the song. Lines that are still there keep their place.
+    /// Replaces what is sung on a voice track. Lines that are still there keep their place.
     SetLyrics {
+        /// The id of the track.
+        track: u32,
         /// The whole text. A heading is in square brackets, like "[Chorus]".
         text: String,
     },
     /// Lets a line of the lyrics start at the beat that you hear, or at the playhead if the song
     /// doesn't play.
     StartLyric {
+        /// The id of the track.
+        track: u32,
         /// Its index, also counting headings and empty lines. The first one is 0.
         line: usize,
     },
     /// Puts a word of the lyrics somewhere, and the words around it make room.
     PutWord {
+        /// The id of the track.
+        track: u32,
         /// The index of its line, like in `StartLyric`.
         line: usize,
         /// Its index in the line.
@@ -134,6 +140,8 @@ pub enum Command {
     },
     /// Puts a word of the lyrics on a note before or after the one that it's on.
     MoveWord {
+        /// The id of the track.
+        track: u32,
         /// The index of its line, like in `StartLyric`.
         line: usize,
         /// Its index in the line.
@@ -143,6 +151,8 @@ pub enum Command {
     },
     /// Lets the app find the place of a word again.
     ReleaseWord {
+        /// The id of the track.
+        track: u32,
         /// The index of its line, like in `StartLyric`.
         line: usize,
         /// Its index in the line. The first one has the place of the line.

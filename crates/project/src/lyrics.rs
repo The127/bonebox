@@ -43,6 +43,16 @@ pub struct WordPlace {
     pub is_set: bool,
 }
 
+/// The singer breathes at the end of a line, so the words take only this part of it.
+const SUNG_PART: f64 = 0.45;
+
+/// Lines that find their notes together.
+struct Group<'a> {
+    lines: Range<usize>,
+    melody: &'a [Sung],
+    section: Option<(Beats, Beats)>,
+}
+
 /// Some lines and the section that their heading names.
 struct Part {
     lines: Range<usize>,
@@ -216,8 +226,8 @@ impl Lyrics {
         let melody = melody(notes);
         let parts = self.parts(markers, end);
         let mut places: Vec<LinePlace> = self.lines.iter().map(LyricLine::without_notes).collect();
-        for (lines, notes) in groups(&parts, &melody) {
-            self.sing(lines, notes, &mut places);
+        for group in groups(&parts, &melody) {
+            self.sing(group, &mut places);
         }
         for (index, place) in places.iter_mut().enumerate() {
             let first = place.words.iter().find_map(|word| word.sung).map(|(start, _)| start);
@@ -228,33 +238,59 @@ impl Lyrics {
             let sung: Vec<usize> = lines.filter(|index| self.lines[*index].is_sung()).collect();
             let known: Vec<Option<Beats>> =
                 sung.iter().map(|index| places[*index].start.map(LineStart::beats)).collect();
-            for (index, guess) in sung.into_iter().zip(shared_out(&known, section)) {
+            let shares = self.shares(&sung);
+            for (index, guess) in sung.into_iter().zip(shared_out(&known, &shares, section)) {
                 places[index].start = places[index].start.or(guess.map(LineStart::Guess));
             }
         }
         places
     }
 
+    /// How much of the time each line takes, all together 1. Most lines are equally long in the
+    /// music, but a line with many words takes longer, so it's something in between.
+    fn shares(&self, lines: &[usize]) -> Vec<f64> {
+        #[expect(clippy::cast_precision_loss, reason = "there are at most 1000 lines")]
+        let count = |number: usize| number as f64;
+        let syllables: Vec<f64> =
+            lines.iter().map(|index| self.lines[*index].syllables()).collect();
+        let all: f64 = syllables.iter().sum();
+        let share = |own: f64| f64::midpoint(1.0 / count(lines.len()), own / all);
+        syllables.into_iter().map(share).collect()
+    }
+
     /// Gives the words of some lines their notes.
-    fn sing(&self, lines: Range<usize>, melody: &[Sung], places: &mut [LinePlace]) {
-        let (mut words, mut owners) = (Vec::new(), Vec::new());
-        for index in lines {
-            let mut is_in_brackets = false;
+    fn sing(&self, Group { lines, melody, section }: Group, places: &mut [LinePlace]) {
+        let Some((first, last)) = melody.first().zip(melody.last()) else { return };
+        let (from, to) = section.map_or((first.start, last.end), |(from, to)| (from.0, to.0));
+        let sung: Vec<usize> = lines.filter(|index| self.lines[*index].is_sung()).collect();
+        let (mut words, mut owners, mut line_start) = (Vec::new(), Vec::new(), from);
+        for (share, index) in self.shares(&sung).into_iter().zip(sung) {
+            let line_length = share * (to - from);
+            let all = self.lines[index].syllables();
+            let (mut before, mut is_in_brackets) = (0.0, false);
             for (number, word) in places[index].words.iter().enumerate() {
                 is_in_brackets |= word.text.starts_with('(');
+                let syllables = syllables(&word.text);
                 words.push(Word {
-                    syllables: syllables(&word.text),
+                    syllables,
                     starts_line: number == 0,
                     is_optional: is_in_brackets || !word.text.contains(char::is_alphanumeric),
                     at: self.lines[index].place(number),
+                    expected: line_start + line_length * SUNG_PART * before / all,
+                    line_length,
                 });
                 owners.push((index, number));
                 is_in_brackets &= !word.text.contains(')');
+                #[expect(clippy::cast_precision_loss, reason = "a small number")]
+                let own = syllables as f64;
+                before += own;
             }
+            line_start += line_length;
         }
         for ((line, word), notes) in owners.into_iter().zip(singing::map(&words, melody)) {
-            places[line].words[word].sung = notes
-                .map(|notes| (Beats(melody[notes.start].start), Beats(melody[notes.end - 1].end)));
+            let time = |notes: Range<usize>| (melody[notes.start].start, melody[notes.end - 1].end);
+            places[line].words[word].sung =
+                notes.map(time).map(|(start, end)| (Beats(start), Beats(end)));
         }
     }
 
@@ -280,7 +316,8 @@ impl Lyrics {
                 next_marker = index + 1;
                 let start = markers[index].start;
                 let next = markers.get(index + 1).map_or(end, |next| next.start);
-                (start, if next > start { next } else { start })
+                // Until there is something in the last section, it has four bars.
+                (start, if next > start { next } else { start + Beats(4.0 * Beats::PER_BAR.0) })
             });
             parts.push(Part { lines: heading + 1..last, section });
         }
@@ -289,6 +326,13 @@ impl Lyrics {
 }
 
 impl LyricLine {
+    fn syllables(&self) -> f64 {
+        let all: usize = self.text.split_whitespace().map(syllables).sum();
+        #[expect(clippy::cast_precision_loss, reason = "a small number")]
+        let all = all as f64;
+        all
+    }
+
     fn without_notes(&self) -> LinePlace {
         if !self.is_sung() {
             return LinePlace::default();
@@ -307,7 +351,7 @@ impl LyricLine {
 
 /// Lines that are mapped together, and their notes. Each section is on its own, and the lines
 /// without one share the notes up to the next one.
-fn groups<'a>(parts: &[Part], melody: &'a [Sung]) -> Vec<(Range<usize>, &'a [Sung])> {
+fn groups<'a>(parts: &[Part], melody: &'a [Sung]) -> Vec<Group<'a>> {
     let mut groups = Vec::new();
     let mut from = 0;
     let mut waiting: Option<Range<usize>> = None;
@@ -319,12 +363,14 @@ fn groups<'a>(parts: &[Part], melody: &'a [Sung]) -> Vec<(Range<usize>, &'a [Sun
         let first = singing::entry(melody, start.0).max(from);
         let last = singing::entry(melody, end.0).max(first);
         if let Some(waiting) = waiting.take() {
-            groups.push((waiting, &melody[from..first]));
+            groups.push(Group { lines: waiting, melody: &melody[from..first], section: None });
         }
-        groups.push((lines.clone(), &melody[first..last]));
+        let melody = &melody[first..last];
+        groups.push(Group { lines: lines.clone(), melody, section: *section });
         from = last;
     }
-    groups.extend(waiting.map(|waiting| (waiting, &melody[from..])));
+    let rest = &melody[from..];
+    groups.extend(waiting.map(|lines| Group { lines, melody: rest, section: None }));
     groups
 }
 
@@ -338,7 +384,11 @@ fn is_same_name(one: &str, other: &str) -> bool {
 
 /// Gives the lines without a place one between their neighbours, on a beat. Without a section,
 /// nobody knows about the lines before the first place and after the last one.
-fn shared_out(places: &[Option<Beats>], section: Option<(Beats, Beats)>) -> Vec<Option<Beats>> {
+fn shared_out(
+    places: &[Option<Beats>],
+    shares: &[f64],
+    section: Option<(Beats, Beats)>,
+) -> Vec<Option<Beats>> {
     let mut known: Vec<(usize, Beats)> =
         places.iter().enumerate().filter_map(|(index, at)| Some((index, (*at)?))).collect();
     if let Some((start, end)) = section {
@@ -354,10 +404,11 @@ fn shared_out(places: &[Option<Beats>], section: Option<(Beats, Beats)>) -> Vec<
         let [(first, from), (last, to)] = [pair[0], pair[1]];
         // Somebody can set a line after the end of its section.
         let to = if to < from { from } else { to };
-        for (step, guess) in guesses[first..last].iter_mut().enumerate() {
-            #[expect(clippy::cast_precision_loss, reason = "there are at most 1000 lines")]
-            let share = step as f64 / (last - first) as f64;
-            *guess = Some(Beats((from.0 + (to.0 - from.0) * share).round()));
+        let all: f64 = shares[first..last].iter().sum();
+        let mut before = 0.0;
+        for (guess, share) in guesses[first..last].iter_mut().zip(&shares[first..last]) {
+            *guess = Some(Beats((from.0 + (to.0 - from.0) * before / all).round()));
+            before += share;
         }
     }
     guesses

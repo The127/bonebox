@@ -12,12 +12,19 @@ struct PerformRoom: View {
         return model.isRecording || !isPlayable ? model.recordTrack : model.track
     }
 
+    private var lyrics: [Song.Line] { model.lyricsToSing(on: track) }
+
+    private var showsLyrics: Bool {
+        let isSung = model.song.lyrics(of: track?.id).contains { $0.kind == .sung }
+        return isSung && (model.readsLyrics || model.notes(of: track) == nil)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             if !model.isRecording { PerformBar(model: model, track: track) }
             Group {
-                if model.showsLyrics {
-                    LyricsView(model: model)
+                if showsLyrics {
+                    LyricsReader(model: model, lyrics: model.song.lyrics(of: track?.id))
                         .opacity(model.activity == .countingIn ? 0.25 : 1)
                         .overlay {
                             if model.activity == .countingIn { BigCount(model: model) }
@@ -34,6 +41,7 @@ struct PerformRoom: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             if model.pianoTrack != nil { PianoView(model: model) }
+            if !showsLyrics, !lyrics.isEmpty { LyricsStrip(model: model, lyrics: lyrics) }
             if !model.song.markers.isEmpty { WhatsNext(model: model) }
         }
     }
@@ -86,6 +94,22 @@ private struct PerformBar: View {
         model.status?.tracks.filter { $0.instrument != .drums } ?? []
     }
 
+    private func ways(of track: Status.Track) -> [(value: Reading, name: String)] {
+        let notes: [(value: Reading, name: String)] = [
+            (.notes, track.instrument.hasFrets ? "Tab" : "Notes"), (.score, "Score"),
+        ]
+        return hasLyrics(track) ? [(.lyrics, "Lyrics")] + notes : notes
+    }
+
+    private func way(of track: Status.Track) -> Reading {
+        if hasLyrics(track), model.readsLyrics { return .lyrics }
+        return model.readsSheet.contains(track.instrument) ? .score : .notes
+    }
+
+    private func hasLyrics(_ track: Status.Track) -> Bool {
+        model.song.lyrics(of: track.id).contains { $0.kind == .sung }
+    }
+
     var body: some View {
         HStack(spacing: 8) {
             ScrollViewReader { list in
@@ -103,11 +127,7 @@ private struct PerformBar: View {
                 .onAppear { list.scrollTo(track?.id) }
                 .onChange(of: track?.id) { _, id in withAnimation { list.scrollTo(id) } }
             }
-            if model.showsLyrics { LyricsButtons(model: model) }
-            OnOffButton("Lyrics", isOn: model.showsLyrics, help: "Shows the lyrics (W)") {
-                model.toggleLyrics()
-            }
-            if !model.showsLyrics, let track, let part = model.notes(of: track) {
+            if let track, let part = model.notes(of: track) {
                 if let tuning = part.betterTuning {
                     Button("Use \(tuning.name)") {
                         model.send(.setTuning(track: track.id, tuning))
@@ -118,12 +138,7 @@ private struct PerformBar: View {
                     .help(
                         "This part goes below your tuning. Changes the tab and opens the tuner.")
                 }
-                Segments(
-                    [
-                        (false, track.instrument.hasFrets ? "Tab" : "Notes"), (true, "Score"),
-                    ],
-                    used: model.readsSheet.contains(track.instrument)
-                ) { _ in model.toggleSheet(for: track.instrument) }
+                Segments(ways(of: track), used: way(of: track)) { model.show($0, on: track) }
                 Button("Timing") { model.showsTiming = true }
                     .buttonStyle(BigButton())
                     .fixedSize()
@@ -144,6 +159,11 @@ private struct PerformBar: View {
         .padding(.horizontal, 20)
         .frame(height: 64)
     }
+}
+
+/// How you read what a track plays.
+enum Reading: Hashable {
+    case lyrics, notes, score
 }
 
 private struct PlayerButton: View {

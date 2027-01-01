@@ -204,7 +204,6 @@ impl From<File> for v6::File {
             meter: vec![v6::Meter::four_four()],
             media,
             sections,
-            lyrics: Vec::new(),
             tracks,
             extra: v6::Extra::new(),
         }
@@ -252,6 +251,7 @@ impl Track {
                 extra: v6::Extra::new(),
             }),
             chain: chain.into_iter().map(v6::Or::Known).collect(),
+            lyrics: Vec::new(),
             items: items.into_iter().map(v6::Or::Known).collect(),
             extra: v6::Extra::new(),
         }

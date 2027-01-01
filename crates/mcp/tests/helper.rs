@@ -203,16 +203,22 @@ fn an_ai_writes_and_times_the_lyrics() {
     // arrange
     let app = App::open();
     let mut helper = app.helper();
-    let seen: Value = serde_json::from_str(&helper.call("get_lyrics", &json!({})).0).unwrap();
+    let add = json!({"change": "add_track", "instrument": "voice"});
+    let (added, _) = helper.call("edit_song", &json!({"changes": [add]}));
+    let added: Value = serde_json::from_str(&added).unwrap();
+    let voice = json!({"track": added["changed_tracks"][0]["id"]});
+    let seen: Value = serde_json::from_str(&helper.call("get_lyrics", &voice).0).unwrap();
 
     // act
     let lines = json!([{"text": "[Chorus]"}, {"text": "leave the light on", "beat": 16.5}]);
-    let write = json!({"change": "write_lyrics", "from": seen["version"], "lines": lines});
+    let write = json!({
+        "change": "write_lyrics", "track": voice["track"], "from": seen["version"], "lines": lines
+    });
     let (answer, is_error) = helper.call("edit_song", &json!({"changes": [write]}));
 
     // assert
     assert!(!is_error, "{answer}");
-    let now: Value = serde_json::from_str(&helper.call("get_lyrics", &json!({})).0).unwrap();
+    let now: Value = serde_json::from_str(&helper.call("get_lyrics", &voice).0).unwrap();
     assert_eq!(now["lines"], lines);
 }
 

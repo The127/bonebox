@@ -46,8 +46,6 @@ pub(super) struct File {
     pub(super) media: BTreeMap<String, Media>,
     #[serde(default)]
     pub(super) sections: Vec<Section>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(super) lyrics: Vec<Line>,
     pub(super) tracks: Vec<Or<Track>>,
     #[serde(flatten)]
     pub(super) extra: Extra,
@@ -144,6 +142,9 @@ pub(super) struct Track {
     /// What is on the timeline.
     #[serde(default)]
     pub(super) items: Vec<Or<Item>>,
+    /// What is sung on it, line by line.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) lyrics: Vec<Line>,
     #[serde(flatten)]
     pub(super) extra: Extra,
 }
@@ -377,8 +378,8 @@ fn note_place(track: u32, pitch: u8, at: f64) -> String {
 }
 
 /// A chorus has the same lines again, so the text alone isn't enough.
-fn line_place(index: usize, text: &str) -> String {
-    format!("lyrics/{index}/{text}")
+fn line_place(track: u32, index: usize, text: &str) -> String {
+    format!("track/{track}/lyrics/{index}/{text}")
 }
 
 fn hit_place(beat: u32, drum: Drum, at: f64) -> String {
@@ -412,18 +413,6 @@ impl File {
         for Section { number, at, name, extra } in self.sections {
             opening.leftovers.keep_fields(format!("section/{number}"), extra);
             markers.push(Marker { number, start: Beats(at), name });
-        }
-
-        let mut lines = Vec::new();
-        for (index, Line { text, at, words, extra }) in self.lyrics.into_iter().enumerate() {
-            let place = line_place(index, &text);
-            let mut line = LyricLine { at: at.map(Beats), ..LyricLine::new(&text) };
-            for PlacedWord { word, at, extra } in words {
-                opening.leftovers.keep_fields(format!("{place}/{word}"), extra);
-                line.words.insert(word, Beats(at));
-            }
-            opening.leftovers.keep_fields(place, extra);
-            lines.push(line);
         }
 
         let (mut tracks, mut settings) = (Vec::new(), BTreeMap::new());
@@ -462,7 +451,6 @@ impl File {
             opening.leftovers.keep_fields(place.to_owned(), extra);
         }
         let song = Song::from_parts(tempo, sample_rate, tracks, markers, opening.last_id);
-        let song = song.with_lyrics(Lyrics { lines });
         let Opening { leftovers, is_locked, .. } = opening;
         Some(Read { format, song, settings, leftovers, is_locked })
     }
@@ -492,20 +480,6 @@ impl File {
             name: marker.name.clone(),
             extra: leftovers.fields(&format!("section/{}", marker.number)),
         });
-        let lyrics = song.lyrics.lines.iter().enumerate().map(|(index, line)| {
-            let place = line_place(index, &line.text);
-            let words = line.words.iter().map(|(&word, at)| PlacedWord {
-                word,
-                at: at.0,
-                extra: leftovers.fields(&format!("{place}/{word}")),
-            });
-            Line {
-                text: line.text.clone(),
-                at: line.at.map(|at| at.0),
-                words: words.collect(),
-                extra: leftovers.fields(&place),
-            }
-        });
         let tracks = song.tracks.iter();
         let tracks =
             tracks.map(|track| Or::Known(Track::new(track, settings.get(&track.id), leftovers)));
@@ -523,7 +497,6 @@ impl File {
             meter: vec![Meter { extra: leftovers.fields("meter"), ..Meter::four_four() }],
             media: media.collect(),
             sections: sections.collect(),
-            lyrics: lyrics.collect(),
             tracks,
             extra: leftovers.fields("file"),
         }
@@ -607,6 +580,18 @@ impl Opening {
                 midi_playback: track.plays_notes.unwrap_or(first.midi_playback),
             }
         });
+        let mut lines = Vec::new();
+        for (index, Line { text, at, words, extra }) in track.lyrics.into_iter().enumerate() {
+            let place = line_place(track.id, index, &text);
+            let mut line = LyricLine { at: at.map(Beats), ..LyricLine::new(&text) };
+            for PlacedWord { word, at, extra } in words {
+                self.leftovers.keep_fields(format!("{place}/{word}"), extra);
+                line.words.insert(word, Beats(at));
+            }
+            self.leftovers.keep_fields(place, extra);
+            lines.push(line);
+        }
+
         let track = crate::Track {
             id,
             name: track.name,
@@ -617,6 +602,7 @@ impl Opening {
             notes: notes.into(),
             program,
             drums,
+            lyrics: Lyrics { lines },
         };
         (track, settings)
     }
@@ -748,6 +734,20 @@ impl Track {
         let mut items = clips.chain(notes).chain(grooves).map(Or::Known).collect();
         leftovers.put_back(&format!("track/{id}/items"), &mut items, Or::Unknown);
 
+        let lyrics = track.lyrics.lines.iter().enumerate().map(|(index, line)| {
+            let place = line_place(id, index, &line.text);
+            let words = line.words.iter().map(|(&word, at)| PlacedWord {
+                word,
+                at: at.0,
+                extra: leftovers.fields(&format!("{place}/{word}")),
+            });
+            Line {
+                text: line.text.clone(),
+                at: line.at.map(|at| at.0),
+                words: words.collect(),
+                extra: leftovers.fields(&place),
+            }
+        });
         Self {
             id,
             name: track.name.clone(),
@@ -766,6 +766,7 @@ impl Track {
                 extra: fields("input"),
             }),
             chain,
+            lyrics: lyrics.collect(),
             items,
             extra: fields(""),
         }

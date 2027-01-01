@@ -34,7 +34,7 @@ It can change:
 - bars that play again somewhere else, with their MIDI notes and drum patterns
 - which take plays, and which clips are in the song
 - the sections with their names, and the tempo
-- the lyrics, and where each line starts
+- the lyrics of a voice, and where each line and word starts
 - the MIDI notes, like a new bass line, a second voice or another key
 - the names of tracks, and how their strings are tuned
 

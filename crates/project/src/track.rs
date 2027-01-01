@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Clip, Drums, Effect, Note};
+use crate::{Clip, Drums, Effect, Lyrics, Note};
 
 /// Everything that one instrument plays in the song.
 #[derive(Clone, Debug, PartialEq)]
@@ -26,6 +26,8 @@ pub struct Track {
     pub program: Option<u8>,
     /// Only a drum track has this.
     pub drums: Option<Drums>,
+    /// What is sung on it.
+    pub lyrics: Lyrics,
 }
 
 /// What is played on a track. It decides which amp fits.

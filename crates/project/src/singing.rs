@@ -9,6 +9,33 @@ const MOST_WORK: usize = 2_000_000;
 /// A shorter rest is only how somebody plays, in beats.
 const SHORTEST_REST: f64 = 0.2;
 
+/// How bad each thing is that can be wrong. They come from two songs where somebody compared
+/// the result with the recording, once with clean notes and twice with a rough transcription.
+mod badness {
+    /// A syllable without a note of its own.
+    pub(super) const MISSING: f64 = 1.3;
+    /// A note more than there are syllables.
+    pub(super) const EXTRA: f64 = 0.45;
+    /// A word that is a whole line away from where it should come.
+    pub(super) const AWAY: f64 = 0.8;
+    /// A note between two lines that nobody sings.
+    pub(super) const LEFT_OUT: f64 = 3.3;
+    /// An answer in brackets without notes.
+    pub(super) const NO_ANSWER: f64 = 0.25;
+    /// Another word without notes, and more for each syllable.
+    pub(super) const NO_WORD: f64 = 3.8;
+    pub(super) const NO_SYLLABLE: f64 = 0.6;
+    /// For each beat of a rest. A new line likes to start after one.
+    pub(super) const BREATH_BEFORE_LINE: f64 = -1.4;
+    pub(super) const BREATH_BEFORE_WORD: f64 = 1.3;
+    pub(super) const BREATH_IN_WORD: f64 = 8.0;
+}
+/// A longer rest says no more than this one, in beats.
+const LONGEST_REST: f64 = 2.5;
+/// A shorter note is often only the way to the next one, so it counts less.
+const SHORT_NOTE: f64 = 0.5;
+const SHORT_NOTE_COUNTS: f64 = 0.8;
+
 /// A word that has to find its notes.
 #[derive(Clone, Debug)]
 pub(crate) struct Word {
@@ -18,6 +45,10 @@ pub(crate) struct Word {
     pub(crate) is_optional: bool,
     /// Where somebody put it.
     pub(crate) at: Option<Beats>,
+    /// About where it should come, in beats.
+    pub(crate) expected: f64,
+    /// About how long its line is, in beats.
+    pub(crate) line_length: f64,
 }
 
 /// From where to where somebody sings. A chord counts once.
@@ -40,7 +71,11 @@ pub(crate) fn melody(notes: &[Note]) -> Vec<Sung> {
             Some(last) if start - last.start < 0.05 => last.end = last.end.max(end),
             last => {
                 let silent_since = last.map_or(f64::NEG_INFINITY, |last| last.end);
-                melody.push(Sung { start, end, rest: (start - silent_since).clamp(0.0, 4.0) });
+                melody.push(Sung {
+                    start,
+                    end,
+                    rest: (start - silent_since).clamp(0.0, LONGEST_REST),
+                });
             }
         }
     }
@@ -68,14 +103,20 @@ pub(crate) fn map(words: &[Word], melody: &[Sung]) -> Vec<Option<std::ops::Range
             }
             let word = words.get(done);
             if used < melody.len() && word.is_none_or(|word| word.starts_line) {
-                improve(&mut best, &mut taken, done * width + used + 1, now + 1.2, None);
+                improve(
+                    &mut best,
+                    &mut taken,
+                    done * width + used + 1,
+                    now + badness::LEFT_OUT,
+                    None,
+                );
             }
             let Some(word) = word else { continue };
             for count in 0..=MOST_NOTES.min(melody.len() - used) {
                 if pins[done].is_some_and(|pin| pin != used || count == 0) {
                     continue;
                 }
-                let cost = now + badness(word, &melody[used..used + count]);
+                let cost = now + cost_of(word, &melody[used..used + count]);
                 let next = (done + 1) * width + used + count;
                 improve(&mut best, &mut taken, next, cost, Some(count));
             }
@@ -119,18 +160,27 @@ fn improve(
 }
 
 /// How unlikely it is that a word is sung on these notes.
-fn badness(word: &Word, notes: &[Sung]) -> f64 {
-    let Some((first, others)) = notes.split_first() else {
-        return if word.is_optional { 0.6 } else { 5.0 };
+fn cost_of(word: &Word, notes: &[Sung]) -> f64 {
+    use badness::{
+        AWAY, BREATH_BEFORE_LINE, BREATH_BEFORE_WORD, BREATH_IN_WORD, EXTRA, MISSING, NO_ANSWER,
+        NO_SYLLABLE, NO_WORD,
     };
     #[expect(clippy::cast_precision_loss, reason = "small numbers")]
-    let (count, syllables) = (notes.len() as f64, word.syllables as f64);
-    // Swallowing a syllable is rarer than singing one over several notes.
-    let fit = if count < syllables { 1.5 * (syllables - count) } else { count - syllables };
-    let rest = |note: &Sung| if note.rest < SHORTEST_REST { 0.0 } else { note.rest.min(2.0) };
-    let start = if word.starts_line { -2.0 * rest(first) } else { rest(first) };
-    let inside: f64 = others.iter().map(|note| 2.5 * rest(note)).sum();
-    fit + start + inside
+    let syllables = word.syllables as f64;
+    let Some((first, others)) = notes.split_first() else {
+        return if word.is_optional { NO_ANSWER } else { NO_WORD + NO_SYLLABLE * syllables };
+    };
+    let weight = |note: &Sung| {
+        if note.end - note.start < SHORT_NOTE { SHORT_NOTE_COUNTS } else { 1.0 }
+    };
+    let count = 1.0 + others.iter().map(weight).sum::<f64>();
+    let fit =
+        if count < syllables { MISSING * (syllables - count) } else { EXTRA * (count - syllables) };
+    let rest = |note: &Sung| if note.rest < SHORTEST_REST { 0.0 } else { note.rest };
+    let before = if word.starts_line { BREATH_BEFORE_LINE } else { BREATH_BEFORE_WORD };
+    let inside: f64 = others.iter().map(rest).sum();
+    let away = (first.start - word.expected).abs() / word.line_length.max(1.0);
+    fit + before * rest(first) + BREATH_IN_WORD * inside + AWAY * away
 }
 
 /// The first note that belongs to a section. Singers often start a bit before the bar, so it's
@@ -192,15 +242,20 @@ mod tests {
     }
 
     /// One line for each text, with the first beat of each word, or -1.
+    #[expect(clippy::cast_precision_loss, reason = "small numbers")]
     fn mapped(lines: &[&str], pins: &[(usize, f64)], melody: &[Sung]) -> Vec<f64> {
         let mut words: Vec<Word> = Vec::new();
-        for line in lines {
+        let line_length = melody[melody.len() - 1].end / lines.len() as f64;
+        for (number, line) in lines.iter().enumerate() {
+            let count = line.split_whitespace().count() as f64;
             for (index, text) in line.split_whitespace().enumerate() {
                 words.push(Word {
                     syllables: syllables(text),
                     starts_line: index == 0,
                     is_optional: text.starts_with('('),
                     at: None,
+                    expected: (number as f64 + index as f64 / count) * line_length,
+                    line_length,
                 });
             }
         }
@@ -295,5 +350,29 @@ mod tests {
         // assert
         let places: Vec<_> = melody.iter().map(|note| (note.start, note.end)).collect();
         assert_eq!(places, [(0.0, 2.0), (4.0, 5.0)]);
+    }
+
+    #[test]
+    fn a_line_without_notes_does_not_push_the_others_away() {
+        // arrange
+        // The second of three lines is missing in the notes.
+        let melody = notes(&[
+            (0.0, 1.0),
+            (1.0, 1.0),
+            (2.0, 1.0),
+            (3.0, 1.0),
+            (16.0, 1.0),
+            (17.0, 1.0),
+            (18.0, 1.0),
+            (19.0, 1.0),
+        ]);
+
+        // act
+        let lines = ["leave the light on", "(nobody wrote this)", "we left it on"];
+        let starts = mapped(&lines, &[], &melody);
+
+        // assert
+        assert_eq!(starts[..4], [0.0, 1.0, 2.0, 3.0]);
+        assert_eq!(starts[7..], [16.0, 17.0, 18.0, 19.0]);
     }
 }

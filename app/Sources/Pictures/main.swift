@@ -15,7 +15,7 @@ let library = FileManager.default.temporaryDirectory.appending(path: "bonebox-\(
 try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
 NSApplication.shared.setActivationPolicy(.accessory)
 // What the last run left switched on must not show up in the pictures.
-UserDefaults.standard.removeObject(forKey: "showsLyrics")
+for key in ["readsLyrics", "readsSheet"] { UserDefaults.standard.removeObject(forKey: key) }
 let theme = arguments.count > 3 ? Theme(rawValue: arguments[3])! : .dark
 NSApplication.shared.appearance = theme.appearance
 defer { try? FileManager.default.removeItem(at: library) }
@@ -157,14 +157,14 @@ func show() {
     window("count-in", model)
     model.pretend { $0.activity = .stopped }
 
-    model.toggleLyrics()
-    model.pretend(beat: 64)
-    window("lyrics-empty", model)
+    model.send(.setInstrument(track: track("Lead guitar"), .voice))
     let singer = model.status!.tracks.first { $0.name == "Lead guitar" }!
-    let instrument = singer.instrument
-    model.send(.setInstrument(track: singer.id, .voice))
-    model.writeLyrics()
-    model.typedLyrics = """
+    model.room = .arrange
+    model.select(track: singer.id)
+    model.open(.lyrics)
+    play(beat: 69)
+    window("lyrics-empty", model)
+    model.lyricsDesk.text = """
         [Verse]
         the kettle sings at seven (at seven)
         and nobody is home
@@ -175,27 +175,33 @@ func show() {
         rattle on, darling
         we have danced all along
         """
-    window("lyrics-write", model)
-    model.finishLyrics()
+    model.lyricsDesk.save()
+    play(beat: 69)
+    window("lyrics-edit", model)
+    window("lyrics-edit-small", model, isSmall: true)
+    model.lyricsDesk.pickedWord = 2
+    model.pointsPerBeat = 60
+    window("lyrics-word", model)
+    model.pointsPerBeat = 17
+    model.lyricsDesk.toggleTapping()
+    window("lyrics-tap", model)
+    model.lyricsDesk.stop()
+    model.room = .perform
     play(beat: 69)
     window("lyrics", model)
     window("lyrics-small", model, isSmall: true)
     play(beat: 69) { ($0.activity, $0.capturableSeconds) = (.recording, nil) }
     window("lyrics-record", model)
     model.pretend { $0.activity = .stopped }
-    model.matchWords()
-    model.pickedWord = 2
-    window("lyrics-match", model)
-    window("lyrics-match-small", model, isSmall: true)
-    model.tapLyrics()
-    window("lyrics-tap", model)
-    model.finishLyrics()
-    model.toggleLyrics()
-    model.select(track: singer.id)
-    play(beat: 69)
+    model.show(.score, on: singer)
     window("lyrics-score", model)
-    model.send(.setInstrument(track: singer.id, instrument))
-    model.send(.setLyrics(""))
+    model.show(.lyrics, on: singer)
+    model.select(track: guitar)
+    play(beat: 69)
+    window("lyrics-guitar", model)
+    window("lyrics-guitar-small", model, isSmall: true)
+    model.send(.setLyrics(track: singer.id, ""))
+    model.send(.setInstrument(track: singer.id, .guitar))
 
     model.room = .arrange
     play { status in

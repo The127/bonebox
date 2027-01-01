@@ -193,8 +193,6 @@ pub struct SongView {
     pub tracks: Vec<TrackView>,
     /// The places to jump to.
     pub markers: Vec<MarkerView>,
-    /// The words, with headings and empty lines.
-    pub lyrics: Vec<LyricView>,
 }
 
 /// A line of the lyrics.
@@ -257,6 +255,8 @@ pub struct TrackView {
     pub clips: Vec<ClipView>,
     /// The kit and the grooves of a drum track.
     pub drums: Option<Drums>,
+    /// What is sung on it, with headings and empty lines.
+    pub lyrics: Vec<LyricView>,
 }
 
 /// A place in the song with its takes.

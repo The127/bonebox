@@ -47,7 +47,6 @@ It's plain JSON. This is a short song:
 | `tempo`, `meter` | The speed and the time signature, each from a place on |
 | `media` | Every sound file, by its path in the folder of the song |
 | `sections` | Where the parts of the song start |
-| `lyrics` | The words, line by line. `at` is where a line starts, and `words` has single words that somebody moved. Both are missing until somebody sets them. |
 | `tracks` | The tracks from top to bottom |
 
 `at` and `length` count quarter notes from the start of the song. They are never seconds.
@@ -58,6 +57,13 @@ A track has two lists. In both, `kind` says what a thing is:
 | --- | --- | --- |
 | `items` | What is on the timeline | `audio`, `notes`, `beat` |
 | `chain` | What makes the sound, in order | `general_midi`, `drum_kit`, `amp`, `effect` |
+
+A voice can also have `lyrics`, line by line. `at` is where a line starts, and `words` has single
+words that somebody moved. Both are missing until somebody sets them:
+
+```json
+"lyrics": [{ "text": "[Chorus]" }, { "text": "leave it on", "at": 32.0, "words": [{ "word": 2, "at": 34.5 }] }]
+```
 
 `mixer`, `input`, `tuning` and `plays_notes` are the settings of a track. They are missing
 until somebody changes one.

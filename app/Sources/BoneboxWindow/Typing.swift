@@ -28,6 +28,16 @@ enum Typing {
         return true
     }
 
+    static var isActive: Bool { field != nil }
+
+    /// Takes the cursor out of the text, so that single keys work again. Returns `false` if it
+    /// was in none.
+    @discardableResult static func end() -> Bool {
+        guard let field else { return false }
+        field.window?.makeFirstResponder(nil)
+        return true
+    }
+
     private static var field: NSTextView? {
         (NSApplication.shared.keyWindow?.firstResponder as? NSTextView).flatMap {
             $0.isEditable ? $0 : nil

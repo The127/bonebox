@@ -18,7 +18,7 @@ struct PlayAlongView: View {
         music = Music(
             part: part, instrument: track.instrument, name: track.name,
             isSheet: model.readsSheet.contains(track.instrument),
-            words: part.id == model.singer?.id ? model.song.lyrics.flatMap(\.words) : [])
+            words: model.song.lyrics(of: part.id).flatMap(\.words))
     }
 
     var body: some View {

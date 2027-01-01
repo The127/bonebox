@@ -20,11 +20,11 @@ enum Command: Encodable {
     case export(ExportWhat, SoundFormat, path: String)
     case endExport
     case closeNote
-    case setLyrics(String)
-    case startLyric(line: Int)
-    case putWord(line: Int, word: Int, beat: Double)
-    case moveWord(line: Int, word: Int, notes: Int)
-    case releaseWord(line: Int, word: Int)
+    case setLyrics(track: Int, String)
+    case startLyric(track: Int, line: Int)
+    case putWord(track: Int, line: Int, word: Int, beat: Double)
+    case moveWord(track: Int, line: Int, word: Int, notes: Int)
+    case releaseWord(track: Int, line: Int, word: Int)
     case takeSnapshot
     case restoreSnapshot(String)
     case renameSnapshot(String, to: String)
@@ -62,14 +62,6 @@ enum Command: Encodable {
     case loadSample(track: Int, Drum, path: String)
     case removeSample(track: Int, Drum)
     case playDrum(track: Int, Drum)
-
-    /// Whether something else is open afterwards.
-    var leavesSong: Bool {
-        switch self {
-        case .newSong, .openSong, .openDemoSong, .importSong, .restoreSnapshot: true
-        default: false
-        }
-    }
 
     private enum Key: String, CodingKey {
         case command, value, input, number, bar, bars, on, clip, take, track, instrument, string,
@@ -138,24 +130,29 @@ enum Command: Encodable {
             try json.encode(path, forKey: .path)
         case .endExport: try name("end_export")
         case .closeNote: try name("close_note")
-        case .setLyrics(let text):
+        case .setLyrics(let track, let text):
             try name("set_lyrics")
+            try json.encode(track, forKey: .track)
             try json.encode(text, forKey: .text)
-        case .startLyric(let line):
+        case .startLyric(let track, let line):
             try name("start_lyric")
+            try json.encode(track, forKey: .track)
             try json.encode(line, forKey: .line)
-        case .putWord(let line, let word, let beat):
+        case .putWord(let track, let line, let word, let beat):
             try name("put_word")
+            try json.encode(track, forKey: .track)
             try json.encode(line, forKey: .line)
             try json.encode(word, forKey: .word)
             try json.encode(beat, forKey: .beat)
-        case .moveWord(let line, let word, let notes):
+        case .moveWord(let track, let line, let word, let notes):
             try name("move_word")
+            try json.encode(track, forKey: .track)
             try json.encode(line, forKey: .line)
             try json.encode(word, forKey: .word)
             try json.encode(notes, forKey: .notes)
-        case .releaseWord(let line, let word):
+        case .releaseWord(let track, let line, let word):
             try name("release_word")
+            try json.encode(track, forKey: .track)
             try json.encode(line, forKey: .line)
             try json.encode(word, forKey: .word)
         case .takeSnapshot: try name("take_snapshot")
@@ -573,24 +570,23 @@ struct Sheet: Decodable, Equatable {
 struct Song: Decodable, Equatable {
     var tracks: [Track] = []
     var markers: [Marker] = []
-    var lyrics: [Line] = []
-
-    init() {}
-
-    init(from decoder: any Decoder) throws {
-        let json = try decoder.container(keyedBy: CodingKeys.self)
-        tracks = try json.decode([Track].self, forKey: .tracks)
-        markers = try json.decode([Marker].self, forKey: .markers)
-        lyrics = try json.decode([Line].self, forKey: .lyrics)
-        for index in lyrics.indices { lyrics[index].id = index }
-    }
-
-    private enum CodingKeys: CodingKey { case tracks, markers, lyrics }
 
     struct Track: Decodable, Equatable, Identifiable {
         var id: Int
         var clips: [Clip]
         var drums: Drums?
+        var lyrics: [Line]
+
+        init(from decoder: any Decoder) throws {
+            let json = try decoder.container(keyedBy: CodingKeys.self)
+            id = try json.decode(Int.self, forKey: .id)
+            clips = try json.decode([Clip].self, forKey: .clips)
+            drums = try json.decodeIfPresent(Drums.self, forKey: .drums)
+            lyrics = try json.decode([Line].self, forKey: .lyrics)
+            for index in lyrics.indices { lyrics[index].id = index }
+        }
+
+        private enum CodingKeys: CodingKey { case id, clips, drums, lyrics }
     }
 
     struct Drums: Decodable, Equatable {

@@ -105,7 +105,7 @@ struct Timeline: View {
                     )
                     .equatable()
                     .opacity((track.midiPlayback ? 0.8 : 0.3) * model.presence(of: track))
-                    .frame(height: row - 10)
+                    .frame(height: clipHeight(of: track, row: row))
                     .offset(y: Self.rulerHeight + row * Double(index) + 5)
                     .allowsHitTesting(false)
                 }
@@ -120,7 +120,7 @@ struct Timeline: View {
                     .opacity(model.presence(of: track))
                     .frame(
                         width: max((clip.playingTake?.beats ?? 0) * model.pointsPerBeat, 8),
-                        height: row - 10
+                        height: clipHeight(of: track, row: row)
                     )
                     .offset(
                         x: (clip.playingTake?.startBeat ?? 0) * model.pointsPerBeat,
@@ -140,6 +140,31 @@ struct Timeline: View {
                         y: Self.rulerHeight + row * Double(index) + 5)
                 }
             }
+            ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
+                let lyrics = model.song.lyrics(of: track.id)
+                if !lyrics.isEmpty {
+                    LyricsLane(
+                        lines: lyrics, width: Double(bars) * pointsPerBar,
+                        pointsPerBeat: model.pointsPerBeat
+                    )
+                    .equatable()
+                    .opacity(model.presence(of: track))
+                    .frame(height: LyricsLane.height)
+                    .contentShape(.rect)
+                    .gesture(
+                        SpatialTapGesture().onEnded { tap in
+                            let beat = tap.location.x / model.pointsPerBeat
+                            let line = lyrics.last {
+                                $0.kind == .sung && ($0.beat ?? .infinity) <= beat
+                            }
+                            if let line { model.open(lyric: line, on: track) }
+                        }
+                    )
+                    .accessibilityLabel("Lyrics of \(track.name)")
+                    .offset(
+                        y: Self.rulerHeight + row * Double(index + 1) - LyricsLane.height - 3)
+                }
+            }
             ForEach(model.song.markers) { marker in
                 Look.bone.opacity(0.6)
                     .frame(width: 1, height: height)
@@ -150,6 +175,11 @@ struct Timeline: View {
             ruler.modifier(StaysAtTheTop())
         }
         .frame(width: Double(bars) * pointsPerBar, height: height, alignment: .topLeading)
+    }
+
+    /// Lyrics stand below what the voice sings.
+    private func clipHeight(of track: Status.Track, row: Double) -> Double {
+        row - 10 - (model.song.lyrics(of: track.id).isEmpty ? 0 : LyricsLane.height)
     }
 
     private func grid(row: Double) -> some View {

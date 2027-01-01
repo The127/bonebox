@@ -37,7 +37,7 @@ package final class AppModel {
     var room = Room.arrange {
         didSet {
             releaseAllKeys()
-            if room == .arrange { finishLyrics() }
+            lyricsDesk.stop()
         }
     }
     /// The note of the lowest letter key, as a MIDI number.
@@ -63,21 +63,12 @@ package final class AppModel {
     private(set) var notesEarlierMs: Double
     static let mostTimingMs = -300.0...300.0
     var showsTiming = false
-    /// Whether Perform shows the lyrics instead of the notes.
-    private(set) var showsLyrics = UserDefaults.standard.bool(forKey: showsLyricsKey)
-    private(set) var lyricsTask = LyricsTask.read
-    var typedLyrics = "" {
-        didSet { saveLyricsSoon() }
-    }
-    /// The next line that gets its start from you.
-    private(set) var lineToTap: Int?
-    private var lineToMatch: Int?
-    /// The index of a word in the line that you match.
-    var pickedWord: Int?
-    @ObservationIgnored private var savingLyrics: Task<Void, Never>?
-    /// What was typed when the song had the same words the last time.
-    @ObservationIgnored private var savedLyrics = ""
-    private static let showsLyricsKey = "showsLyrics"
+    /// Whether a voice shows its lyrics in Perform, and not its notes.
+    private(set) var readsLyrics =
+        UserDefaults.standard.object(forKey: readsLyricsKey) as? Bool ?? true
+    private static let readsLyricsKey = "readsLyrics"
+    /// What you do in the Lyrics tab.
+    @ObservationIgnored private(set) lazy var lyricsDesk = LyricsDesk(model: self)
     var theme: Theme {
         didSet {
             UserDefaults.standard.set(theme.rawValue, forKey: Self.themeKey)
@@ -97,6 +88,8 @@ package final class AppModel {
     /// What Perform shows right now.
     @ObservationIgnored let belt = Belt()
     @ObservationIgnored private var levels: [Float] = [0, 0]
+    /// The track whose lyrics are on the desk.
+    @ObservationIgnored private var lyricsTrack: Int?
     private static let readsSheetKey = "readsSheet"
     private static let notesEarlierKey = "notesEarlierMs"
     private static let themeKey = "theme"
@@ -121,7 +114,7 @@ package final class AppModel {
             forName: NSApplication.willTerminateNotification, object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.finishLyrics()
+                self?.lyricsDesk.save()
                 self?.studio?.close()
             }
         }
@@ -229,7 +222,7 @@ package final class AppModel {
 
     func send(_ command: Command) {
         // What you typed belongs to this song and not to the next one.
-        if command.leavesSong { finishLyrics() }
+        lyricsDesk.save()
         do {
             try studio?.execute(command)
             problem = nil
@@ -281,8 +274,7 @@ package final class AppModel {
     }
 
     func recordOrStop() {
-        // Lyrics can't change while you record.
-        finishLyrics()
+        lyricsDesk.stop()
         livePeaks = []
         pass = 1
         if !isRecording { resetMeters() }
@@ -463,6 +455,12 @@ package final class AppModel {
         UserDefaults.standard.set(readsSheet.map(\.rawValue), forKey: Self.readsSheetKey)
     }
 
+    func show(_ reading: Reading, on track: Status.Track) {
+        if !song.lyrics(of: track.id).isEmpty { readLyrics(reading == .lyrics) }
+        let isSheet = readsSheet.contains(track.instrument)
+        if reading != .lyrics, isSheet != (reading == .score) { toggleSheet(for: track.instrument) }
+    }
+
     func toggleFocus(_ track: Int?) {
         send(.focus(status?.focusedTrack == track ? nil : track))
     }
@@ -490,8 +488,8 @@ package final class AppModel {
             send(.setTuner(false))
         } else if isRecording {
             recordOrStop()
-        } else if room == .perform, showsLyrics, lyricsTask != .read {
-            finishLyrics()
+        } else if Typing.end() || lyricsDesk.stop() {
+            return true
         } else if room == .perform {
             room = .arrange
         } else if problem != nil || status?.problem != nil, status?.connected != nil {
@@ -511,155 +509,40 @@ package final class AppModel {
 
     // The lyrics.
 
-    enum LyricsTask { case read, write, tap, match }
-
-    /// The voice that has the notes of the lyrics. The studio takes the same one.
-    var singer: Notes.Track? {
-        let voices = status?.tracks.filter { $0.instrument == .voice } ?? []
-        return voices.lazy.compactMap { self.notes(of: $0) }.first { !$0.notes.isEmpty }
+    /// Whether the active track can have lyrics. Another instrument keeps the ones that it has.
+    private var hasLyricsTab: Bool {
+        track?.instrument == .voice || !song.lyrics(of: track?.id).isEmpty
     }
 
-    func toggleLyrics() {
-        finishLyrics()
-        showsLyrics = room == .arrange || !showsLyrics
-        UserDefaults.standard.set(showsLyrics, forKey: Self.showsLyricsKey)
-        room = .perform
+    /// What you sing while you look at a track in Perform: its own lyrics, or those of the first
+    /// voice that you hear.
+    func lyricsToSing(on track: Status.Track?) -> [Song.Line] {
+        let own = song.lyrics(of: track?.id)
+        if own.contains(where: { $0.kind == .sung }) { return own }
+        let voices = status?.tracks.filter { !isSilent($0) } ?? []
+        return voices.lazy.map { self.song.lyrics(of: $0.id) }
+            .first { $0.contains { $0.kind == .sung } } ?? []
     }
 
-    func writeLyrics() {
-        savedLyrics = lyricsText
-        typedLyrics = savedLyrics
-        lyricsTask = .write
+    func readLyrics(_ reads: Bool) {
+        readsLyrics = reads
+        UserDefaults.standard.set(reads, forKey: Self.readsLyricsKey)
     }
 
-    private var lyricsText: String {
-        song.lyrics.map { $0.kind == .heading ? "[\($0.text)]" : $0.text }
-            .joined(separator: "\n")
-    }
-
-    /// Nothing that you typed gets lost if the app crashes, but not every letter is a step to undo.
-    private func saveLyricsSoon() {
-        savingLyrics?.cancel()
-        guard lyricsTask == .write else { return }
-        savingLyrics = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(2))
-            if !Task.isCancelled { self?.saveLyrics() }
-        }
-    }
-
-    private func saveLyrics() {
-        savingLyrics?.cancel()
-        guard lyricsTask == .write, typedLyrics != savedLyrics else { return }
-        // Before sending, because the song doesn't keep an empty line at the end, and the text
-        // must not change while you type.
-        savedLyrics = typedLyrics
-        send(.setLyrics(typedLyrics))
-    }
-
-    /// Undo and AI tools change the lyrics too, also while the text is open. What you typed since
-    /// the last time wins.
-    private func showLyricsFromOutside(before: [Song.Line]) {
-        guard lyricsTask == .write, song.lyrics.map(\.text) != before.map(\.text),
-            typedLyrics == savedLyrics, !isSame(typedLyrics, lyricsText)
-        else { return }
-        savedLyrics = lyricsText
-        typedLyrics = savedLyrics
-    }
-
-    /// Whether the song would save both as the same words.
-    private func isSame(_ one: String, _ other: String) -> Bool {
-        func lines(_ text: String) -> [String] {
-            var lines = text.split(separator: "\n", omittingEmptySubsequences: false).map {
-                let line = $0.trimmingCharacters(in: .whitespaces)
-                guard line.hasPrefix("["), line.hasSuffix("]"), line.count > 1 else {
-                    return String($0)
-                }
-                return "[\(line.dropFirst().dropLast().trimmingCharacters(in: .whitespaces))]"
-            }
-            while lines.last?.isEmpty == true { lines.removeLast() }
-            return lines
-        }
-        return lines(one) == lines(other)
-    }
-
-    func finishLyrics() {
-        saveLyrics()
-        (lyricsTask, lineToTap, pickedWord) = (.read, nil, nil)
-    }
-
-    /// Goes on after the last line that has its place already.
-    func tapLyrics() {
-        let isDone = { (line: Song.Line) in
-            !line.isGuess && (line.beat ?? .infinity) < max(self.beat, 0.01)
-        }
-        let last = song.sungLines.last(where: isDone)?.id ?? -1
-        lineToTap = song.sungLines.first { $0.id > last }?.id
-        lyricsTask = .tap
-    }
-
-    func matchWords() {
-        lineToMatch = song.line(at: beat) ?? song.sungLines.first?.id
-        (lyricsTask, pickedWord) = (.match, nil)
-    }
-
-    var matchedLine: Song.Line? {
-        song.sungLines.first { $0.id == lineToMatch } ?? song.sungLines.first
-    }
-
-    func matchLine(by steps: Int) {
-        let lines = song.sungLines
-        guard let now = lines.firstIndex(where: { $0.id == matchedLine?.id }),
-            lines.indices.contains(now + steps)
-        else { return }
-        (lineToMatch, pickedWord) = (lines[now + steps].id, nil)
-    }
-
-    func putPickedWord(at beat: Double) {
-        guard let line = matchedLine, let pickedWord else { return }
-        send(.putWord(line: line.id, word: pickedWord, beat: beat))
-    }
-
-    func releasePickedWord() {
-        guard let line = matchedLine, let pickedWord else { return }
-        send(.releaseWord(line: line.id, word: pickedWord))
-    }
-
-    func listen(to line: Song.Line) {
-        send(.setPlayhead(bar: Int(max((line.beat ?? 0) - 1, 0) / 4)))
-        send(.play)
+    /// Opens a line from the timeline.
+    func open(lyric: Song.Line, on track: Status.Track) {
+        choose(track: track.id)
+        selectedClip = nil
+        chosenTab = .lyrics
+        lyricsDesk.choose(line: lyric.id)
+        if let beat = lyric.beat { send(.setPlayhead(bar: Int(max(beat, 0) / 4))) }
     }
 
     private func takeForLyrics(_ key: UInt16) -> Bool {
-        guard room == .perform, showsLyrics, !isRecording, !hasPopover, !tunerIsOn else {
+        guard room == .arrange, tab == .lyrics, !isRecording, !hasPopover, !tunerIsOn else {
             return false
         }
-        let (enter, delete): (UInt16, UInt16) = (36, 51)
-        let (left, right, down, up): (UInt16, UInt16, UInt16, UInt16) = (123, 124, 125, 126)
-        switch (lyricsTask, key) {
-        case (.tap, enter): tapLine()
-        case (.tap, delete): untapLine()
-        case (.match, up): matchLine(by: -1)
-        case (.match, down): matchLine(by: 1)
-        case (.match, delete): releasePickedWord()
-        case (.match, left), (.match, right):
-            guard let line = matchedLine, let pickedWord else { return false }
-            send(.moveWord(line: line.id, word: pickedWord, notes: key == left ? -1 : 1))
-        default: return false
-        }
-        return true
-    }
-
-    private func tapLine() {
-        guard let line = lineToTap else { return }
-        send(.startLyric(line: line))
-        lineToTap = song.sungLines.first { $0.id > line }?.id
-        if lineToTap == nil { finishLyrics() }
-    }
-
-    private func untapLine() {
-        guard let before = song.sungLines.last(where: { $0.id < lineToTap ?? .max }) else { return }
-        send(.releaseWord(line: before.id, word: 0))
-        lineToTap = before.id
+        return lyricsDesk.take(key: key)
     }
 
     /// Undoes what you typed while the cursor is in a text, and a change of the song otherwise.
@@ -672,7 +555,6 @@ package final class AppModel {
     }
 
     func toggleRoom() {
-        finishLyrics()
         room = room == .arrange ? .perform : .arrange
     }
 
@@ -830,8 +712,10 @@ package final class AppModel {
     var tabs: [PanelTab] {
         switch track?.instrument {
         case .drums: [.beat, .sound, .effects]
-        case .keys: [.sound, .effects, .notes]
-        default: [.sound, .effects, .takes, .notes]
+        case .keys where !hasLyricsTab: [.sound, .effects, .notes]
+        default:
+            hasLyricsTab
+                ? [.sound, .effects, .takes, .lyrics, .notes] : [.sound, .effects, .takes, .notes]
         }
     }
 
@@ -897,7 +781,7 @@ package final class AppModel {
                 return take.startBeat <= playhead && playhead < take.startBeat + take.beats
             }
             selectedClip = (here ?? clips.first)?.id
-        case .sound, .effects, .notes:
+        case .sound, .effects, .lyrics, .notes:
             selectedClip = nil
         }
     }
@@ -987,10 +871,9 @@ package final class AppModel {
     private func refresh() {
         do {
             guard let current = try studio?.status() else { return }
-            if current.revision != status?.revision {
-                let before = song.lyrics
+            let isNewSong = current.revision != status?.revision
+            if isNewSong {
                 song = try studio?.song() ?? Song()
-                showLyricsFromOutside(before: before)
             }
             if current.notesRevision != status?.notesRevision {
                 notes = try studio?.notes() ?? Notes()
@@ -1030,6 +913,11 @@ package final class AppModel {
             // The button only shows whole seconds.
             steady.capturableSeconds = current.capturableSeconds?.rounded(.down)
             if steady != status { status = steady }
+            if isNewSong || track?.id != lyricsTrack {
+                lyricsTrack = track?.id
+                lyricsDesk.songChanged(track: track?.id)
+            }
+            lyricsDesk.heard(beat: beatToPlay)
         } catch {
             problem = error.localizedDescription
         }
