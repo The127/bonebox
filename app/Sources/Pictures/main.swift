@@ -139,6 +139,7 @@ func show() {
     play(beat: 70) { $0.aiEdit = "AI changed Wishbone on Rhythm guitar." }
     window("ai-edit", model)
     window("ai-edit-small", model, isSmall: true)
+    model.pretend { $0.aiEdit = nil }
     model.select(clip: 900, on: model.track!)
     play(beat: 70)
     window("takes", model)
