@@ -19,6 +19,7 @@ nav = [
     { "Record takes" = "record.md" },
     { "Program drums" = "drums.md" },
     { "Play with the computer keyboard" = "keys.md" },
+    { "Edit MIDI notes" = "piano-roll.md" },
     { "Play along with a tab or score" = "play-along.md" },
     { "Arrange sections" = "sections.md" },
     { "Sing with lyrics" = "lyrics.md" },

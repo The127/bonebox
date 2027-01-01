@@ -13,7 +13,7 @@ struct Playhead: NSViewRepresentable {
     var movesTimeline = false
 
     func makeNSView(context: Context) -> PlayheadView {
-        PlayheadView(model: model, movesTimeline: movesTimeline)
+        PlayheadView(model: model, movesTimeline: movesTimeline) { [model] in model.pointsPerBeat }
     }
 
     func updateNSView(_ view: PlayheadView, context: Context) {
@@ -35,6 +35,8 @@ final class PlayheadView: NSView {
 
     private let model: AppModel
     private let movesTimeline: Bool
+    /// The piano roll has its own zoom.
+    private let pointsPerBeat: () -> Double
     private let line = CALayer()
     private var screenLink: CADisplayLink?
     private var last: CFTimeInterval?
@@ -45,9 +47,14 @@ final class PlayheadView: NSView {
     private var spring = (offset: 0.0, speed: 0.0)
     private var dragsSideways: Bool?
 
-    init(model: AppModel, movesTimeline: Bool) {
+    init(
+        model: AppModel, movesTimeline: Bool, startsAtPlayhead: Bool = true,
+        pointsPerBeat: @escaping () -> Double
+    ) {
         self.model = model
         self.movesTimeline = movesTimeline
+        self.pointsPerBeat = pointsPerBeat
+        isPlaced = !startsAtPlayhead
         super.init(frame: .zero)
         wantsLayer = true
         layer?.addSublayer(line)
@@ -155,7 +162,7 @@ final class PlayheadView: NSView {
         }
         let clip = timeline.contentView.bounds
         let end = max(song.frame.width - clip.width, 0)
-        let playhead = model.beat(at: .now) * model.pointsPerBeat
+        let playhead = model.beat(at: .now) * pointsPerBeat()
         let target = min(max(playhead - clip.width * Self.place, 0), end)
         // Written out, because older compilers don't convert the parts of a tuple.
         return (now: Double(clip.origin.x), target: Double(target), end: Double(end))
@@ -200,6 +207,16 @@ final class PlayheadView: NSView {
     /// Starts to move again, after it rested because nothing happened.
     func wake() {
         screenLink?.isPaused = false
+        // The first picture of the screen can take a while after the view opened.
+        if model.activity == .stopped { placeLine() }
+    }
+
+    private func placeLine() {
+        let place = model.beat(at: .now) * pointsPerBeat()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        line.frame = CGRect(x: place - 1, y: 0, width: 2, height: bounds.height)
+        CATransaction.commit()
     }
 
     @objc private func showNextPicture(_ link: CADisplayLink) {
@@ -214,11 +231,8 @@ final class PlayheadView: NSView {
 
     /// Returns whether there is more to come.
     func show(after seconds: Double) -> Bool {
-        let place = model.beat(at: .now) * model.pointsPerBeat
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        line.frame = CGRect(x: place - 1, y: 0, width: 2, height: bounds.height)
-        CATransaction.commit()
+        placeLine()
+        let place = model.beat(at: .now) * pointsPerBeat()
         let isPulled = movesTimeline && pull(after: seconds)
         let isGliding =
             movesTimeline && !isPulled && (model.follows || !isPlaced)
@@ -257,5 +271,5 @@ final class PlayheadView: NSView {
 
     private var isCatchingUp = false
     /// Whether the timeline was moved to the playhead since it opened.
-    private var isPlaced = false
+    private var isPlaced: Bool
 }

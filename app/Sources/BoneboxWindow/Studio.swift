@@ -32,6 +32,8 @@ enum Command: Encodable {
     case pressKey(track: Int, pitch: Int, strength: Double)
     case releaseKey(pitch: Int)
     case removeNotes(track: Int)
+    case editNotes(track: Int, remove: [RollNote], add: [RollNote])
+    case quantizeNotes(track: Int, [RollNote], grid: Double, strength: Double)
     case setMidiPlayback(track: Int, Bool)
     case setProgram(track: Int, Int)
     case setInstrument(track: Int, Instrument)
@@ -67,7 +69,7 @@ enum Command: Encodable {
         case command, value, input, number, bar, bars, on, clip, take, track, instrument, string,
             tuning
         case like, groove, style, drum, beat, strength, kit, path, name, program, what, format,
-            pitch, new, amp, effect, kind, knob, to, text, line, word, notes
+            pitch, new, amp, effect, kind, knob, to, text, line, word, notes, remove, add, grid
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -177,6 +179,17 @@ enum Command: Encodable {
         case .removeNotes(let track):
             try name("remove_notes")
             try json.encode(track, forKey: .track)
+        case .editNotes(let track, let remove, let add):
+            try name("edit_notes")
+            try json.encode(track, forKey: .track)
+            try json.encode(remove, forKey: .remove)
+            try json.encode(add, forKey: .add)
+        case .quantizeNotes(let track, let notes, let grid, let strength):
+            try name("quantize_notes")
+            try json.encode(track, forKey: .track)
+            try json.encode(notes, forKey: .notes)
+            try json.encode(grid, forKey: .grid)
+            try json.encode(strength, forKey: .strength)
         case .importNotes(let track, let path):
             try name("import_notes")
             try json.encode(track, forKey: .track)
@@ -520,6 +533,7 @@ struct Notes: Decodable, Equatable {
         var name: String
         var beat: Double
         var beats: Double
+        var strength: Double
         var string: Int?
         var fret: Int?
         var octaves: Int

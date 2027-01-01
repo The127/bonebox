@@ -71,6 +71,8 @@ package final class AppModel {
     @ObservationIgnored let lyricsGlide = LyricsGlide()
     /// What you do in the Lyrics tab.
     @ObservationIgnored private(set) lazy var lyricsDesk = LyricsDesk(model: self)
+    /// What you do in the piano roll.
+    @ObservationIgnored private(set) lazy var pianoRoll = PianoRollDesk(model: self)
     var theme: Theme {
         didSet {
             UserDefaults.standard.set(theme.rawValue, forKey: Self.themeKey)
@@ -377,6 +379,11 @@ package final class AppModel {
         if event.keyCode == escape { return stepBack() }
         if Typing.take(event) { return true }
         if isPlain, takeForLyrics(event.keyCode) { return true }
+        if showsPianoRoll, !isRecording, !hasPopover, !tunerIsOn, !Typing.isActive,
+            pianoRoll.take(event)
+        {
+            return true
+        }
         if let marker = MarkerKeys.marker(for: event) {
             // Also without a marker, because the answer says how to set one.
             follows = true
@@ -492,6 +499,8 @@ package final class AppModel {
             recordOrStop()
         } else if Typing.end() || lyricsDesk.stop() {
             return true
+        } else if showsPianoRoll {
+            if !pianoRoll.stepBack() { pianoRoll.isOpen = false }
         } else if showsLyricsPage {
             lyricsDesk.isLarge = false
         } else if room == .perform {
@@ -550,6 +559,24 @@ package final class AppModel {
     }
 
     /// Whether the lyrics have the whole window instead of the timeline.
+    /// Only tracks with notes have one. Drums have patterns.
+    var canEditNotes: Bool { track.map { $0.instrument != .drums } ?? false }
+
+    var showsPianoRoll: Bool { room == .arrange && pianoRoll.isOpen && canEditNotes }
+
+    func togglePianoRoll() {
+        let isOpen = showsPianoRoll
+        room = .arrange
+        pianoRoll.isOpen = !isOpen
+    }
+
+    /// Opens the notes of a track, if it has some.
+    func editNotes(on track: Status.Track) {
+        guard track.hasNotes, track.instrument != .drums else { return }
+        select(track: track.id)
+        pianoRoll.isOpen = true
+    }
+
     var showsLyricsPage: Bool {
         room == .arrange && tab == .lyrics && lyricsDesk.isLarge
     }

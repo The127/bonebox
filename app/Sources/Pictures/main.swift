@@ -235,6 +235,18 @@ func show() {
     window("piano", model)
     model.room = .arrange
 
+    model.go(to: model.sections[2])
+    model.select(track: track("Lead guitar"))
+    model.pianoRoll.isOpen = true
+    play(beat: 64)
+    window("piano-roll", model)
+    window("piano-roll-small", model, isSmall: true)
+    let edited = model.pianoRoll.notes.filter { (68..<72).contains($0.beat) }
+    model.pianoRoll.select(edited, andKeep: [])
+    window("piano-roll-selected", model)
+    _ = model.pianoRoll.stepBack()
+    model.pianoRoll.isOpen = false
+
     model.go(to: model.sections[1])
     model.select(track: track("Drums"))
     play()

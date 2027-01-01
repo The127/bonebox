@@ -32,4 +32,5 @@ each time. Start with the bass notes, and add the chords in the next round.
 ## If you played something wrong
 
 ++cmd+z++ takes the whole recording back. To take all notes from the track, click "⋯" at
-the bottom right and choose "Remove all MIDI notes". You can't change a single note yet.
+the bottom right and choose "Remove all MIDI notes". To change single notes, press ++e++ and use
+the [piano roll](piano-roll.md).

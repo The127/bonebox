@@ -236,6 +236,9 @@ private struct NotesTab: View {
                 .foregroundStyle(Look.soft)
             }
             HStack(spacing: 10) {
+                Button("Open piano roll") { model.togglePianoRoll() }
+                    .buttonStyle(BigButton())
+                    .help("Add, move and change notes (E)")
                 if track.hasNotes || track.instrument == .keys {
                     Button("Open in Perform") { model.room = .perform }.buttonStyle(BigButton())
                 }

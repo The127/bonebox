@@ -1,3 +1,4 @@
+import AppKit
 import BoneboxLook
 import SwiftUI
 
@@ -204,6 +205,12 @@ struct Timeline: View {
                     model.select(track: tracks[row].id)
                 }
                 movePlayhead(to: tap.location.x)
+                // A second gesture for this never gets its clicks next to this one.
+                if NSApplication.shared.currentEvent?.clickCount == 2,
+                    tap.location.y > Self.rulerHeight, tracks.indices.contains(row)
+                {
+                    model.editNotes(on: tracks[row])
+                }
             }
         )
         .accessibilityLabel("Bars")

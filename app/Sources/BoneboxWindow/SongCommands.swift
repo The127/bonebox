@@ -87,6 +87,11 @@ package struct SongCommands: Commands {
             Button("Follow Playhead") { model.followAgain() }
                 .keyboardShortcut("f", modifiers: [])
                 .disabled(model.isRecording || model.follows)
+            Button(model.showsPianoRoll ? "Close Piano Roll" : "Open Piano Roll") {
+                model.togglePianoRoll()
+            }
+            .keyboardShortcut("e", modifiers: [])
+            .disabled(model.isRecording || !model.canEditNotes)
             Button("Add Track…") { model.asksForInstrument = true }
                 .keyboardShortcut("a", modifiers: [])
                 .disabled(model.isRecording)

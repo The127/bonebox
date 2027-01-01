@@ -3,7 +3,7 @@
 These are plans and not promises, and the order can change.
 
 - Import audio files.
-- Record from a MIDI keyboard, and change single notes in a small piano roll.
+- Record from a MIDI keyboard.
 - Print the score. The app can show it already.
 - Let sections bring their own drums, and move a section with everything in it.
 - Load your own amps for [Neural Amp Modeler](https://www.neuralampmodeler.com), and impulse

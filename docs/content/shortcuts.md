@@ -33,12 +33,30 @@ field. On a keys track in Perform and while you record on it, the letters are
 | Key | What it does |
 | --- | --- |
 | ++a++ | Adds a track |
+| ++e++ | Opens or closes the [piano roll](piano-roll.md) |
 | ++m++ | Starts a section at the playhead, or removes the start that is there |
 | ++h++ | Focuses the track, or stops it |
 | ++1++ to ++9++ | Chooses a take of the selected recording |
 | ++backspace++ | Removes the selected clip or pattern |
 | ++cmd+z++ | Undoes the last change |
 | ++shift+cmd+z++ | Does it again |
+
+## Piano roll
+
+| Key | What it does |
+| --- | --- |
+| ++arrow-left++ ++arrow-right++ | Moves the selected notes along the grid |
+| ++arrow-up++ ++arrow-down++ | Moves them by a semitone |
+| ++shift+arrow-up++ ++shift+arrow-down++ | Moves them by an octave |
+| ++shift+arrow-left++ ++shift+arrow-right++ | Makes them shorter or longer |
+| ++q++ | Quantizes them, or all notes if none is selected |
+| ++backspace++ | Removes them |
+| ++cmd+d++ | Repeats them right behind |
+| ++cmd+c++ ++cmd+x++ ++cmd+v++ | Copies, cuts and pastes at the playhead |
+| ++cmd+a++ | Selects all notes of the track |
+| ++shift++ and drag | Selects the notes in a frame |
+| ++option++ and drag | Copies the selected notes |
+| ++cmd++ and drag | Ignores the grid |
 
 ## Songs and help
 

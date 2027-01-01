@@ -34,6 +34,7 @@ first riff to a rough arrangement. When the song is ready for mixing,
   <a class="card" href="effects/"><strong>Amps and effects</strong> A captured high gain amp and seven pedals, in any order.</a>
   <a class="card" href="drums/"><strong>Step sequencer</strong> Program drums with two sampled kits, while the song plays.</a>
   <a class="card" href="keys/"><strong>Computer keyboard as MIDI keyboard</strong> Play and record MIDI instruments, with the same layout as FL Studio.</a>
+  <a class="card" href="piano-roll/"><strong>Piano roll</strong> Fix single notes, their timing and their velocity.</a>
   <a class="card" href="tune/"><strong>Tuner</strong> For guitar, bass and violin, with common alternate tunings.</a>
   <a class="card" href="files/"><strong>Local and open</strong> No account, no cloud. A song is a folder with WAV files and JSON.</a>
 </div>
