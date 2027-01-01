@@ -51,6 +51,11 @@ can't do that.
 On a keys track in Perform, the letters are [notes](keys.md). Press ++esc++ to get back to
 Arrange.
 
+## The AI tool doesn't know something that it should be able to do
+
+After an update of bonebox, an AI tool that was already running still has the old connection.
+In Claude Code, type `/mcp` and connect bonebox again. For other AI tools, restart them.
+
 ## Something else
 
 [Open an issue](https://github.com/The127/bonebox/issues), and say what you did, what

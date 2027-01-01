@@ -4,6 +4,7 @@
 //! It also runs while the app is closed, because most AI tools don't start it again.
 
 use std::path::PathBuf;
+use std::time::SystemTime;
 
 use bonebox_remote::{Reply, Request, ask, socket};
 use bonebox_studio::Change;
@@ -17,8 +18,38 @@ use serde::Deserialize;
 /// Tests connect to an app of their own.
 const SOCKET_VARIABLE: &str = "BONEBOX_SOCKET";
 
+/// An AI tool keeps the list of tools from when it started the helper.
+const UPDATED: &str = "Bonebox was updated, but this connection is from before the update, so \
+    new tools are missing. Tell the person to connect Bonebox again. In Claude Code, that's \
+    /mcp.";
+
 struct Helper {
     socket: PathBuf,
+    program: Program,
+}
+
+/// The file that this helper was started from. An update replaces it.
+struct Program {
+    path: Option<PathBuf>,
+    written: Option<SystemTime>,
+}
+
+impl Program {
+    fn running() -> Self {
+        let path = std::env::current_exe().ok();
+        let written = path.as_ref().and_then(written_at);
+        Self { path, written }
+    }
+
+    /// While an update is going on, the file can be missing for a moment.
+    fn was_updated(&self) -> bool {
+        let now = self.path.as_ref().and_then(written_at);
+        now.is_some() && now != self.written
+    }
+}
+
+fn written_at(path: &PathBuf) -> Option<SystemTime> {
+    std::fs::metadata(path).and_then(|file| file.modified()).ok()
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -174,14 +205,18 @@ impl Helper {
     async fn pass_on(&self, request: Request) -> CallToolResult {
         let socket = self.socket.clone();
         let answer = tokio::task::spawn_blocking(move || ask(&socket, &request)).await;
-        match answer {
+        let mut result = match answer {
             Ok(Ok(Reply::Done { result })) => {
                 CallToolResult::success(vec![ContentBlock::text(result.to_string())])
             }
             Ok(Ok(Reply::Refused { reason })) => failed(reason),
             Ok(Err(error)) => failed(error.to_string()),
             Err(error) => failed(error.to_string()),
+        };
+        if self.program.was_updated() {
+            result.content.push(ContentBlock::text(UPDATED));
         }
+        result
     }
 }
 
@@ -205,8 +240,9 @@ fn failed(reason: String) -> CallToolResult {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let socket = std::env::var_os(SOCKET_VARIABLE).map_or_else(socket, PathBuf::from);
+    let program = Program::running();
     tokio::runtime::Builder::new_current_thread().enable_time().build()?.block_on(async {
-        Helper { socket }.serve(stdio()).await?.waiting().await?;
+        Helper { socket, program }.serve(stdio()).await?.waiting().await?;
         Ok(())
     })
 }

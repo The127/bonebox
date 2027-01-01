@@ -1,14 +1,18 @@
 #![expect(clippy::unwrap_used, reason = "a test stops at the first problem")]
 //! Starts the real helper and talks to it like an AI tool does.
 
+use std::fs::File;
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime};
 
 use bonebox_remote::Listener;
 use bonebox_studio::Studio;
 use serde_json::{Value, json};
+
+const PROGRAM: &str = env!("CARGO_BIN_EXE_bonebox-mcp");
 
 struct Helper {
     process: Child,
@@ -19,7 +23,11 @@ struct Helper {
 
 impl Helper {
     fn start(socket: &Path) -> Self {
-        let mut process = Command::new(env!("CARGO_BIN_EXE_bonebox-mcp"))
+        Self::start_program(Path::new(PROGRAM), socket)
+    }
+
+    fn start_program(program: &Path, socket: &Path) -> Self {
+        let mut process = Command::new(program)
             .env("BONEBOX_SOCKET", socket)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -232,6 +240,30 @@ fn claude_code_shows_every_description_in_full() {
         assert!(tool["description"].as_str().unwrap().len() < most, "{tool}");
         assert_eq!(tool["inputSchema"]["type"], "object", "{tool}");
     }
+}
+
+#[test]
+fn a_helper_from_before_an_update_says_so_in_every_answer() {
+    // arrange
+    let app = App::open();
+    let program = app.folder.path().join("bonebox-mcp");
+    std::fs::copy(PROGRAM, &program).unwrap();
+    let mut helper = Helper::start_program(&program, &app.folder.path().join("ai.sock"));
+    let get_song = json!({"name": "get_song", "arguments": {}});
+    let before = helper.ask("tools/call", get_song.clone(), true);
+
+    // act
+    let update = app.folder.path().join("update");
+    std::fs::copy(PROGRAM, &update).unwrap();
+    let later = SystemTime::now() + Duration::from_secs(60);
+    File::options().write(true).open(&update).unwrap().set_modified(later).unwrap();
+    std::fs::rename(&update, &program).unwrap();
+    let after = helper.ask("tools/call", get_song, true);
+
+    // assert
+    assert_eq!(before["content"].as_array().unwrap().len(), 1);
+    assert_eq!(after["content"][0], before["content"][0], "the answer itself stays the same");
+    assert!(after["content"][1]["text"].as_str().unwrap().contains("was updated"), "{after}");
 }
 
 #[test]
