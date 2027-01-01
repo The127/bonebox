@@ -37,6 +37,12 @@ struct GetNotes {
     bars: u32,
 }
 
+#[derive(Debug, Deserialize, JsonSchema)]
+struct TakeSnapshot {
+    /// What the song is like now, for the person, like "Before the new bass line".
+    name: String,
+}
+
 #[tool_router]
 impl Helper {
     #[tool(
@@ -65,6 +71,25 @@ impl Helper {
         Parameters(GetNotes { track, bar, bars }): Parameters<GetNotes>,
     ) -> CallToolResult {
         self.pass_on(Request::GetNotes { track, bar, bars }).await
+    }
+
+    #[tool(
+        description = "Saves the open song as a snapshot that the person can go back to in \
+            Bonebox, also after they closed it. Take one before a big change, like new parts for \
+            a whole song. Small edits don't need one, because undo takes them back.",
+        annotations(
+            title = "Take a snapshot",
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
+    )]
+    async fn take_snapshot(
+        &self,
+        Parameters(TakeSnapshot { name }): Parameters<TakeSnapshot>,
+    ) -> CallToolResult {
+        self.pass_on(Request::TakeSnapshot { name }).await
     }
 
     #[tool(

@@ -112,6 +112,10 @@ fn reply_to(request: Request, studio: &mut Studio) -> Reply {
             Ok(notes) => done(&notes),
             Err(reason) => refused(reason.to_string()),
         },
+        Request::TakeSnapshot { name } => match studio.take_named_snapshot(&name) {
+            Ok(name) => done(&format!("Saved as \"{name}\".")),
+            Err(reason) => refused(reason.to_string()),
+        },
         Request::EditSong { changes } => {
             let before = studio.overview();
             let with_new_notes: Vec<u32> =

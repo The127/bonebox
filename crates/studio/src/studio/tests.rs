@@ -2540,3 +2540,21 @@ fn an_edit_never_removes_the_last_track_to_record_on() {
     assert!(result.is_err());
     assert_eq!(room.studio.status().tracks.len(), 1);
 }
+
+#[test]
+fn an_ai_takes_a_snapshot_with_a_name() {
+    // arrange
+    let (mut room, track, _) = with_delay();
+
+    // act
+    let first = room.studio.take_named_snapshot("Before the choir").unwrap();
+    room.run(&[Command::SetVolume { track, value: 4.0 }]);
+    let second = room.studio.take_named_snapshot("Before the choir").unwrap();
+
+    // assert
+    let status = room.studio.status();
+    let names: Vec<_> = status.snapshots.into_iter().map(|snapshot| snapshot.name).collect();
+    assert_eq!(first, "Before the choir");
+    assert_ne!(first, second, "the first one is still there");
+    assert!(names.contains(&first) && names.contains(&second), "{names:?}");
+}

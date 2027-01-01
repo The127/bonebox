@@ -33,6 +33,11 @@ pub enum Request {
         /// How many bars.
         bars: u32,
     },
+    /// Saves the song as a snapshot.
+    TakeSnapshot {
+        /// What it's called.
+        name: String,
+    },
     /// Makes all of the changes or none.
     EditSong {
         /// They are made in this order.

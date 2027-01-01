@@ -37,6 +37,7 @@ It can change:
 - the names of tracks, and how their strings are tuned
 
 It can also add a track with its own sound and notes, or remove one. You stay on your track.
+Before a big change it can take a [snapshot](snapshots.md), which it can't delete.
 
 It can't play, record or open another song. It can't hear the
 song either, so tell it how a change sounds.

@@ -239,7 +239,7 @@ impl<C: Clock> Studio<C> {
             Command::Export { what, format, path } => self.start_export(what, format, path),
             Command::TakeSnapshot => {
                 self.not_while_recording()?;
-                self.session.take_snapshot().map_err(Refused::because)
+                self.session.take_snapshot().map(|_| ()).map_err(Refused::because)
             }
             Command::RenameSnapshot { name, new } => {
                 self.session.rename_snapshot(&name, &new).map_err(Refused::because)
@@ -464,6 +464,27 @@ impl<C: Clock> Studio<C> {
             section_markers: section_markers.collect(),
             tracks: tracks.collect(),
         }
+    }
+
+    /// Saves the song as a snapshot for an AI. Returns its name, which gets a number if there
+    /// is one with that name already.
+    ///
+    /// # Errors
+    ///
+    /// Fails while you record, or if the snapshot can't be written.
+    pub fn take_named_snapshot(&mut self, name: &str) -> Result<String, Refused> {
+        self.not_while_recording()?;
+        let first = self.session.take_snapshot().map_err(Refused::because)?;
+        let others: Vec<String> = self.snapshot_names();
+        if !name.trim().is_empty() {
+            self.session.rename_snapshot(&first, name.trim()).map_err(Refused::because)?;
+        }
+        let renamed = self.snapshot_names().into_iter().find(|name| !others.contains(name));
+        Ok(renamed.unwrap_or(first))
+    }
+
+    fn snapshot_names(&self) -> Vec<String> {
+        self.session.snapshots().iter().map(|snapshot| snapshot.name.clone()).collect()
     }
 
     /// The notes of some bars of a track, for an AI. The first bar is 1.

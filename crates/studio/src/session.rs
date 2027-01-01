@@ -153,10 +153,11 @@ impl Session {
         &self.snapshots
     }
 
-    pub(crate) fn take_snapshot(&mut self) -> Result<(), FolderError> {
-        self.folder.take_snapshot(self.history.song(), self.history.settings())?;
+    /// Returns its name.
+    pub(crate) fn take_snapshot(&mut self) -> Result<String, FolderError> {
+        let name = self.folder.take_snapshot(self.history.song(), self.history.settings())?;
         self.snapshots = view_snapshots(&self.folder)?;
-        Ok(())
+        Ok(name)
     }
 
     pub(crate) fn rename_snapshot(&mut self, name: &str, new: &str) -> Result<(), FolderError> {
