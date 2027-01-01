@@ -13,6 +13,8 @@ use crate::studio::{
 
 /// Values are shown with one decimal, so `from` can be this far off.
 const ROUNDING: f64 = 0.051;
+/// How far one edit can turn up the volume or the gain. Somebody may wear headphones.
+const MOST_LOUDER: f32 = 2.0;
 
 /// One part of an edit. `from` is the value that the AI saw. If somebody turned the knob
 /// since then, the edit is refused and their value stays.
@@ -129,12 +131,13 @@ impl Draft {
         let song = Song::clone(session.song());
         let boneshakers = count_boneshakers(&song);
         let settings = session.all_settings();
-        let mut draft = Self { song, settings };
+        let mut draft = Self { song, settings: settings.clone() };
         for (index, change) in changes.iter().enumerate() {
             draft.apply(change).map_err(|refused| {
                 Refused::because(format!("Change {}: {refused} Nothing was changed.", index + 1))
             })?;
         }
+        draft.stays_gentle(&settings)?;
         // An edit can move a Boneshaker from one track to another, so only the end counts.
         let wanted = count_boneshakers(&draft.song);
         if wanted > MOST_BONESHAKERS && wanted > boneshakers {
@@ -144,6 +147,23 @@ impl Draft {
             )));
         }
         Ok(draft)
+    }
+
+    fn stays_gentle(&self, before: &BTreeMap<u32, Settings>) -> Result<(), Refused> {
+        // A value is shown with one decimal, so 2 steps up from there can be a bit more.
+        let is_far = |from: f32, to: f32| f64::from(to - from) > f64::from(MOST_LOUDER) + ROUNDING;
+        let jumps = self.settings.iter().any(|(track, now)| {
+            before.get(track).is_some_and(|before| {
+                is_far(before.volume, now.volume) || is_far(before.gain, now.gain)
+            })
+        });
+        if jumps {
+            return Err(Refused::because(format!(
+                "One edit can turn up the volume or the gain by at most {MOST_LOUDER}, because \
+                 somebody may wear headphones. Nothing was changed."
+            )));
+        }
+        Ok(())
     }
 
     fn apply(&mut self, change: &Change) -> Result<(), Refused> {

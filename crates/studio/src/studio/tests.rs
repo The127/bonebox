@@ -1649,7 +1649,7 @@ fn an_edit_with_many_changes_is_one_step_to_undo() {
     let (mut room, track, delay) = with_delay();
     let before = room.studio.status().tracks;
     let changes = vec![
-        Change::SetVolume { track, from: 0.0, to: 4.0 },
+        Change::SetVolume { track, from: 0.0, to: 2.0 },
         turn_mix(track, delay, 3.0, 5.0),
         Change::SetEffectOn { track, effect: delay, on: false },
         Change::AddEffect { track, kind: EffectKind::Reverb, knobs: BTreeMap::new() },
@@ -1663,7 +1663,7 @@ fn an_edit_with_many_changes_is_one_step_to_undo() {
 
     // assert
     let sound = &edited.tracks[0];
-    assert_eq!((sound.settings.volume, sound.effects.len(), edited.tempo), (4.0, 3, 90.0));
+    assert_eq!((sound.settings.volume, sound.effects.len(), edited.tempo), (2.0, 3, 90.0));
     assert_eq!((sound.effects[1].knobs[2].value, sound.effects[1].is_on), (5.0, false));
     let undone = room.studio.status();
     assert_eq!((undone.tracks, undone.tempo), (before, 240.0));
@@ -1737,7 +1737,7 @@ fn an_edit_has_to_wait_while_you_record() {
     room.wait_until(|status| status.activity == Activity::Recording);
 
     // act
-    let changes = vec![Change::SetVolume { track, from: 0.0, to: 5.0 }];
+    let changes = vec![Change::SetVolume { track, from: 0.0, to: 1.0 }];
     let result = room.studio.execute(Command::EditSong { changes });
 
     // assert
@@ -1757,6 +1757,37 @@ fn a_refused_edit_shows_no_problem_in_the_window() {
     // assert
     assert!(result.is_err());
     assert_eq!(room.studio.status().problem, None);
+}
+
+#[test]
+fn an_edit_can_only_make_a_track_a_bit_louder() {
+    // arrange
+    let (mut room, track, _) = with_delay();
+    let in_steps = vec![
+        Change::SetVolume { track, from: 0.0, to: 2.0 },
+        Change::SetVolume { track, from: 2.0, to: 4.0 },
+    ];
+
+    // act
+    let refused = room.studio.execute(Command::EditSong { changes: in_steps });
+
+    // assert
+    assert!(refused.is_err_and(|refused| refused.to_string().contains("at most 2")));
+    assert_eq!(volume(&mut room), 0.0);
+}
+
+#[test]
+fn an_edit_can_make_a_track_silent_at_once() {
+    // arrange
+    let (mut room, track, _) = with_delay();
+    room.run(&[Command::SetVolume { track, value: 10.0 }]);
+
+    // act
+    let changes = vec![Change::SetVolume { track, from: 10.0, to: 0.0 }];
+    room.run(&[Command::EditSong { changes }]);
+
+    // assert
+    assert_eq!(volume(&mut room), 0.0);
 }
 
 #[test]
