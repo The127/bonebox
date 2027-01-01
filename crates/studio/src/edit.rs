@@ -10,7 +10,7 @@ use bonebox_project::{
 use serde::{Deserialize, Serialize};
 
 use crate::overview::{bar_of, name_of, sound_of};
-use crate::session::Session;
+use crate::session::{Session, end_of_song};
 use crate::studio::{
     MOST_BONESHAKERS, MOST_EFFECTS, bar_start, in_bars, in_pattern, in_pattern_bars, in_range,
     in_tempo_range, missing_marker, no_such_effect, no_such_pattern, no_such_track,
@@ -229,7 +229,8 @@ pub enum Change {
         /// The new notes. None at all leaves the bars empty.
         notes: Vec<WrittenNote>,
     },
-    /// Adds a track below the others. Drums start with a rock beat under the whole song.
+    /// Adds a track below the others. Drums start with a rock beat under the
+    /// whole song, so add them after the notes of the same edit.
     AddTrack {
         /// What is played on it. For anything that isn't a guitar, a bass, a violin or a
         /// voice, take keys and choose a sound.
@@ -313,8 +314,6 @@ fn first_bar() -> u32 {
 pub(crate) struct Draft {
     pub(crate) song: Song,
     pub(crate) settings: BTreeMap<u32, Settings>,
-    /// Where the song ended before the changes.
-    end: Beats,
 }
 
 /// What the changes are about, for the person at the window.
@@ -404,7 +403,7 @@ impl Draft {
         let song = Song::clone(session.song());
         let boneshakers = count_boneshakers(&song);
         let settings = session.all_settings();
-        let mut draft = Self { song, settings: settings.clone(), end: session.end() };
+        let mut draft = Self { song, settings: settings.clone() };
         for (index, change) in changes.iter().enumerate() {
             draft.apply(session, change).map_err(|refused| {
                 Refused::because(format!("Change {}: {refused} Nothing was changed.", index + 1))
@@ -613,7 +612,7 @@ impl Draft {
         name: Option<&str>,
         sound: Option<u8>,
     ) -> Result<u32, Refused> {
-        let (song, track) = with_new_track(&self.song, instrument, self.end)?;
+        let (song, track) = with_new_track(&self.song, instrument, end_of_song(&self.song))?;
         let name = name.map(str::trim).filter(|name| !name.is_empty());
         let named = name.and_then(|name| song.with_track_name(track, name));
         self.song = named.unwrap_or(song);

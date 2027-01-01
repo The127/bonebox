@@ -2335,6 +2335,23 @@ fn an_edit_adds_drums_that_play_like_those_of_the_window() {
 }
 
 #[test]
+fn drums_play_under_notes_from_the_same_edit() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    let (name, sound, volume, notes) = (None, None, None, Vec::new());
+    let instrument = Instrument::Drums;
+    let add_drums = Change::AddTrack { instrument, name, sound, volume, bar: 1, notes };
+
+    // act
+    // The organ starts in bar 2, so beat 32 is the start of bar 10.
+    edit(&mut room, vec![organ(vec![note(32.0, 60)]), add_drums]).unwrap();
+
+    // assert
+    let drums = room.studio.overview().tracks[2].drums.clone().unwrap();
+    assert_eq!(drums.patterns[0].bars, 10);
+}
+
+#[test]
 fn an_edit_refuses_more_tracks_than_a_song_can_have() {
     // arrange
     let mut room = Room::new(Plays::Nothing);

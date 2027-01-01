@@ -495,21 +495,9 @@ impl Session {
         self.folder.add_sample(original)
     }
 
-    /// Where the last recording or groove ends.
+    /// Where the open song ends.
     pub(crate) fn end(&self) -> Beats {
-        let song = self.song();
-        let takes = clips(song).flat_map(|clip| &clip.takes).map(|take| {
-            let rate = song.sample_rate.unwrap_or(48_000.0);
-            take.start + song.tempo.to_beats(take.frames.cast_signed(), rate)
-        });
-        let grooves = song.tracks.iter().filter_map(|track| track.drums.as_ref());
-        let grooves = grooves.flat_map(|drums| &drums.grooves).map(bonebox_project::Groove::end);
-        let notes = song.tracks.iter().flat_map(|track| track.notes.iter());
-        let notes = notes.map(|note| note.at + note.length);
-        takes
-            .chain(grooves)
-            .chain(notes)
-            .fold(Beats(0.0), |last, end| if end > last { end } else { last })
+        end_of_song(self.song())
     }
 
     pub(crate) fn view(&self) -> SongView {
@@ -621,6 +609,22 @@ fn midi_level(amp: AmpModel) -> f32 {
 
 fn name_of(pitch: u8) -> &'static str {
     NAMES[usize::from(pitch % 12)]
+}
+
+/// Where the last recording, groove or note ends.
+pub(crate) fn end_of_song(song: &Song) -> Beats {
+    let takes = clips(song).flat_map(|clip| &clip.takes).map(|take| {
+        let rate = song.sample_rate.unwrap_or(48_000.0);
+        take.start + song.tempo.to_beats(take.frames.cast_signed(), rate)
+    });
+    let grooves = song.tracks.iter().filter_map(|track| track.drums.as_ref());
+    let grooves = grooves.flat_map(|drums| &drums.grooves).map(bonebox_project::Groove::end);
+    let notes = song.tracks.iter().flat_map(|track| track.notes.iter());
+    let notes = notes.map(|note| note.at + note.length);
+    takes
+        .chain(grooves)
+        .chain(notes)
+        .fold(Beats(0.0), |last, end| if end > last { end } else { last })
 }
 
 fn clips(song: &Song) -> impl Iterator<Item = &Clip> {
