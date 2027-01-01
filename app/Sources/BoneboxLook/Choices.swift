@@ -79,7 +79,7 @@ package struct NamedSlider: View {
     package var body: some View {
         HStack(spacing: 16) {
             Text(name).lineLimit(1).frame(width: 72, alignment: .leading)
-            Slider(value: Binding(get: { value }, set: change), in: 0...10) { Text(name) }
+            Slider(value: Binding(get: { value }, set: { change($0) }), in: 0...10) { Text(name) }
                 .labelsHidden()
                 .controlSize(.large)
                 .tint(Look.soft)

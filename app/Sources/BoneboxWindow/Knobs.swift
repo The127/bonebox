@@ -35,12 +35,14 @@ struct VolumeSlider: View {
     var body: some View {
         let volume = model.knobs(of: track).volume
         if isSmall {
-            Slider(value: Binding(get: { volume }, set: change), in: 0...10) { Text("Volume") }
-                .labelsHidden()
-                .controlSize(.mini)
-                .tint(Look.soft)
-                .frame(height: 18)
-                .help("Volume")
+            Slider(value: Binding(get: { volume }, set: { change(to: $0) }), in: 0...10) {
+                Text("Volume")
+            }
+            .labelsHidden()
+            .controlSize(.mini)
+            .tint(Look.soft)
+            .frame(height: 18)
+            .help("Volume")
         } else {
             NamedSlider("Volume", value: volume, change: change)
         }
