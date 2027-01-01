@@ -17,8 +17,8 @@ use serde_json::Value;
 pub(super) use super::leftovers::Extra;
 use super::{FORMAT, Leftovers, Read, app_version};
 use crate::{
-    AmpModel, Beats, Clip, Drum, Drums, Effect, EffectKind, Groove, Instrument, KitName, Marker,
-    Settings, Socket, Song, Tempo, Tuning,
+    AmpModel, Beats, Clip, Drum, Drums, Effect, EffectKind, Groove, Instrument, KitName, LyricLine,
+    Lyrics, Marker, Settings, Socket, Song, Tempo, Tuning,
 };
 
 const RECORDINGS: &str = "takes/";
@@ -46,6 +46,8 @@ pub(super) struct File {
     pub(super) media: BTreeMap<String, Media>,
     #[serde(default)]
     pub(super) sections: Vec<Section>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) lyrics: Vec<Line>,
     pub(super) tracks: Vec<Or<Track>>,
     #[serde(flatten)]
     pub(super) extra: Extra,
@@ -95,6 +97,29 @@ pub(super) struct Section {
     pub(super) name: Option<String>,
     #[serde(flatten)]
     pub(super) extra: Extra,
+}
+
+/// A line of the lyrics.
+#[derive(Debug, Deserialize, Serialize)]
+pub(super) struct Line {
+    text: String,
+    /// Missing until somebody sets it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    at: Option<f64>,
+    /// The words that somebody put somewhere else than bonebox did.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    words: Vec<PlacedWord>,
+    #[serde(flatten)]
+    extra: Extra,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+pub(super) struct PlacedWord {
+    /// Its index in the line. The first word is 0, and has the place of the line.
+    word: usize,
+    at: f64,
+    #[serde(flatten)]
+    extra: Extra,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -351,6 +376,11 @@ fn note_place(track: u32, pitch: u8, at: f64) -> String {
     format!("track/{track}/note/{pitch}/{at}")
 }
 
+/// A chorus has the same lines again, so the text alone isn't enough.
+fn line_place(index: usize, text: &str) -> String {
+    format!("lyrics/{index}/{text}")
+}
+
 fn hit_place(beat: u32, drum: Drum, at: f64) -> String {
     format!("beat/{beat}/{drum:?}/{at}")
 }
@@ -382,6 +412,18 @@ impl File {
         for Section { number, at, name, extra } in self.sections {
             opening.leftovers.keep_fields(format!("section/{number}"), extra);
             markers.push(Marker { number, start: Beats(at), name });
+        }
+
+        let mut lines = Vec::new();
+        for (index, Line { text, at, words, extra }) in self.lyrics.into_iter().enumerate() {
+            let place = line_place(index, &text);
+            let mut line = LyricLine { at: at.map(Beats), ..LyricLine::new(&text) };
+            for PlacedWord { word, at, extra } in words {
+                opening.leftovers.keep_fields(format!("{place}/{word}"), extra);
+                line.words.insert(word, Beats(at));
+            }
+            opening.leftovers.keep_fields(place, extra);
+            lines.push(line);
         }
 
         let (mut tracks, mut settings) = (Vec::new(), BTreeMap::new());
@@ -420,6 +462,7 @@ impl File {
             opening.leftovers.keep_fields(place.to_owned(), extra);
         }
         let song = Song::from_parts(tempo, sample_rate, tracks, markers, opening.last_id);
+        let song = song.with_lyrics(Lyrics { lines });
         let Opening { leftovers, is_locked, .. } = opening;
         Some(Read { format, song, settings, leftovers, is_locked })
     }
@@ -449,6 +492,20 @@ impl File {
             name: marker.name.clone(),
             extra: leftovers.fields(&format!("section/{}", marker.number)),
         });
+        let lyrics = song.lyrics.lines.iter().enumerate().map(|(index, line)| {
+            let place = line_place(index, &line.text);
+            let words = line.words.iter().map(|(&word, at)| PlacedWord {
+                word,
+                at: at.0,
+                extra: leftovers.fields(&format!("{place}/{word}")),
+            });
+            Line {
+                text: line.text.clone(),
+                at: line.at.map(|at| at.0),
+                words: words.collect(),
+                extra: leftovers.fields(&place),
+            }
+        });
         let tracks = song.tracks.iter();
         let tracks =
             tracks.map(|track| Or::Known(Track::new(track, settings.get(&track.id), leftovers)));
@@ -466,6 +523,7 @@ impl File {
             meter: vec![Meter { extra: leftovers.fields("meter"), ..Meter::four_four() }],
             media: media.collect(),
             sections: sections.collect(),
+            lyrics: lyrics.collect(),
             tracks,
             extra: leftovers.fields("file"),
         }

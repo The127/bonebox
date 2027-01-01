@@ -1,7 +1,8 @@
 use std::sync::Arc;
 
 use crate::{
-    AmpModel, Beats, Drums, Effect, EffectKind, Groove, Instrument, Note, Pattern, Tempo, Track,
+    AmpModel, Beats, Drums, Effect, EffectKind, Groove, Instrument, Lyrics, Note, Pattern, Tempo,
+    Track,
 };
 
 /// One state of the song. An edit makes a new one and leaves the old one as it
@@ -16,6 +17,8 @@ pub struct Song {
     pub tracks: Vec<Track>,
     /// Places to jump to, sorted by number.
     pub markers: Vec<Marker>,
+    /// The words.
+    pub lyrics: Lyrics,
     last_id: u32,
 }
 
@@ -100,7 +103,13 @@ impl Song {
         markers: Vec<Marker>,
         last_id: u32,
     ) -> Self {
-        Self { tempo, sample_rate, tracks, markers, last_id }
+        Self { tempo, sample_rate, tracks, markers, lyrics: Lyrics::default(), last_id }
+    }
+
+    /// The same song with these words.
+    #[must_use]
+    pub fn with_lyrics(&self, lyrics: Lyrics) -> Self {
+        Self { lyrics, ..self.clone() }
     }
 
     /// The same song, but it never gives out an id that `other` has used.

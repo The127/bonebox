@@ -2985,3 +2985,183 @@ fn an_empty_track_is_silent_also_through_its_amp() {
     // assert
     assert_eq!(measured.tracks[0].loudness, crate::Loudness { lufs: None, peak_db: None });
 }
+
+fn set_lyrics(room: &mut Room, text: &str) {
+    room.run(&[Command::SetLyrics { text: text.to_owned() }]);
+}
+
+#[test]
+fn a_line_that_you_tap_starts_at_the_beat_you_hear() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    set_lyrics(&mut room, "[Chorus]\nleave the light on");
+    room.run(&[Command::SetPlayhead { bar: 10 }, Command::Play]);
+    room.wait_until(|status| status.beat > 41.0);
+
+    // act
+    room.run(&[Command::StartLyric { line: 1 }]);
+    let status = room.studio.status();
+
+    // assert
+    let line = room.studio.song().lyrics[1].clone();
+    let beat = line.beat.unwrap();
+    assert!(beat > 40.0 && beat <= status.beat, "it starts at {beat}");
+    assert!(!line.is_guess);
+    assert_eq!(status.activity, Activity::Playing);
+}
+
+#[test]
+fn lyrics_are_still_there_after_a_restart() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    set_lyrics(&mut room, "one\ntwo");
+    room.run(&[Command::SetPlayhead { bar: 2 }, Command::StartLyric { line: 1 }]);
+
+    // act
+    let reopened = open(room.library.path().to_owned(), &room.plays);
+
+    // assert
+    let lines: Vec<_> =
+        reopened.song().lyrics.into_iter().map(|line| (line.text, line.beat)).collect();
+    assert_eq!(lines, [("one".to_owned(), None), ("two".to_owned(), Some(8.0))]);
+}
+
+#[test]
+fn undo_takes_back_the_last_line_that_you_tapped() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    set_lyrics(&mut room, "one\ntwo");
+    room.run(&[Command::StartLyric { line: 0 }, Command::SetPlayhead { bar: 1 }]);
+    room.run(&[Command::StartLyric { line: 1 }]);
+
+    // act
+    room.run(&[Command::Undo]);
+
+    // assert
+    let beats: Vec<_> = room.studio.song().lyrics.iter().map(|line| line.beat).collect();
+    assert_eq!(beats, [Some(0.0), None]);
+}
+
+#[test]
+fn lyrics_stay_as_they_are_while_you_record() {
+    // arrange
+    let (mut room, _, _) = with_delay();
+    set_lyrics(&mut room, "one");
+    room.run(&[Command::Record]);
+
+    // act
+    let results = [
+        room.studio.execute(Command::SetLyrics { text: String::new() }),
+        room.studio.execute(Command::StartLyric { line: 0 }),
+        room.studio.execute(Command::ReleaseWord { line: 0, word: 0 }),
+    ];
+
+    // assert
+    assert!(results.iter().all(Result::is_err), "{results:?}");
+}
+
+fn lyric(text: &str, beat: Option<f64>) -> crate::WrittenLyric {
+    crate::WrittenLyric { text: text.to_owned(), beat, words: Vec::new() }
+}
+
+#[test]
+fn an_edit_never_replaces_lyrics_that_somebody_changed_meanwhile() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    let from = room.studio.lyrics().version;
+    set_lyrics(&mut room, "mine");
+
+    // act
+    let lines = vec![lyric("yours", None)];
+    let result = edit(&mut room, vec![Change::WriteLyrics { from, lines }]);
+
+    // assert
+    assert!(result.is_err());
+    assert_eq!(room.studio.song().lyrics[0].text, "mine");
+}
+
+#[test]
+fn an_edit_refuses_lyrics_that_make_no_sense() {
+    // arrange
+    let mut room = Room::new(Plays::Nothing);
+    let from = room.studio.lyrics().version;
+    let wrong = [
+        vec![lyric("[Chorus]", Some(0.0))],
+        vec![lyric("one", Some(4.0)), lyric("two", Some(4.0))],
+        vec![lyric("one", Some(-1.0))],
+        vec![lyric("one", Some(f64::NAN))],
+        vec![lyric("one\ntwo", None)],
+        vec![crate::WrittenLyric { words: vec![(3, 1.0)], ..lyric("one two", None) }],
+    ];
+
+    // act
+    let results =
+        wrong.map(|lines| edit(&mut room, vec![Change::WriteLyrics { from: from.clone(), lines }]));
+
+    // assert
+    assert!(results.iter().all(Result::is_err), "{results:?}");
+}
+
+/// A voice with a note on each of the first beats.
+fn with_singer(notes: u8) -> Room {
+    let mut room = Room::new(Plays::Nothing);
+    let notes = (0..notes).map(|beat| serde_json::json!({"beat": beat, "length": 1, "pitch": 60}));
+    let notes: Vec<_> = notes.collect();
+    let singer = serde_json::json!({"change": "add_track", "instrument": "voice", "notes": notes});
+    edit(&mut room, vec![add_from_json(singer)]).unwrap();
+    room
+}
+
+fn word_beats(room: &Room, line: usize) -> Vec<Option<f64>> {
+    room.studio.song().lyrics[line].words.iter().map(|word| word.beat).collect()
+}
+
+#[test]
+fn words_go_to_the_notes_of_the_singer_by_themselves() {
+    // arrange
+    let mut room = with_singer(4);
+
+    // act
+    set_lyrics(&mut room, "lucifer stay");
+
+    // assert
+    let line = room.studio.song().lyrics[0].clone();
+    assert_eq!(word_beats(&room, 0), [Some(0.0), Some(3.0)]);
+    assert_eq!((line.words[0].end, line.beat, line.is_guess), (Some(3.0), Some(0.0), true));
+}
+
+#[test]
+fn a_word_moves_to_the_next_note_and_can_be_let_go_again() {
+    // arrange
+    let mut room = with_singer(4);
+    set_lyrics(&mut room, "lucifer stay");
+
+    // act
+    room.run(&[Command::MoveWord { line: 0, word: 1, notes: -1 }]);
+    let moved = room.studio.song().lyrics[0].words[1].clone();
+    room.run(&[Command::ReleaseWord { line: 0, word: 1 }]);
+
+    // assert
+    assert_eq!((moved.beat, moved.is_set), (Some(2.0), true));
+    assert_eq!(word_beats(&room, 0), [Some(0.0), Some(3.0)]);
+}
+
+#[test]
+fn a_word_moves_only_to_notes_that_are_there() {
+    // arrange
+    let mut room = with_singer(4);
+    set_lyrics(&mut room, "lucifer stay");
+
+    // act
+    let commands = [
+        Command::MoveWord { line: 0, word: 1, notes: 1 },
+        Command::MoveWord { line: 0, word: 0, notes: -1 },
+        Command::MoveWord { line: 9, word: 0, notes: 1 },
+        Command::PutWord { line: 0, word: 0, beat: -1.0 },
+        Command::PutWord { line: 0, word: 9, beat: 1.0 },
+    ];
+    let results = commands.map(|command| room.studio.execute(command));
+
+    // assert
+    assert!(results.iter().all(Result::is_err), "{results:?}");
+}

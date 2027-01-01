@@ -272,3 +272,24 @@ fn the_file_says_which_app_wrote_it() {
     // assert
     assert!(version.split('.').count() == 3, "{version}");
 }
+
+#[test]
+fn lyrics_come_back_also_what_a_newer_app_wrote_into_them() {
+    // arrange
+    let mut with_lyrics: Value = serde_json::from_str(NOW).unwrap();
+    with_lyrics["lyrics"] = json!([
+        {"text": "[Chorus]"},
+        {"text": "leave the light on", "at": 16.0, "future": 1,
+            "words": [{"word": 2, "at": 18.0, "future": 2}]},
+        {"text": "leave the light on"}
+    ]);
+
+    // act
+    let opened = open(&with_lyrics.to_string());
+
+    // assert
+    let places: Vec<_> = opened.song.lyrics.lines.iter().map(|line| line.at).collect();
+    assert_eq!(places, [None, Some(Beats(16.0)), None]);
+    assert!(!opened.is_locked);
+    assert_eq!(save(&opened), with_lyrics);
+}

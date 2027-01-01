@@ -16,8 +16,8 @@ use crate::studio::{
     in_range, in_tempo_range, missing_marker, no_such_effect, no_such_pattern, no_such_track,
     uses_boneshaker, with_new_track,
 };
-use crate::written::{notes_in, version_of, version_of_pattern};
-use crate::{Instrument, Refused, WrittenBeat, WrittenNote};
+use crate::written::{notes_in, to_lyrics, version_of, version_of_lyrics, version_of_pattern};
+use crate::{Instrument, Refused, WrittenBeat, WrittenLyric, WrittenNote};
 
 /// Values are shown with one decimal, so `from` can be this far off.
 const ROUNDING: f64 = 0.051;
@@ -25,7 +25,7 @@ const ROUNDING: f64 = 0.051;
 const MOST_LOUDER: f32 = 2.0;
 const MOST_SEMITONES: i8 = 24;
 /// The app keeps the sound of a whole drum track in memory, so a song can't be endless.
-const LAST_BAR: u32 = 500;
+pub(crate) const LAST_BAR: u32 = 500;
 
 /// One part of an edit. `from` is the value that the AI saw. If somebody turned the knob
 /// since then, the edit is refused and their value stays.
@@ -335,6 +335,13 @@ pub enum Change {
         /// How far, from -24 to 24. Negative is down, and 12 is an octave.
         semitones: i8,
     },
+    /// Replaces the words of the song, with the places where the lines start.
+    WriteLyrics {
+        /// The `version` that `get_lyrics` showed.
+        from: String,
+        /// All lines from top to bottom, also those that stay the same.
+        lines: Vec<WrittenLyric>,
+    },
     /// Sets the speed of the song. Recordings aren't stretched.
     SetTempo {
         /// The value now.
@@ -471,6 +478,7 @@ impl Change {
             Self::RenameTrack { track, .. } => on("the name", track),
             Self::SetTuning { track, .. } => on("the tuning", track),
             Self::SetSound { track, .. } => on("the sound of the notes", track),
+            Self::WriteLyrics { .. } => "the lyrics".to_owned(),
             Self::SetTempo { .. } => "the tempo".to_owned(),
         }
     }
@@ -679,6 +687,14 @@ impl Draft {
             }
             Change::TransposeNotes { track, bar, bars, semitones } => {
                 self.transpose(track, bar, bars, semitones)?;
+            }
+            Change::WriteLyrics { ref from, ref lines } => {
+                if version_of_lyrics(&self.song.lyrics) != *from {
+                    return Err(Refused::because(
+                        "The lyrics are different now. Look at them with get_lyrics first.",
+                    ));
+                }
+                self.song = self.song.with_lyrics(to_lyrics(lines, bar_start(LAST_BAR))?);
             }
             Change::SetTempo { from, to } => {
                 still("The tempo", self.song.tempo.0, from)?;

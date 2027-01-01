@@ -199,6 +199,24 @@ fn an_ai_measures_every_section_at_once() {
 }
 
 #[test]
+fn an_ai_writes_and_times_the_lyrics() {
+    // arrange
+    let app = App::open();
+    let mut helper = app.helper();
+    let seen: Value = serde_json::from_str(&helper.call("get_lyrics", &json!({})).0).unwrap();
+
+    // act
+    let lines = json!([{"text": "[Chorus]"}, {"text": "leave the light on", "beat": 16.5}]);
+    let write = json!({"change": "write_lyrics", "from": seen["version"], "lines": lines});
+    let (answer, is_error) = helper.call("edit_song", &json!({"changes": [write]}));
+
+    // assert
+    assert!(!is_error, "{answer}");
+    let now: Value = serde_json::from_str(&helper.call("get_lyrics", &json!({})).0).unwrap();
+    assert_eq!(now["lines"], lines);
+}
+
+#[test]
 fn a_refused_edit_is_an_error_that_the_ai_can_read() {
     // arrange
     let app = App::open();
@@ -239,7 +257,7 @@ fn an_older_ai_tool_can_connect_too() {
 
     // assert
     assert!(hello["instructions"].as_str().unwrap().contains("multitrack recorder"));
-    assert_eq!(tools["tools"].as_array().unwrap().len(), 7);
+    assert_eq!(tools["tools"].as_array().unwrap().len(), 8);
 }
 
 #[test]

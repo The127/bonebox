@@ -34,6 +34,7 @@ It can change:
 - bars that play again somewhere else, with their MIDI notes and drum patterns
 - which take plays, and which clips are in the song
 - the sections with their names, and the tempo
+- the lyrics, and where each line starts
 - the MIDI notes, like a new bass line, a second voice or another key
 - the names of tracks, and how their strings are tuned
 
@@ -61,7 +62,7 @@ You do:
 ## Your song and your privacy
 
 bonebox itself sends nothing over the internet and opens no network port. But an AI tool may
-send what it sees to the company that runs it. That's the names, settings and MIDI
+send what it sees to the company that runs it. That's the names, settings, lyrics and MIDI
 notes in your song, and never the recordings.
 
 Any program that runs under your user on this Mac can use the connection while it's allowed.

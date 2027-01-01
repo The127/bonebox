@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 use bonebox_drums::Style;
 use bonebox_engine::{Connection, Engine, MAX_TRACKS, Part, Roll};
 use bonebox_project::{
-    AmpModel, Beats, Drum, Effect, EffectKind, FolderError, Groove, History, Hit, Pattern, Song,
-    Tempo, Track,
+    AmpModel, Beats, Drum, Effect, EffectKind, FolderError, Groove, History, Hit, Lyrics, Pattern,
+    Song, Tempo, Track,
 };
 
 use crate::demo;
@@ -19,10 +19,10 @@ use crate::loudness::MeasuredSection;
 use crate::overview;
 use crate::passes::{Pass, RollMap};
 use crate::player::{self, Player};
-use crate::session::{Session, Slider};
+use crate::session::{Session, Slider, lyric_places, sung_notes};
 use crate::tuner::Tuner;
 use crate::writer::Writer;
-use crate::written::{self, NotesOverview, WrittenNote};
+use crate::written::{self, LyricsOverview, NotesOverview, WrittenNote};
 use crate::{
     Activity, Change, Clock, Command, EffectStatus, ExportWhat, Format, Instrument, KnobStatus,
     Measurement, NotesView, Overview, Refused, SectionMarkerOverview, Settings, SongView, Status,
@@ -40,6 +40,8 @@ pub(crate) const MOST_EFFECTS: usize = 8;
 pub(crate) const MOST_BONESHAKERS: usize = 3;
 /// A whole section, and not so much that an AI waits for minutes.
 const MOST_MEASURED_BARS: u32 = 32;
+/// Notes that start this close together are one chord, in beats.
+const SAME_CHORD: f64 = 0.05;
 /// In bars.
 const MEASURING_RUN_UP: u32 = 2;
 const START_PATIENCE: Duration = Duration::from_millis(500);
@@ -260,6 +262,16 @@ impl<C: Clock> Studio<C> {
                 self.after_song_changed();
                 self.go_on_playing(tempo)
             }
+            Command::SetLyrics { text } => self.set_lyrics(&text),
+            Command::StartLyric { line } => self.start_lyric(line),
+            Command::PutWord { line, word, beat } => {
+                let is_in_song = (0.0..bar_start(edit::LAST_BAR).0).contains(&beat);
+                let too_far = || Refused("This place isn't in the song.".to_owned());
+                let at = is_in_song.then_some(Beats(beat)).ok_or_else(too_far)?;
+                self.put_word(line, word, Some(at))
+            }
+            Command::MoveWord { line, word, notes } => self.move_word(line, word, notes),
+            Command::ReleaseWord { line, word } => self.put_word(line, word, None),
             Command::CloseNote => {
                 self.session.close_note();
                 Ok(())
@@ -1285,6 +1297,58 @@ impl<C: Clock> Studio<C> {
         self.session.change(song).map_err(Refused::because)
     }
 
+    fn set_lyrics(&mut self, text: &str) -> Result<(), Refused> {
+        self.not_while_recording()?;
+        if text.lines().count() > Lyrics::MOST_LINES {
+            return Err(Refused(format!("Lyrics have {} lines at most.", Lyrics::MOST_LINES)));
+        }
+        let lyrics = self.session.song().lyrics.with_text(text);
+        self.change_lyrics(lyrics)
+    }
+
+    fn start_lyric(&mut self, line: usize) -> Result<(), Refused> {
+        let at = self.beat_you_hear().unwrap_or_else(|| bar_start(self.playhead));
+        self.put_word(line, 0, Some(at))
+    }
+
+    fn move_word(&mut self, line: usize, word: usize, notes: i32) -> Result<(), Refused> {
+        let song = self.session.song();
+        let places = lyric_places(song);
+        let place = places.get(line).and_then(|line| line.words.get(word)?.sung);
+        let no_notes = || Refused("This word has no note yet.".to_owned());
+        let (start, _) = place.ok_or_else(no_notes)?;
+        let mut starts: Vec<Beats> = sung_notes(song).iter().map(|note| note.at).collect();
+        starts.sort_by(|a, b| a.0.total_cmp(&b.0));
+        starts.dedup_by(|a, b| a.0 - b.0 < SAME_CHORD);
+        let now = starts.iter().rposition(|at| at.0 <= start.0 + SAME_CHORD).unwrap_or(0);
+        let next = now.checked_add_signed(notes as isize).and_then(|index| starts.get(index));
+        let no_more = || Refused("There is no other note there.".to_owned());
+        let next = *next.ok_or_else(no_more)?;
+        self.put_word(line, word, Some(next))
+    }
+
+    fn put_word(&mut self, line: usize, word: usize, at: Option<Beats>) -> Result<(), Refused> {
+        self.not_while_recording()?;
+        let lyrics = self.session.song().lyrics.with_word_at(line, word, at);
+        self.change_lyrics(lyrics.ok_or_else(|| Refused("Nobody sings this.".to_owned()))?)
+    }
+
+    /// The sound stays the same, so the song just plays on.
+    fn change_lyrics(&mut self, lyrics: Lyrics) -> Result<(), Refused> {
+        if lyrics == self.session.song().lyrics {
+            return Ok(());
+        }
+        let song = self.session.song().with_lyrics(lyrics);
+        self.session.change(song).map_err(Refused::because)
+    }
+
+    /// The words of the song for an AI.
+    #[must_use]
+    pub fn lyrics(&self) -> LyricsOverview {
+        let song = self.session.song();
+        LyricsOverview::of(&song.lyrics, lyric_places(song))
+    }
+
     fn go_to_marker(&mut self, number: u8) -> Result<(), Refused> {
         let mut markers = self.session.song().markers.iter();
         let marker = markers.find(|marker| marker.number == number);
@@ -1311,8 +1375,12 @@ impl<C: Clock> Studio<C> {
     }
 
     fn bar_you_hear(&self) -> Option<u32> {
+        self.beat_you_hear().map(bar_at)
+    }
+
+    fn beat_you_hear(&self) -> Option<Beats> {
         let position = self.position_you_hear()?;
-        Some(bar_at(self.session.song().tempo.to_beats(position, self.sample_rate())))
+        Some(self.session.song().tempo.to_beats(position, self.sample_rate()))
     }
 
     fn set_tuner(&mut self, on: bool) -> Result<(), Refused> {

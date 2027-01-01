@@ -47,6 +47,7 @@ It's plain JSON. This is a short song:
 | `tempo`, `meter` | The speed and the time signature, each from a place on |
 | `media` | Every sound file, by its path in the folder of the song |
 | `sections` | Where the parts of the song start |
+| `lyrics` | The words, line by line. `at` is where a line starts, and `words` has single words that somebody moved. Both are missing until somebody sets them. |
 | `tracks` | The tracks from top to bottom |
 
 `at` and `length` count quarter notes from the start of the song. They are never seconds.

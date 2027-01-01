@@ -204,6 +204,7 @@ impl From<File> for v6::File {
             meter: vec![v6::Meter::four_four()],
             media,
             sections,
+            lyrics: Vec::new(),
             tracks,
             extra: v6::Extra::new(),
         }

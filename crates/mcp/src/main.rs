@@ -121,6 +121,19 @@ impl Helper {
     }
 
     #[tool(
+        description = "Shows the lyrics of the song, line by line with the beat where each line \
+            starts. Headings like \"[Chorus]\" are lines too. Call it before you write or time \
+            lyrics. `version` is what `write_lyrics` needs as `from`. A line without a `beat` is \
+            shown where `guesses` says, which comes from the section with the name of its \
+            heading. Keep the words as the person wrote them, unless they ask for something \
+            else.",
+        annotations(title = "Read the lyrics", read_only_hint = true, open_world_hint = false)
+    )]
+    async fn get_lyrics(&self) -> CallToolResult {
+        self.pass_on(Request::GetLyrics).await
+    }
+
+    #[tool(
         description = "Measures how loud each track and the whole song are in some bars, with \
             all effects and volumes. Use it when somebody asks about the balance, or to check an \
             edit, because you can't hear the song. `lufs` is how loud people hear it, and 3 more \
@@ -241,7 +254,7 @@ impl Helper {
     instructions = "Bonebox is a multitrack recorder for guitar, bass, voice, drums and MIDI. Use \
         these tools when somebody asks about the song that they have open, or wants to change its \
         sound: volume, distortion, amps, effects like reverb, delay, chorus or compressor, drum \
-        patterns, takes, section markers, tempo, or wants \
+        patterns, takes, section markers, lyrics, tempo, or wants \
         new tracks or MIDI notes, like a bass line, a second voice or another key. They work on the song at the same time and hear \
         every edit at once. You can't hear it, so make small changes, say what you did and ask \
         how it sounds. You can't play, record or open songs. If they don't like an edit, they can \

@@ -193,6 +193,48 @@ pub struct SongView {
     pub tracks: Vec<TrackView>,
     /// The places to jump to.
     pub markers: Vec<MarkerView>,
+    /// The words, with headings and empty lines.
+    pub lyrics: Vec<LyricView>,
+}
+
+/// A line of the lyrics.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct LyricView {
+    /// What is in it. A heading comes without its brackets.
+    pub text: String,
+    /// What kind of line it is.
+    pub kind: LyricKind,
+    /// Where it starts, in beats, if anybody can tell.
+    pub beat: Option<f64>,
+    /// Whether nobody set that, so that it's only a guess.
+    pub is_guess: bool,
+    /// Its words, if somebody sings it.
+    pub words: Vec<WordView>,
+}
+
+/// A word of the lyrics.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct WordView {
+    /// The word with its comma and everything.
+    pub text: String,
+    /// Where its first note starts, in beats, if it has notes.
+    pub beat: Option<f64>,
+    /// Where its last note ends.
+    pub end: Option<f64>,
+    /// Whether somebody put it there.
+    pub is_set: bool,
+}
+
+/// What a line of the lyrics is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LyricKind {
+    /// Somebody sings it.
+    Sung,
+    /// The name of a part, like "Chorus".
+    Heading,
+    /// Nothing is in it.
+    Empty,
 }
 
 /// A place in the song to jump to.

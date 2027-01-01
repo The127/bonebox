@@ -39,10 +39,10 @@ pub use overview::{
     TrackOverview,
 };
 pub use status::{
-    Activity, ClipView, Connected, Delay, EffectStatus, ExportStatus, KnobStatus, MarkerView,
-    NoteView, NotesView, SnapshotView, SongView, Status, TakeView, TrackNotesView, TrackStatus,
-    TrackView,
+    Activity, ClipView, Connected, Delay, EffectStatus, ExportStatus, KnobStatus, LyricKind,
+    LyricView, MarkerView, NoteView, NotesView, SnapshotView, SongView, Status, TakeView,
+    TrackNotesView, TrackStatus, TrackView, WordView,
 };
 pub use studio::Studio;
 pub use tuner::{Heard, StringStatus, TunerStatus};
-pub use written::{NotesOverview, WrittenBeat, WrittenNote};
+pub use written::{LyricsOverview, NotesOverview, WrittenBeat, WrittenLyric, WrittenNote};

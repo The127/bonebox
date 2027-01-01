@@ -5,8 +5,9 @@ use std::time::{Duration, Instant, SystemTime};
 
 use bonebox_engine::Part;
 use bonebox_project::{
-    AmpModel, Beats, Clip, Drum, Folder, FolderError, History, Instrument, NewTake, Note,
-    RecordingFile, Settings, Socket, Song, Take, Tempo, Tuning,
+    AmpModel, Beats, Clip, Drum, Folder, FolderError, History, Instrument, LinePlace, LineStart,
+    LyricLine, NewTake, Note, RecordingFile, Settings, Socket, Song, Take, Tempo, Tuning,
+    WordPlace,
 };
 
 use crate::drummer::Drummer;
@@ -15,8 +16,8 @@ use crate::passes::{Pass, best};
 use crate::tuner::NAMES;
 use crate::writer::Written;
 use crate::{
-    ClipView, MarkerView, NoteView, NotesView, SnapshotView, SongView, TakeView, TrackNotesView,
-    TrackView,
+    ClipView, LyricKind, LyricView, MarkerView, NoteView, NotesView, SnapshotView, SongView,
+    TakeView, TrackNotesView, TrackView, WordView,
 };
 
 const PEAKS_PER_SECOND: f64 = 40.0;
@@ -520,7 +521,34 @@ impl Session {
             beat: marker.start.0,
             name: marker.name.clone(),
         });
-        SongView { tracks: tracks.collect(), markers: markers.collect() }
+        SongView {
+            tracks: tracks.collect(),
+            markers: markers.collect(),
+            lyrics: self.view_lyrics(),
+        }
+    }
+
+    fn view_lyrics(&self) -> Vec<LyricView> {
+        let song = self.song();
+        let places = lyric_places(song);
+        let word = |word: WordPlace| WordView {
+            text: word.text,
+            beat: word.sung.map(|(start, _)| start.0),
+            end: word.sung.map(|(_, end)| end.0),
+            is_set: word.is_set,
+        };
+        let view = |(line, LinePlace { start, words }): (&LyricLine, LinePlace)| LyricView {
+            text: line.heading().unwrap_or(&line.text).to_owned(),
+            kind: match line.heading() {
+                Some(_) => LyricKind::Heading,
+                None if line.is_sung() => LyricKind::Sung,
+                None => LyricKind::Empty,
+            },
+            beat: start.map(|start| start.beats().0),
+            is_guess: matches!(start, Some(LineStart::Guess(_))),
+            words: words.into_iter().map(word).collect(),
+        };
+        song.lyrics.lines.iter().zip(places).map(view).collect()
     }
 
     pub(crate) fn view_notes(&self) -> NotesView {
@@ -617,6 +645,17 @@ fn midi_level(amp: AmpModel) -> f32 {
 
 fn name_of(pitch: u8) -> &'static str {
     NAMES[usize::from(pitch % 12)]
+}
+
+/// The notes that the lyrics are sung on, from the first voice that has some.
+pub(crate) fn sung_notes(song: &Song) -> &[Note] {
+    let mut voices = song.tracks.iter().filter(|track| track.instrument == Instrument::Voice);
+    voices.find(|track| !track.notes.is_empty()).map_or(&[], |track| &track.notes)
+}
+
+/// Where the lyrics are in the song.
+pub(crate) fn lyric_places(song: &Song) -> Vec<LinePlace> {
+    song.lyrics.places(&song.markers, sung_notes(song), end_of_song(song))
 }
 
 /// Where the last recording, groove or note ends.
