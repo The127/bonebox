@@ -991,7 +991,10 @@ package final class AppModel {
             }
             // The button only shows whole seconds.
             steady.capturableSeconds = current.capturableSeconds?.rounded(.down)
-            if let song = status?.song, song != current.song { endTapping() }
+            if let song = status?.song, song != current.song {
+                endTapping()
+                follows = true
+            }
             if steady != status { status = steady }
             if track?.id != lyricsTrack { pianoRoll.trackChanged() }
             if isNewSong || track?.id != lyricsTrack {
