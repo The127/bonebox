@@ -17,6 +17,8 @@ One hand is free, and only for a second.
 7. What takes something away is in the "⋯" menu, and you can always undo it.
 8. A list that goes on never ends at the edge of a row. Cut the last row in half, and put a
    shadow where there is more, because macOS hides the scroll bar.
+9. The window speaks. The pointer, the buttons and the empty places show what you can do there,
+   in words if a picture isn't clear. Nobody has to know a key to find something.
 
 If somebody has to read these docs to use a feature, the feature isn't done.
 

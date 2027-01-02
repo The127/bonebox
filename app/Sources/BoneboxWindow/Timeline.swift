@@ -566,12 +566,16 @@ private struct FirstSteps: View {
             }
             .font(.look(.body))
             .foregroundStyle(Look.soft)
-            if model.isFirstStart {
-                Button("Open demo song") { model.openDemoSong() }
-                    .buttonStyle(BigButton())
-                    .padding(.top, 14)
-                    .help("A short song that shows the effects, sections and tabs")
+            HStack(spacing: 10) {
+                Button("Write MIDI notes") { model.writeNotes() }
+                    .help("Opens the piano roll of a keys track, where you click to add notes")
+                if model.isFirstStart {
+                    Button("Open demo song") { model.openDemoSong() }
+                        .help("A short song that shows the effects, sections and tabs")
+                }
             }
+            .buttonStyle(BigButton())
+            .padding(.top, 14)
         }
     }
 

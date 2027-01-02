@@ -19,11 +19,15 @@ final class PianoRollDesk {
     var pointsPerBeat = 90.0
     private var selection: Set<RollNote.Spot> = []
     private var drag: Drag?
-    /// The track of the note in the background that is below the pointer.
-    var pointedTrack: Status.Track?
+    /// What is below the pointer. The line at the bottom says what you can do with it.
+    private(set) var pointed = Pointed.nothing
+    /// Whether a drag on empty space selects notes, and doesn't add one. Shift does the same.
+    var selects = false
+    private var copied: [RollNote] = []
+    /// Where the view has to go, because something new may be out of sight.
+    @ObservationIgnored var beatToShow: Double?
 
     @ObservationIgnored private unowned let model: AppModel
-    @ObservationIgnored private var copied: [RollNote] = []
     /// A new note gets the length and the velocity of the last one that you touched.
     @ObservationIgnored private var lastLength = 1.0
     @ObservationIgnored private var lastStrength = 0.8
@@ -36,6 +40,16 @@ final class PianoRollDesk {
     private static let shortest = 0.05
     /// How far an arrow key moves a note without a grid, in beats.
     private static let smallStep = 1.0 / 32
+
+    /// Each of these has a pointer and a sentence of its own.
+    enum Pointed: Equatable {
+        case nothing
+        /// Empty space, where a click adds a note or draws a frame.
+        case space, frame
+        case note, noteToCopy, noteToToggle, noteEnd
+        case other(track: Int, name: String)
+        case velocity, bars, piano
+    }
 
     private struct Drag {
         /// The notes as they are in the song. Without any, the drag adds new ones.
@@ -83,18 +97,39 @@ final class PianoRollDesk {
 
     var isDragging: Bool { drag != nil }
 
-    /// Says what you have, or what you can do.
-    var hint: String {
-        if let pointedTrack {
-            return "\(pointedTrack.name): double right-click to edit its notes"
-        }
+    var canCopy: Bool { !selected.isEmpty }
+    var canPaste: Bool { !copied.isEmpty }
+
+    /// What you have selected.
+    var summary: String? {
         let notes = selected
         if let note = notes.first, notes.count == 1 {
-            return "\(note.name)   Bar \(note.place)   Velocity \(note.velocity)"
+            return "\(note.name), bar \(note.place), velocity \(note.velocity)"
         }
-        if notes.count > 1 { return "\(notes.count) notes selected" }
-        return
-            "Click to add a note. Drag a note to move it, and its right edge to change its length."
+        return notes.isEmpty ? nil : "\(notes.count) notes"
+    }
+
+    /// What you can do where you point.
+    var hint: String {
+        switch pointed {
+        case .nothing: selects ? "Drag a frame around notes" : "Click in the grid to add a note"
+        case .space where selected.count > 1: "Click to end the selection"
+        case .space: "Click to add a note, and drag to make it longer"
+        case .frame: "Drag a frame around the notes that you want"
+        case .note: "Drag to move, right-click for more"
+        case .noteToCopy: "Drag to copy"
+        case .noteToToggle: "Click to add it to the selection, or to take it out"
+        case .noteEnd: "Drag to change the length"
+        case .other(_, let name): "\(name): double right-click to edit its notes"
+        case .velocity: "Drag up or down to change the velocity"
+        case .bars: "Click to move the playhead here"
+        case .piano: "Click to hear a note"
+        }
+    }
+
+    /// Only a real change, because the line at the bottom is drawn again each time.
+    func point(at new: Pointed) {
+        if pointed != new { pointed = new }
     }
 
     // Selecting.
@@ -116,19 +151,23 @@ final class PianoRollDesk {
             hear(nil)
             return true
         }
-        guard !selected.isEmpty else { return false }
-        selection = []
-        return true
+        if !selected.isEmpty {
+            selection = []
+            return true
+        }
+        defer { selects = false }
+        return selects
     }
 
     private func leave() {
         trackChanged()
+        selects = false
         hear(nil)
     }
 
     /// What you selected belongs to the track before.
     func trackChanged() {
-        (drag, selection, pointedTrack) = (nil, [], nil)
+        (drag, selection, pointed) = (nil, [], .nothing)
     }
 
     // The other tracks.
@@ -342,6 +381,12 @@ final class PianoRollDesk {
         add(copied, later: Double(bar * 4) - (first / 4).rounded(.down) * 4)
     }
 
+    /// Puts the first of the notes where a click would add one.
+    func paste(at beat: Double) {
+        guard let first = copied.map(\.beat).min() else { return }
+        add(copied, later: newNote(at: beat, pitch: 60).beat - first)
+    }
+
     /// Repeats the notes right behind them, in whole beats or whole bars.
     func duplicate() {
         let notes = selected
@@ -354,6 +399,7 @@ final class PianoRollDesk {
     }
 
     private func add(_ notes: [RollNote], later beats: Double) {
+        beatToShow = notes.map(\.beat).min().map { $0 + beats }
         change(
             [],
             to: notes.map {

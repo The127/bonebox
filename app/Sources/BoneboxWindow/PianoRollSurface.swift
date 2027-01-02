@@ -17,7 +17,7 @@ struct PianoRollSurface: NSViewRepresentable {
         _ = (model.beat, model.activity, model.follows, model.song.markers)
         _ = (model.status?.loopBars, model.status?.playheadBar, model.status?.activeTrack)
         _ = (desk.notes, desk.selected, desk.grid, desk.showsOtherTracks, desk.pointsPerBeat)
-        _ = desk.pointedTrack
+        _ = (desk.pointed, desk.selects)
         view.refresh()
     }
 }
@@ -43,6 +43,9 @@ final class PianoRollSurfaceView: NSView {
         model: model, movesTimeline: true, startsAtPlayhead: false
     ) { [unowned self] in desk.pointsPerBeat }
     private var scrollWatcher: (any NSObjectProtocol)?
+    private var modifierWatcher: Any?
+    /// The keys that are held, because they change what a drag does.
+    private(set) var modifiers: NSEvent.ModifierFlags = []
     private var shownTrack: Int?
     /// The row below the pointer.
     var pointedPitch: Int? {
@@ -73,6 +76,25 @@ final class PianoRollSurfaceView: NSView {
 
     isolated deinit {
         if let scrollWatcher { NotificationCenter.default.removeObserver(scrollWatcher) }
+        if let modifierWatcher { NSEvent.removeMonitor(modifierWatcher) }
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let modifierWatcher { NSEvent.removeMonitor(modifierWatcher) }
+        modifierWatcher = nil
+        guard window != nil else { return }
+        modifierWatcher = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) {
+            [weak self] event in
+            MainActor.assumeIsolated { self?.modifiersChanged(event) }
+            return event
+        }
+    }
+
+    /// The pointer changes with the key, also while the mouse rests.
+    func modifiersChanged(_ event: NSEvent) {
+        modifiers = event.modifierFlags
+        notes.modifiersChanged()
     }
 
     override var isFlipped: Bool { true }
@@ -113,6 +135,12 @@ final class PianoRollSurfaceView: NSView {
             // Going to another track keeps the bars that you see.
             if shownTrack == nil { goToNotes() } else { showRows() }
             shownTrack = model.track?.id
+        }
+        if let beat = desk.beatToShow {
+            desk.beatToShow = nil
+            if x(of: beat) < visible.minX || x(of: beat) > visible.maxX - 40 {
+                scroll(to: CGPoint(x: x(of: beat) - visible.width * 0.3, y: visible.minY))
+            }
         }
         // Also if nothing scrolled, because the scroll view tells nobody that it has a new size.
         followScroller()
@@ -268,6 +296,26 @@ private class RollArea: NSView {
         self.surface = surface
         super.init(frame: .zero)
         clipsToBounds = true
+        addTrackingArea(
+            NSTrackingArea(
+                rect: .zero,
+                options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                owner: self))
+    }
+
+    /// What the pointer is on here, and how it looks.
+    var pointed: (PianoRollDesk.Pointed, NSCursor) { (.nothing, .arrow) }
+
+    override func mouseMoved(with event: NSEvent) {
+        let (place, cursor) = pointed
+        desk.point(at: place)
+        cursor.set()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        surface.pointedPitch = nil
+        desk.point(at: .nothing)
+        NSCursor.arrow.set()
     }
 
     @available(*, unavailable)
@@ -310,17 +358,14 @@ private final class RollNotesView: RollArea {
     private var clicked: RollNote?
     private var selectionFrame: CGRect?
     private var pointer: CGPoint?
+    /// Where the menu was opened, in beats.
+    private var pastePlace = 0.0
 
     /// How far the pointer has to move before it's a drag, in points.
     private static let slop = 3.0
 
     override init(surface: PianoRollSurfaceView) {
         super.init(surface: surface)
-        addTrackingArea(
-            NSTrackingArea(
-                rect: .zero,
-                options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
-                owner: self))
         setAccessibilityElement(true)
         setAccessibilityRole(.layoutArea)
         setAccessibilityLabel("Piano roll")
@@ -355,25 +400,44 @@ private final class RollNotesView: RollArea {
 
     private func snaps(_ event: NSEvent) -> Bool { !event.modifierFlags.contains(.command) }
 
-    override func mouseMoved(with event: NSEvent) { point(at: point(of: event)) }
+    override func mouseMoved(with event: NSEvent) {
+        pointer = point(of: event)
+        showPointer()
+    }
 
     override func mouseExited(with event: NSEvent) {
         pointer = nil
-        surface.pointedPitch = nil
-        desk.pointedTrack = nil
-        NSCursor.arrow.set()
+        super.mouseExited(with: event)
         needsDisplay = true
     }
 
-    private func point(at point: CGPoint) {
-        pointer = point
-        surface.pointedPitch = surface.pitch(at: point.y)
-        let track = otherNote(at: point)?.track
-        // Only a real change, because the line at the bottom reads it.
-        if desk.pointedTrack?.id != track?.id { desk.pointedTrack = track }
-        let isAtEnd = note(at: point).map { self.isAtEnd(point, of: $0) } ?? false
-        (isAtEnd ? NSCursor.resizeLeftRight : NSCursor.arrow).set()
+    func modifiersChanged() {
+        if pointer != nil { showPointer() }
+    }
+
+    private func showPointer() {
+        guard let pointer else { return }
+        surface.pointedPitch = surface.pitch(at: pointer.y)
+        let (place, cursor) = pointed
+        desk.point(at: place)
+        cursor.set()
         needsDisplay = true
+    }
+
+    override var pointed: (PianoRollDesk.Pointed, NSCursor) {
+        guard let pointer else { return (.nothing, .arrow) }
+        let isShifted = surface.modifiers.contains(.shift)
+        if let note = note(at: pointer) {
+            if isShifted { return (.noteToToggle, .pointingHand) }
+            if isAtEnd(pointer, of: note) { return (.noteEnd, .resizeLeftRight) }
+            let copies = surface.modifiers.contains(.option)
+            return copies ? (.noteToCopy, .dragCopy) : (.note, .openHand)
+        }
+        if isShifted || desk.selects { return (.frame, .crosshair) }
+        if let (_, track) = otherNote(at: pointer) {
+            return (.other(track: track.id, name: track.name), .arrow)
+        }
+        return (.space, .arrow)
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -382,7 +446,8 @@ private final class RollNotesView: RollArea {
         (hasMoved, clicked) = (false, nil)
         let isShifted = event.modifierFlags.contains(.shift)
         guard let note = note(at: start) else {
-            if isShifted {
+            if isShifted || desk.selects {
+                if !isShifted { desk.select([], andKeep: []) }
                 action = .select(from: start, kept: desk.selected)
             } else if desk.selected.count > 1 {
                 // Nobody wants to lose a big selection and get a note for it.
@@ -406,6 +471,7 @@ private final class RollNotesView: RollArea {
             desk.startResizing(note)
         } else {
             action = .move
+            if !event.modifierFlags.contains(.option) { NSCursor.closedHand.set() }
             desk.startMoving(note, copies: event.modifierFlags.contains(.option))
         }
     }
@@ -449,7 +515,8 @@ private final class RollNotesView: RollArea {
         case .select, .nothing: break
         }
         (action, selectionFrame) = (.nothing, nil)
-        point(at: point(of: event))
+        pointer = point(of: event)
+        showPointer()
     }
 
     override func rightMouseDown(with event: NSEvent) {
@@ -461,18 +528,30 @@ private final class RollNotesView: RollArea {
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
-        guard let note = note(at: point(of: event)) else { return nil }
-        if !desk.isSelected(note) { desk.select(note) }
+        let point = point(of: event)
+        // A menu would take the second click of a double right-click.
+        guard otherNote(at: point) == nil else { return nil }
+        var items = [("Select All", #selector(selectAllNotes))]
+        if let note = note(at: point) {
+            if !desk.isSelected(note) { desk.select(note) }
+            items = [
+                ("Copy", #selector(copyNotes)), ("Duplicate", #selector(duplicateNotes)),
+                ("Quantize", #selector(quantizeNotes)), ("Delete", #selector(removeNotes)),
+            ]
+        } else if desk.canPaste {
+            pastePlace = surface.beat(at: point.x)
+            items.insert(("Paste Here", #selector(pasteNotes)), at: 0)
+        }
         let menu = NSMenu()
-        for (title, action) in [
-            ("Delete", #selector(removeNotes)), ("Duplicate", #selector(duplicateNotes)),
-            ("Quantize", #selector(quantizeNotes)),
-        ] {
+        for (title, action) in items {
             menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
         }
         return menu
     }
 
+    @objc private func selectAllNotes() { desk.selectAll() }
+    @objc private func copyNotes() { desk.copy() }
+    @objc private func pasteNotes() { desk.paste(at: pastePlace) }
     @objc private func removeNotes() { desk.remove() }
     @objc private func duplicateNotes() { desk.duplicate() }
     @objc private func quantizeNotes() { desk.quantize(strength: 1) }
@@ -489,7 +568,8 @@ private final class RollNotesView: RollArea {
         drawRows()
         drawLines()
         for (track, notes) in desk.otherNotes {
-            let presence = track.id == desk.pointedTrack?.id ? 0.5 : 0.22
+            let isPointedAt = desk.pointed == .other(track: track.id, name: track.name)
+            let presence = isPointedAt ? 0.5 : 0.22
             NSColor(Look.color(of: track.instrument)).withAlphaComponent(presence).setFill()
             for note in notes {
                 let frame = surface.frame(of: note)
@@ -546,7 +626,9 @@ private final class RollNotesView: RollArea {
 
     /// Shows where a click would put a note.
     private func drawNewNote() {
-        guard let pointer, desk.selected.count < 2, note(at: pointer) == nil else { return }
+        guard let pointer, desk.selected.count < 2, pointed.0 != .frame,
+            note(at: pointer) == nil
+        else { return }
         let note = desk.newNote(
             at: surface.beat(at: pointer.x), pitch: surface.pitch(at: pointer.y))
         color.withAlphaComponent(0.16).setFill()
@@ -587,6 +669,13 @@ private final class RollKeysView: RollArea {
         // A piano looks the same in both themes.
         appearance = NSAppearance(named: .darkAqua)
         setAccessibilityLabel("Piano")
+    }
+
+    override var pointed: (PianoRollDesk.Pointed, NSCursor) { (.piano, .pointingHand) }
+
+    override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        surface.pointedPitch = pitch(of: event)
     }
 
     private func pitch(of event: NSEvent) -> Int {
@@ -641,6 +730,8 @@ private final class RollKeysView: RollArea {
 
 /// The bar numbers. A click moves the playhead.
 private final class RollRulerView: RollArea {
+    override var pointed: (PianoRollDesk.Pointed, NSCursor) { (.bars, .pointingHand) }
+
     override func mouseDown(with event: NSEvent) {
         let beat = surface.beat(at: point(of: event).x + surface.visible.minX)
         model.send(.setPlayhead(bar: Int(max(beat, 0) / 4)))
@@ -694,6 +785,8 @@ private final class RollVelocityView: RollArea {
 
     private static let margin = 10.0
     private static let reach = 6.0
+
+    override var pointed: (PianoRollDesk.Pointed, NSCursor) { (.velocity, .resizeUpDown) }
 
     private var space: Double { bounds.height - 2 * Self.margin }
     private var left: Double { surface.visible.minX - PianoRollSurfaceView.keysWidth }

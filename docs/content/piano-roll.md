@@ -6,8 +6,11 @@ again. In the piano roll you can change every single note.
 ![The piano roll with the notes of a guitar](images/piano-roll.png#only-dark)
 ![The piano roll with the notes of a guitar](images/light/piano-roll.png#only-light)
 
-Choose a track and press ++e++, or double-click its notes in the timeline. It works for every
+Double-click the notes of a track in the timeline, or choose the track and press ++e++. In an
+empty song, click "Write MIDI notes" in the middle. It works for every
 track except drums, which have [patterns](drums.md). ++esc++ brings you back.
+
+The line at the bottom always says what you can do where you point.
 
 ## Change notes
 
@@ -21,9 +24,13 @@ Every drag is one step for ++cmd+z++.
 
 ## Change several notes at once
 
-Hold ++shift++ and drag a frame around the notes, or click them one by one with ++shift++. Then
-drag one of them, and the others come along. ++cmd+d++ repeats them right behind, and
-++cmd+c++ and ++cmd+v++ copy them to the bar of the playhead.
+Click "Select" and drag a frame around the notes, or hold ++shift++ and drag without the button.
+++shift++ and a click adds a single note to them or takes it out. Then drag one of them, and the
+others come along.
+
+To copy them, click "Copy", click the number of the bar where they should go, and click "Paste".
+++cmd+c++ and ++cmd+v++ do the same. For an exact place, right-click it and choose "Paste Here".
+You can also go to another track before you paste. ++cmd+d++ repeats the notes right behind.
 
 A click next to several selected notes only lets them go, and adds nothing.
 

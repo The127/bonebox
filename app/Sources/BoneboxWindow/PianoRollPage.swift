@@ -22,6 +22,9 @@ struct PianoRollPage: View {
                 .padding(.horizontal, 20)
                 .padding(.bottom, 8)
             PianoRollSurface(model: model)
+                .overlay {
+                    if desk.notes.isEmpty { FirstNote().allowsHitTesting(false) }
+                }
                 .overlay(alignment: .bottom) {
                     if !model.follows {
                         FollowButton(model: model)
@@ -29,6 +32,9 @@ struct PianoRollPage: View {
                     }
                 }
             HStack(spacing: 18) {
+                if let summary = desk.summary {
+                    Text(summary).foregroundStyle(Look.ink).monospacedDigit()
+                }
                 Text(desk.hint)
                 Spacer()
                 if !desk.selected.isEmpty {
@@ -85,6 +91,21 @@ struct PianoRollPage: View {
             .help(
                 "Moves the selected notes to the grid, or all if none is selected (Q). "
                     + "With less than 100 % they keep some of their feel.")
+            Button("Select") { desk.selects.toggle() }
+                .buttonStyle(BigButton(desk.selects ? .filled : .normal, height: .medium))
+                .fixedSize()
+                .help("Drag a frame around notes to select them. Shift and drag does the same.")
+                .accessibilityAddTraits(desk.selects ? .isSelected : [])
+            Button("Copy") { desk.copy() }
+                .buttonStyle(BigButton(height: .medium))
+                .fixedSize()
+                .disabled(!desk.canCopy)
+                .help("Copies the selected notes (⌘C)")
+            Button("Paste") { desk.paste() }
+                .buttonStyle(BigButton(height: .medium))
+                .fixedSize()
+                .disabled(!desk.canPaste)
+                .help("Puts the copied notes into the bar of the playhead (⌘V)")
             Spacer()
             Toggle("Other tracks", isOn: $desk.showsOtherTracks)
                 .toggleStyle(.switch)
@@ -93,5 +114,18 @@ struct PianoRollPage: View {
                 .help("Shows the notes of the other tracks in the background")
         }
         .font(.look(.body))
+    }
+}
+
+/// Says how to start, until there is a note.
+private struct FirstNote: View {
+    var body: some View {
+        VStack(spacing: 10) {
+            Text("Click to add your first note").font(.look(.readout))
+            Text("Drag to make it longer. Higher rows are higher notes.")
+                .font(.look(.body)).foregroundStyle(Look.soft)
+        }
+        .padding(.leading, PianoRollSurfaceView.keysWidth)
+        .padding(.bottom, PianoRollSurfaceView.laneHeight)
     }
 }

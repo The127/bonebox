@@ -572,9 +572,22 @@ package final class AppModel {
         pianoRoll.isOpen = !isOpen
     }
 
-    /// Opens the notes of a track, if it has some.
+    /// Starts with notes in an empty song. It needs something that plays them.
+    func writeNotes() {
+        if track?.instrument != .keys {
+            if let keys = players.first(where: { $0.instrument == .keys }) {
+                select(track: keys.id)
+            } else {
+                add(.keys)
+            }
+        }
+        pianoRoll.isOpen = canEditNotes
+    }
+
+    /// Opens the notes of a track. One that only has recordings stays as it is.
     func editNotes(on track: Status.Track) {
-        guard track.hasNotes, track.instrument != .drums else { return }
+        let isEmpty = song.tracks.first { $0.id == track.id }?.clips.isEmpty ?? true
+        guard track.hasNotes || isEmpty, track.instrument != .drums else { return }
         select(track: track.id)
         pianoRoll.isOpen = true
     }
