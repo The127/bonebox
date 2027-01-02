@@ -715,7 +715,15 @@ package final class AppModel {
         showsTempo = true
     }
 
+    /// What is in the text field. Typing counts more than what was tapped before.
+    func typeTempo(_ text: String) {
+        guard text != typedTempo else { return }
+        endTapping()
+        typedTempo = text
+    }
+
     func useTypedTempo() {
+        endTapping()
         // Germans type a comma.
         let typed = typedTempo.replacingOccurrences(of: ",", with: ".")
         if let tempo = Double(typed.trimmingCharacters(in: .whitespaces)) {
@@ -724,7 +732,20 @@ package final class AppModel {
         showsTempo = false
     }
 
-    func setTempo(_ tempo: Double) {
+    /// Goes on from the tapped tempo, also if the song doesn't have it yet.
+    func nudgeTempo(by beatsPerMinute: Double) {
+        let tempo = taps.beatsPerMinute ?? status?.tempo ?? 120
+        endTapping()
+        setTempo(tempo + beatsPerMinute)
+    }
+
+    /// Without this, the tapped tempo would come a moment later and replace a newer one.
+    private func endTapping() {
+        tapping?.cancel()
+        taps = TapTempo()
+    }
+
+    private func setTempo(_ tempo: Double) {
         send(.setTempo(min(max(tempo, 40), 240)))
         showTempo(status?.tempo ?? tempo)
     }
@@ -957,6 +978,7 @@ package final class AppModel {
             }
             // The button only shows whole seconds.
             steady.capturableSeconds = current.capturableSeconds?.rounded(.down)
+            if let song = status?.song, song != current.song { endTapping() }
             if steady != status { status = steady }
             if track?.id != lyricsTrack { pianoRoll.trackChanged() }
             if isNewSong || track?.id != lyricsTrack {

@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Sets the speed: type it, tap it, or nudge it.
 struct TempoPopover: View {
-    @Bindable var model: AppModel
+    let model: AppModel
     @FocusState private var isTyping: Bool
 
     private var tempo: Double { model.status?.tempo ?? 120 }
@@ -11,19 +11,22 @@ struct TempoPopover: View {
     var body: some View {
         PopoverFrame(width: 380) {
             HStack(spacing: 10) {
-                TextField("Tempo", text: $model.typedTempo)
-                    .textFieldStyle(.plain)
-                    .font(.stage(40))
-                    .monospacedDigit()
-                    .multilineTextAlignment(.center)
-                    .focused($isTyping)
-                    .frame(width: 120, height: 60)
-                    .background(Look.ground, in: .rect(cornerRadius: Look.Radius.large))
-                    .onSubmit { model.useTypedTempo() }
+                TextField(
+                    "Tempo",
+                    text: Binding(get: { model.typedTempo }, set: { model.typeTempo($0) })
+                )
+                .textFieldStyle(.plain)
+                .font(.stage(40))
+                .monospacedDigit()
+                .multilineTextAlignment(.center)
+                .focused($isTyping)
+                .frame(width: 120, height: 60)
+                .background(Look.ground, in: .rect(cornerRadius: Look.Radius.large))
+                .onSubmit { model.useTypedTempo() }
                 Text("BPM").foregroundStyle(Look.soft)
                 Spacer(minLength: 20)
-                Button("−") { model.setTempo(tempo - 1) }.accessibilityLabel("Slower")
-                Button("+") { model.setTempo(tempo + 1) }.accessibilityLabel("Faster")
+                Button("−") { model.nudgeTempo(by: -1) }.accessibilityLabel("Slower")
+                Button("+") { model.nudgeTempo(by: 1) }.accessibilityLabel("Faster")
             }
             Button {
                 model.tapTempo()
