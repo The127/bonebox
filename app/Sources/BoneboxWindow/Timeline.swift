@@ -62,7 +62,7 @@ struct Timeline: View {
         }
         .frame(minHeight: 200)
         .overlay(alignment: .bottom) {
-            if !model.follows {
+            if model.offersToFollow {
                 FollowButton(model: model)
                     .padding(.bottom, 12)
                     .padding(.leading, Self.headerWidth)

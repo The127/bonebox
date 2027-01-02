@@ -478,6 +478,9 @@ package final class AppModel {
 
     // Following the song.
 
+    /// While nothing plays, there is nothing to follow.
+    var offersToFollow: Bool { !follows && activity != .stopped }
+
     func followAgain() {
         follows = true
     }

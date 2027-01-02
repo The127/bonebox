@@ -22,7 +22,7 @@ struct LyricsReader: View {
             .contentShape(.rect)
             .overlay(alignment: .bottomLeading) { Break(model: model, lyrics: lyrics) }
             .overlay(alignment: .bottom) {
-                if !model.follows, model.activity != .stopped {
+                if model.offersToFollow {
                     FollowButton(model: model).padding(.bottom, 12)
                 }
             }

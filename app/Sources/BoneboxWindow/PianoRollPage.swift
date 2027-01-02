@@ -26,7 +26,7 @@ struct PianoRollPage: View {
                     if desk.notes.isEmpty { FirstNote().allowsHitTesting(false) }
                 }
                 .overlay(alignment: .bottom) {
-                    if !model.follows {
+                    if model.offersToFollow {
                         FollowButton(model: model)
                             .padding(.bottom, PianoRollSurfaceView.laneHeight + 12)
                     }
