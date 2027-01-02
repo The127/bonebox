@@ -52,8 +52,8 @@ hear the song, so tell it how a change sounds. It can't play, record or open ano
 
 You do:
 
-- The window tells you what changed. ++cmd+z++ takes back the whole edit, also if it had many
-  changes.
+- A message at the bottom tells you what changed. ++cmd+z++ takes back the whole edit, also if it
+  had many changes.
 - If you turn a knob while the AI tool is thinking, your value stays.
 - While you record, it can't change anything.
 - One edit can turn up the volume or the distortion by 2 at most, so that nothing gets loud

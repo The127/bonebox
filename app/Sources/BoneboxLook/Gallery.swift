@@ -10,6 +10,9 @@ package struct Gallery: View {
                 Button("Connect") {}.buttonStyle(BigButton(.filled))
             }
             VStack(alignment: .leading, spacing: 26) {
+                row("Toast") {
+                    Toast("Something changed while you work", key: "⌘Z", action: "takes it back")
+                }
                 row("BigButton") {
                     Button("normal") {}.buttonStyle(BigButton())
                     Button("filled") {}.buttonStyle(BigButton(.filled))

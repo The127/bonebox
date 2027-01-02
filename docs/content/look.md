@@ -44,6 +44,7 @@ use it.
 | `TabButton` | The parts of a panel |
 | `NamedSlider` | A value from 0 to 10 |
 | `Notice` | A problem, or something that is done |
+| `Toast` | Something that happened by itself while you work. It moves nothing and takes no clicks. |
 | `PopoverFrame` | The inside of every popover |
 | `KeyHint` | A key in a text. A button shows its key in its help text instead. |
 | `Flow` | Buttons that need more than one line |

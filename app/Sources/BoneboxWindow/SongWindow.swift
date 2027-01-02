@@ -17,11 +17,6 @@ package struct SongWindow: View {
                     Button("OK") { model.send(.closeNote) }.buttonStyle(BigButton(height: .medium))
                 }
             }
-            if let edit = model.status?.aiEdit, !model.isRecording {
-                Notice(edit, kind: .good) {
-                    Button("Undo") { model.send(.undo) }.buttonStyle(BigButton(height: .medium))
-                }
-            }
             if let export = model.status?.export, !model.isRecording {
                 ExportNotice(model: model, export: export)
             }
@@ -41,6 +36,16 @@ package struct SongWindow: View {
                 }
             }
         }
+        .overlay(alignment: .bottom) {
+            if let edit = model.status?.aiEdit, !model.isRecording {
+                Toast(edit, key: "⌘Z", action: "takes it back")
+                    .frame(maxWidth: 760)
+                    // Above the line of the piano roll that says what you can do.
+                    .padding(.bottom, 44)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: model.status?.aiEdit)
         .foregroundStyle(Look.ink)
         .background(Look.ground)
         .ignoresSafeArea()

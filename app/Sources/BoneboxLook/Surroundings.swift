@@ -32,6 +32,42 @@ package struct Notice<Action: View>: View {
     }
 }
 
+/// A short message about something that happened while you work. It floats over the window, so
+/// that nothing moves below your pointer, and clicks go through it. It can't have a button.
+package struct Toast: View {
+    private let text: String
+    private let key: String
+    private let action: String
+
+    /// The key and what it does are for going back or going on, like "⌘Z" and "takes it back".
+    package init(_ text: String, key: String, action: String) {
+        (self.text, self.key, self.action) = (text, key, action)
+    }
+
+    package var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "checkmark.circle.fill").foregroundStyle(Look.good)
+            Text(text).lineLimit(2)
+            HStack(spacing: 6) {
+                KeyHint(key)
+                Text(action)
+            }
+            .foregroundStyle(Look.soft)
+            .fixedSize()
+        }
+        .font(.look(.body))
+        .foregroundStyle(Look.ink)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(Look.raised, in: .rect(cornerRadius: Look.Radius.large))
+        .overlay {
+            RoundedRectangle(cornerRadius: Look.Radius.large).strokeBorder(Look.line)
+        }
+        .shadow(radius: 8)
+        .allowsHitTesting(false)
+    }
+}
+
 /// The bar behind a notice.
 package struct NoticeBar: ViewModifier {
     package init() {}
