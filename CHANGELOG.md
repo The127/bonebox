@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.5.0](https://github.com/The127/bonebox/compare/v0.4.0...v0.5.0) (2027-01-02)
+
+
+### Features
+
+* **app:** a piano roll, where you add, move and change single midi notes ([a7ad0a6](https://github.com/The127/bonebox/commit/a7ad0a6ba962f620bb8c279ea31212ad9d0fd64f))
+* **app:** go to another track in the piano roll, with its button or a double right-click on its notes ([ea3edbc](https://github.com/The127/bonebox/commit/ea3edbcbd17d1d61b9bb08e344b585a118ec6b1e))
+* **app:** paste goes on right behind the copied notes, and split turns quarter notes into 8th notes ([b6d9226](https://github.com/The127/bonebox/commit/b6d9226f640bcc17280641ea3596ad171e088e6f))
+* **app:** the piano roll shows and says what you can do, with buttons to select, copy and paste notes ([05e47c0](https://github.com/The127/bonebox/commit/05e47c08193cf5523a4249610940069f25e6a415))
+* **studio:** single notes can be added, moved, changed and quantized ([0ba28d1](https://github.com/The127/bonebox/commit/0ba28d1cfb82eec50eb7999d4a7da5e0dfdd99e2))
+
+
+### Bug Fixes
+
+* **app:** another song follows the playhead again, also if you scrolled away in the last one ([b591eac](https://github.com/The127/bonebox/commit/b591eac29196448665cb020d8e24976dbe249f2a))
+* **app:** the button to follow the playhead goes away when the song ends ([e2fb1d2](https://github.com/The127/bonebox/commit/e2fb1d29e068cdf8c8570cd6af87d95cc7746254))
+* **app:** the message about an ai edit floats at the bottom, so nothing moves below your mouse ([da687c4](https://github.com/The127/bonebox/commit/da687c4f8830d22ce09859f24418c34aa2080979))
+* **app:** the tapped tempo no longer replaces what you set with plus and minus, or type, right after it ([e52e144](https://github.com/The127/bonebox/commit/e52e144ae85cf087c6474fbcbc5eb51e50f5d111))
+
 ## [0.4.0](https://github.com/The127/bonebox/compare/v0.3.0...v0.4.0) (2027-01-01)
 
 
