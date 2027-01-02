@@ -19,6 +19,8 @@ final class PianoRollDesk {
     var pointsPerBeat = 90.0
     private var selection: Set<RollNote.Spot> = []
     private var drag: Drag?
+    /// The track of the note in the background that is below the pointer.
+    var pointedTrack: Status.Track?
 
     @ObservationIgnored private unowned let model: AppModel
     @ObservationIgnored private var copied: [RollNote] = []
@@ -72,20 +74,20 @@ final class PianoRollDesk {
     func isSelected(_ note: RollNote) -> Bool { selection.contains(note.spot) }
 
     /// The notes that lie behind the ones you edit.
-    var otherNotes: [(instrument: Instrument, notes: [Notes.Note])] {
+    var otherNotes: [(track: Status.Track, notes: [RollNote])] {
         guard showsOtherTracks, let status = model.status else { return [] }
         return status.tracks.filter { $0.id != status.activeTrack }.compactMap { track in
-            model.notes(of: track).map { (track.instrument, $0.notes) }
+            model.notes(of: track).map { (track, $0.notes.map(RollNote.init)) }
         }
     }
-
-    /// The tracks that can have notes.
-    var tracks: [Status.Track] { model.status?.tracks.filter { $0.instrument != .drums } ?? [] }
 
     var isDragging: Bool { drag != nil }
 
     /// Says what you have, or what you can do.
     var hint: String {
+        if let pointedTrack {
+            return "\(pointedTrack.name): double right-click to edit its notes"
+        }
         let notes = selected
         if let note = notes.first, notes.count == 1 {
             return "\(note.name)   Bar \(note.place)   Velocity \(note.velocity)"
@@ -120,8 +122,31 @@ final class PianoRollDesk {
     }
 
     private func leave() {
-        (drag, selection) = (nil, [])
+        trackChanged()
         hear(nil)
+    }
+
+    /// What you selected belongs to the track before.
+    func trackChanged() {
+        (drag, selection, pointedTrack) = (nil, [], nil)
+    }
+
+    // The other tracks.
+
+    /// Goes to the track of a note in the background, with this note selected.
+    func open(_ note: RollNote, on track: Status.Track) {
+        hear(nil)
+        model.select(track: track.id)
+        select(note)
+        (lastLength, lastStrength) = (note.length, note.strength)
+    }
+
+    private func goToTrack(by rows: Int) {
+        let tracks = model.players
+        guard let row = tracks.firstIndex(where: { $0.id == model.track?.id }),
+            tracks.indices.contains(row + rows)
+        else { return }
+        model.select(track: tracks[row + rows].id)
     }
 
     // Dragging.
@@ -381,10 +406,14 @@ final class PianoRollDesk {
             let direction = event.keyCode == right ? 1 : -1
             if isDragging { break }
             if isShifted { stretch(direction) } else { nudge(direction) }
-        // Otherwise a slip would go to another track.
         case up, down:
-            let steps = (event.keyCode == up ? 1 : -1) * (isShifted ? 12 : 1)
-            if hasSelection, !isDragging { nudge(0, steps: steps) }
+            let direction = event.keyCode == up ? 1 : -1
+            if isDragging { break }
+            if hasSelection {
+                nudge(0, steps: direction * (isShifted ? 12 : 1))
+            } else if !isShifted {
+                goToTrack(by: -direction)
+            }
         default:
             guard event.charactersIgnoringModifiers == "q", !event.isARepeat else { return false }
             if !isDragging { quantize(strength: 1) }

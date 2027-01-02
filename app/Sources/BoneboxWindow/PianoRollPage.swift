@@ -9,9 +9,18 @@ struct PianoRollPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                PlayerButtons(model: model, track: model.track)
+                Button("Close") { desk.isOpen = false }
+                    .buttonStyle(BigButton(height: .medium))
+                    .fixedSize()
+                    .help("Back to the timeline (Esc)")
+            }
+            .padding(.horizontal, 20)
+            .frame(height: 54)
             toolbar
                 .padding(.horizontal, 20)
-                .frame(height: 60)
+                .padding(.bottom, 8)
             PianoRollSurface(model: model)
                 .overlay(alignment: .bottom) {
                     if !model.follows {
@@ -52,19 +61,7 @@ struct PianoRollPage: View {
     private var toolbar: some View {
         @Bindable var desk = desk
         return HStack(spacing: 12) {
-            Menu {
-                ForEach(desk.tracks) { track in
-                    Button(track.name) { model.select(track: track.id) }
-                }
-            } label: {
-                MenuLabel(name: model.track?.name ?? "")
-            }
-            .menuStyle(.button)
-            .menuIndicator(.hidden)
-            .buttonStyle(BigButton(height: .medium))
-            .fixedSize()
-            .help("Edit another track")
-            Text("Grid").foregroundStyle(Look.soft).padding(.leading, 8)
+            Text("Grid").foregroundStyle(Look.soft)
             Segments(RollGrid.allCases.map { ($0, $0.rawValue) }, used: desk.grid) {
                 desk.grid = $0
             }
@@ -74,7 +71,11 @@ struct PianoRollPage: View {
                 Button("75 %") { desk.quantize(strength: 0.75) }
                 Button("50 %") { desk.quantize(strength: 0.5) }
             } label: {
-                MenuLabel(name: "Quantize")
+                // The arrow says that there is more to choose from.
+                HStack(spacing: 6) {
+                    Text("Quantize")
+                    Image(systemName: "chevron.down").font(.look(.caption, isStrong: true))
+                }
             }
             .menuStyle(.button)
             .menuIndicator(.hidden)
@@ -90,23 +91,7 @@ struct PianoRollPage: View {
                 .tint(Look.bone)
                 .fixedSize()
                 .help("Shows the notes of the other tracks in the background")
-            Button("Close") { desk.isOpen = false }
-                .buttonStyle(BigButton(height: .medium))
-                .fixedSize()
-                .help("Back to the timeline (Esc)")
         }
         .font(.look(.body))
-    }
-}
-
-/// The arrow says that there is more to choose from.
-private struct MenuLabel: View {
-    let name: String
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Text(name).lineLimit(1).frame(maxWidth: 160)
-            Image(systemName: "chevron.down").font(.look(.caption, isStrong: true))
-        }
     }
 }

@@ -90,10 +90,6 @@ private struct PerformBar: View {
     @Bindable var model: AppModel
     let track: Status.Track?
 
-    private var players: [Status.Track] {
-        model.status?.tracks.filter { $0.instrument != .drums } ?? []
-    }
-
     private func ways(of track: Status.Track) -> [(value: Reading, name: String)] {
         let notes: [(value: Reading, name: String)] = [
             (.notes, track.instrument.hasFrets ? "Tab" : "Notes"), (.score, "Score"),
@@ -112,21 +108,7 @@ private struct PerformBar: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            ScrollViewReader { list in
-                ScrollView(.horizontal) {
-                    HStack(spacing: 4) {
-                        ForEach(players) { player in
-                            PlayerButton(player: player, isUsed: player.id == track?.id) {
-                                model.select(track: player.id)
-                            }
-                            .id(player.id as Int?)
-                        }
-                    }
-                }
-                .scrollIndicators(.never)
-                .onAppear { list.scrollTo(track?.id) }
-                .onChange(of: track?.id) { _, id in withAnimation { list.scrollTo(id) } }
-            }
+            PlayerButtons(model: model, track: track)
             if let track, let part = model.notes(of: track) {
                 if let tuning = part.betterTuning {
                     Button("Use \(tuning.name)") {
@@ -164,27 +146,6 @@ private struct PerformBar: View {
 /// How you read what a track plays.
 enum Reading: Hashable {
     case lyrics, notes, score
-}
-
-private struct PlayerButton: View {
-    let player: Status.Track
-    let isUsed: Bool
-    let choose: () -> Void
-
-    var body: some View {
-        Button(action: choose) {
-            HStack(spacing: 8) {
-                InstrumentIcon(
-                    instrument: player.instrument, color: Look.color(of: player.instrument)
-                )
-                .frame(width: 16, height: 32)
-                Text(player.name).foregroundStyle(isUsed ? Look.ink : Look.soft)
-            }
-        }
-        .buttonStyle(BigButton(isUsed ? .chosen : .quiet))
-        .fixedSize()
-        .accessibilityAddTraits(isUsed ? .isSelected : [])
-    }
 }
 
 /// The section you are in, and how long until the next one.

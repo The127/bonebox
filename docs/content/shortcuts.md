@@ -46,7 +46,7 @@ field. On a keys track in Perform and while you record on it, the letters are
 | Key | What it does |
 | --- | --- |
 | ++arrow-left++ ++arrow-right++ | Moves the selected notes along the grid |
-| ++arrow-up++ ++arrow-down++ | Moves them by a semitone |
+| ++arrow-up++ ++arrow-down++ | Moves them by a semitone, or goes to another track if none is selected |
 | ++shift+arrow-up++ ++shift+arrow-down++ | Moves them by an octave |
 | ++shift+arrow-left++ ++shift+arrow-right++ | Makes them shorter or longer |
 | ++q++ | Quantizes them, or all notes if none is selected |

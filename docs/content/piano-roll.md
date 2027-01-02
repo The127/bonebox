@@ -46,5 +46,12 @@ notes are selected, drag one of their bars, and all of them get louder or softer
 Pinch to zoom, or hold ++cmd++ and scroll. Click a bar number to move the playhead. The song
 can play or loop while you edit, and you hear every change.
 
-The pale notes in the background belong to your other tracks. Turn them off with "Other tracks".
+## Go to another track
+
+Click a track at the top, or press ++arrow-up++ or ++arrow-down++ while no note is selected. You
+stay at the same bars.
+
+The pale notes in the background belong to your other tracks. Double right-click one to edit it.
+On a trackpad, that's a double tap with two fingers. Turn them off with "Other tracks".
+
 All keys are in [Keyboard shortcuts](shortcuts.md#piano-roll).

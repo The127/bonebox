@@ -153,6 +153,8 @@ package final class AppModel {
     }
 
     /// What Record fills.
+    /// The tracks that have notes and no patterns.
+    var players: [Status.Track] { status?.tracks.filter { $0.instrument != .drums } ?? [] }
     var recordTrack: Status.Track? { status?.tracks.first { $0.id == status?.recordTrack } }
     var grooves: [Song.Groove] { song.tracks.flatMap { $0.drums?.grooves ?? [] } }
     func notes(of track: Status.Track?) -> Notes.Track? {
@@ -956,6 +958,7 @@ package final class AppModel {
             // The button only shows whole seconds.
             steady.capturableSeconds = current.capturableSeconds?.rounded(.down)
             if steady != status { status = steady }
+            if track?.id != lyricsTrack { pianoRoll.trackChanged() }
             if isNewSong || track?.id != lyricsTrack {
                 lyricsTrack = track?.id
                 lyricsDesk.songChanged(track: track?.id)

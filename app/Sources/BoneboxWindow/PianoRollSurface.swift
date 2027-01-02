@@ -17,6 +17,7 @@ struct PianoRollSurface: NSViewRepresentable {
         _ = (model.beat, model.activity, model.follows, model.song.markers)
         _ = (model.status?.loopBars, model.status?.playheadBar, model.status?.activeTrack)
         _ = (desk.notes, desk.selected, desk.grid, desk.showsOtherTracks, desk.pointsPerBeat)
+        _ = desk.pointedTrack
         view.refresh()
     }
 }
@@ -109,8 +110,9 @@ final class PianoRollSurfaceView: NSView {
     func refresh() {
         resizeRoll()
         if shownTrack != model.track?.id, visible.width > 0, visible.height > 0 {
+            // Going to another track keeps the bars that you see.
+            if shownTrack == nil { goToNotes() } else { showRows() }
             shownTrack = model.track?.id
-            goToNotes()
         }
         // Also if nothing scrolled, because the scroll view tells nobody that it has a new size.
         followScroller()
@@ -192,6 +194,17 @@ final class PianoRollSurfaceView: NSView {
         scroll(
             to: CGPoint(
                 x: x(of: start), y: y(of: middle) + Self.rowHeight / 2 - visible.height / 2))
+    }
+
+    /// Moves up or down if all notes in these bars are out of view.
+    private func showRows() {
+        let seen = desk.notes.map(frame).filter {
+            $0.maxX > visible.minX && $0.minX < visible.maxX
+        }
+        guard let top = seen.map(\.minY).min(), let bottom = seen.map(\.maxY).max(),
+            !seen.contains(where: { $0.intersects(visible) })
+        else { return }
+        scroll(to: CGPoint(x: visible.minX, y: (top + bottom - visible.height) / 2))
     }
 
     private func scroll(to point: CGPoint) {
@@ -324,6 +337,17 @@ private final class RollNotesView: RollArea {
         }
     }
 
+    /// A note of another track, if none of your own is there.
+    private func otherNote(at point: CGPoint) -> (note: RollNote, track: Status.Track)? {
+        guard note(at: point) == nil else { return nil }
+        for (track, notes) in desk.otherNotes.reversed() {
+            if let note = notes.last(where: { surface.frame(of: $0).contains(point) }) {
+                return (note, track)
+            }
+        }
+        return nil
+    }
+
     private func isAtEnd(_ point: CGPoint, of note: RollNote) -> Bool {
         let frame = surface.frame(of: note)
         return point.x > frame.maxX - min(8, frame.width / 3)
@@ -336,6 +360,7 @@ private final class RollNotesView: RollArea {
     override func mouseExited(with event: NSEvent) {
         pointer = nil
         surface.pointedPitch = nil
+        desk.pointedTrack = nil
         NSCursor.arrow.set()
         needsDisplay = true
     }
@@ -343,6 +368,9 @@ private final class RollNotesView: RollArea {
     private func point(at point: CGPoint) {
         pointer = point
         surface.pointedPitch = surface.pitch(at: point.y)
+        let track = otherNote(at: point)?.track
+        // Only a real change, because the line at the bottom reads it.
+        if desk.pointedTrack?.id != track?.id { desk.pointedTrack = track }
         let isAtEnd = note(at: point).map { self.isAtEnd(point, of: $0) } ?? false
         (isAtEnd ? NSCursor.resizeLeftRight : NSCursor.arrow).set()
         needsDisplay = true
@@ -424,6 +452,14 @@ private final class RollNotesView: RollArea {
         point(at: point(of: event))
     }
 
+    override func rightMouseDown(with event: NSEvent) {
+        if event.clickCount == 2, let (note, track) = otherNote(at: point(of: event)) {
+            desk.open(note, on: track)
+        } else {
+            super.rightMouseDown(with: event)
+        }
+    }
+
     override func menu(for event: NSEvent) -> NSMenu? {
         guard let note = note(at: point(of: event)) else { return nil }
         if !desk.isSelected(note) { desk.select(note) }
@@ -452,9 +488,10 @@ private final class RollNotesView: RollArea {
     override func draw(_ dirtyRect: NSRect) {
         drawRows()
         drawLines()
-        for (instrument, notes) in desk.otherNotes {
-            NSColor(Look.color(of: instrument)).withAlphaComponent(0.22).setFill()
-            for note in notes.map(RollNote.init) {
+        for (track, notes) in desk.otherNotes {
+            let presence = track.id == desk.pointedTrack?.id ? 0.5 : 0.22
+            NSColor(Look.color(of: track.instrument)).withAlphaComponent(presence).setFill()
+            for note in notes {
                 let frame = surface.frame(of: note)
                 if frame.intersects(bounds) { shape(frame).fill() }
             }
