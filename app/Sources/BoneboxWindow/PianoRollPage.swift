@@ -40,7 +40,7 @@ struct PianoRollPage: View {
                 if !desk.selected.isEmpty {
                     key("Delete", "removes")
                     key("⌘D", "duplicates")
-                    key("⌘C  ⌘V", "copies to the playhead")
+                    key("⌘C  ⌘V", "copies")
                 } else {
                     key("⇧", "and drag selects")
                     key("⌥", "and drag copies")
@@ -105,7 +105,12 @@ struct PianoRollPage: View {
                 .buttonStyle(BigButton(height: .medium))
                 .fixedSize()
                 .disabled(!desk.canPaste)
-                .help("Puts the copied notes into the bar of the playhead (⌘V)")
+                .help("Goes on right behind the copied notes, or at the bar that you click (⌘V)")
+            Button("Split") { desk.split() }
+                .buttonStyle(BigButton(height: .medium))
+                .fixedSize()
+                .disabled(!desk.canCopy)
+                .help("Cuts the selected notes in two, like quarter notes into 8th notes")
             Spacer()
             Toggle("Other tracks", isOn: $desk.showsOtherTracks)
                 .toggleStyle(.switch)

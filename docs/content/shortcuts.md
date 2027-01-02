@@ -52,7 +52,7 @@ field. On a keys track in Perform and while you record on it, the letters are
 | ++q++ | Quantizes them, or all notes if none is selected |
 | ++backspace++ | Removes them |
 | ++cmd+d++ | Repeats them right behind |
-| ++cmd+c++ ++cmd+x++ ++cmd+v++ | Copies, cuts and pastes at the playhead |
+| ++cmd+c++ ++cmd+x++ ++cmd+v++ | Copies, cuts and pastes, right behind or at the bar that you clicked |
 | ++cmd+a++ | Selects all notes of the track |
 | ++shift++ and drag | Selects the notes in a frame |
 | ++option++ and drag | Copies the selected notes |

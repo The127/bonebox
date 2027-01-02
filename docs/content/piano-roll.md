@@ -28,9 +28,13 @@ Click "Select" and drag a frame around the notes, or hold ++shift++ and drag wit
 ++shift++ and a click adds a single note to them or takes it out. Then drag one of them, and the
 others come along.
 
-To copy them, click "Copy", click the number of the bar where they should go, and click "Paste".
-++cmd+c++ and ++cmd+v++ do the same. For an exact place, right-click it and choose "Paste Here".
-You can also go to another track before you paste. ++cmd+d++ repeats the notes right behind.
+To repeat them, click "Copy" and then "Paste" as often as you like. Each time, the notes go on
+right behind the last ones. To put them somewhere else, click the number of a bar before you
+paste, or right-click the exact place and choose "Paste Here". You can also go to another track
+first. ++cmd+c++ and ++cmd+v++ do the same as the buttons, and ++cmd+d++ repeats the selected
+notes at once.
+
+"Split" cuts every selected note in two. That turns quarter notes into 8th notes.
 
 A click next to several selected notes only lets them go, and adds nothing.
 

@@ -536,7 +536,8 @@ private final class RollNotesView: RollArea {
             if !desk.isSelected(note) { desk.select(note) }
             items = [
                 ("Copy", #selector(copyNotes)), ("Duplicate", #selector(duplicateNotes)),
-                ("Quantize", #selector(quantizeNotes)), ("Delete", #selector(removeNotes)),
+                ("Split", #selector(splitNotes)), ("Quantize", #selector(quantizeNotes)),
+                ("Delete", #selector(removeNotes)),
             ]
         } else if desk.canPaste {
             pastePlace = surface.beat(at: point.x)
@@ -549,6 +550,7 @@ private final class RollNotesView: RollArea {
         return menu
     }
 
+    @objc private func splitNotes() { desk.split() }
     @objc private func selectAllNotes() { desk.selectAll() }
     @objc private func copyNotes() { desk.copy() }
     @objc private func pasteNotes() { desk.paste(at: pastePlace) }
@@ -735,6 +737,7 @@ private final class RollRulerView: RollArea {
     override func mouseDown(with event: NSEvent) {
         let beat = surface.beat(at: point(of: event).x + surface.visible.minX)
         model.send(.setPlayhead(bar: Int(max(beat, 0) / 4)))
+        desk.pasteAtPlayhead()
     }
 
     override func draw(_ dirtyRect: NSRect) {

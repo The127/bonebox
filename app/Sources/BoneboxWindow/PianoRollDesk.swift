@@ -24,6 +24,10 @@ final class PianoRollDesk {
     /// Whether a drag on empty space selects notes, and doesn't add one. Shift does the same.
     var selects = false
     private var copied: [RollNote] = []
+    /// The notes of the last paste, or the copied ones before the first.
+    @ObservationIgnored private var pasted: [RollNote] = []
+    /// Where the playhead was then.
+    @ObservationIgnored private var barBeforePaste: Int?
     /// Where the view has to go, because something new may be out of sight.
     @ObservationIgnored var beatToShow: Double?
 
@@ -370,32 +374,71 @@ final class PianoRollDesk {
     @discardableResult func copy() -> Bool {
         guard !selected.isEmpty else { return false }
         copied = selected
+        pasted = copied
+        barBeforePaste = model.status?.playheadBar
         return true
     }
 
-    /// Puts the notes into the bar of the playhead, at the same place in the bar.
+    /// Puts the notes right behind the copied ones, and the next time behind those. If you moved
+    /// the playhead since then, they go into its bar, at the same place in the bar.
     func paste() {
         guard let first = copied.map(\.beat).min(), let bar = model.status?.playheadBar else {
             return
         }
-        add(copied, later: Double(bar * 4) - (first / 4).rounded(.down) * 4)
+        let start =
+            bar == barBeforePaste
+            ? (pasted.map(\.beat).min() ?? first) + length(of: pasted)
+            : Double(bar * 4) + first - (first / 4).rounded(.down) * 4
+        paste(from: start)
     }
 
     /// Puts the first of the notes where a click would add one.
     func paste(at beat: Double) {
-        guard let first = copied.map(\.beat).min() else { return }
-        add(copied, later: newNote(at: beat, pitch: 60).beat - first)
+        paste(from: newNote(at: beat, pitch: 60).beat)
     }
 
-    /// Repeats the notes right behind them, in whole beats or whole bars.
-    func duplicate() {
-        let notes = selected
-        guard let first = notes.map(\.beat).min(), let last = notes.map(\.end).max() else { return }
+    private func paste(from start: Double) {
+        guard let first = copied.map(\.beat).min() else { return }
+        add(copied, later: start - first)
+        pasted = selected
+        barBeforePaste = model.status?.playheadBar
+    }
+
+    /// The next paste goes to the playhead, also if it was in this bar already.
+    func pasteAtPlayhead() { barBeforePaste = nil }
+
+    /// Repeats the notes right behind them.
+    func duplicate() { add(selected, later: length(of: selected)) }
+
+    /// How far some notes have to move to go on right behind themselves. A bit of rest at the end
+    /// counts too, so that a short note on each beat stays on the beat.
+    private func length(of notes: [RollNote]) -> Double {
+        guard let first = notes.map(\.beat).min(), let last = notes.map(\.end).max() else {
+            return 0
+        }
+        let isTriplet = grid == .eighthTriplet || grid == .sixteenthTriplet
+        let short = isTriplet ? [1.0 / 6, 1.0 / 3] : [1.0 / 4, 1.0 / 2]
+        if let length = short.first(where: { last - first <= $0 + 1e-6 }) { return length }
         func length(in unit: Double) -> Double {
             let end = (last / unit - 1e-6).rounded(.up) * unit
             return end - (first / unit + 1e-6).rounded(.down) * unit
         }
-        add(notes, later: length(in: 1) < 4 ? length(in: 1) : length(in: 4))
+        return length(in: 1) < 4 ? length(in: 1) : length(in: 4)
+    }
+
+    /// Cuts every selected note in two, so that quarter notes become 8th notes.
+    func split() {
+        let notes = selected
+        guard notes.allSatisfy({ $0.length / 2 >= Self.shortest }) else { return }
+        change(
+            notes,
+            to: notes.flatMap { note in
+                var (one, two) = (note, note)
+                one.length /= 2
+                two.length = one.length
+                two.beat += one.length
+                return [one, two]
+            })
     }
 
     private func add(_ notes: [RollNote], later beats: Double) {
